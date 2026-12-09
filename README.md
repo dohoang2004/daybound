@@ -2,7 +2,7 @@
 
 # Daybound — countdown to the days that matter, on Android
 
-Daybound (Ngày Đến in Vietnamese) helps you track the dates that matter: birthdays, paydays, trips, holidays, and bill due dates. Each event has its own colour, icon, and pattern, shown right on your home screen with widgets in any size.
+Daybound helps you track the dates that matter: birthdays, paydays, trips, holidays, and bill due dates. Each event has its own colour, icon, and pattern, shown right on your home screen with widgets in any size.
 
 Runs on phones and tablets with **Android 8.0 or later**. No account, no ads, no internet required—your data stays on your device. The APK is around 0.5 MB and runs smoothly even on 2 GB RAM devices.
 

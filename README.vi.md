@@ -1,8 +1,8 @@
 [English](README.md) | **Tiếng Việt**
 
-# Daybound (Ngày Đến) — đếm ngược ngày quan trọng cho Android
+# Daybound — đếm ngược ngày quan trọng cho Android
 
-Ngày Đến giúp bạn theo dõi những ngày đáng nhớ: sinh nhật, ngày lương, chuyến đi, lễ Tết, hạn thanh toán. Mỗi sự kiện có màu, biểu tượng và họa tiết riêng, hiện ngay trên màn hình chính bằng widget đủ mọi cỡ.
+Daybound giúp bạn theo dõi những ngày đáng nhớ: sinh nhật, ngày lương, chuyến đi, lễ Tết, hạn thanh toán. Mỗi sự kiện có màu, biểu tượng và họa tiết riêng, hiện ngay trên màn hình chính bằng widget đủ mọi cỡ.
 
 Chạy trên mọi điện thoại và máy tính bảng **Android 8.0 trở lên**. Không cần tài khoản, không quảng cáo, không cần mạng, dữ liệu nằm trên máy của bạn. File cài chỉ khoảng 0,5 MB, máy RAM 2 GB vẫn chạy mượt.
 
@@ -19,7 +19,7 @@ Chạy trên mọi điện thoại và máy tính bảng **Android 8.0 trở lê
 
 ## Thêm widget ra màn hình chính
 
-1. Nhấn giữ vào chỗ trống trên màn hình chính → **Tiện ích / Widget** → **Ngày Đến**.
+1. Nhấn giữ vào chỗ trống trên màn hình chính → **Tiện ích / Widget** → **Daybound**.
 2. Chọn cỡ widget (từ 2×1 đến 4×4) rồi kéo ra màn hình.
 3. Chọn sự kiện và bố cục: một thẻ, nổi bật, chia đôi, lưới, danh sách, vòng tiến độ hoặc tối giản. Chế độ **Tự động** tự chọn theo kích thước.
 4. Kéo giãn widget để hiện nhiều hoặc ít sự kiện hơn. Chạm vào từng ô để mở đúng sự kiện.
