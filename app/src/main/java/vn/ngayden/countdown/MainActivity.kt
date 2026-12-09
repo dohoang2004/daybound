@@ -451,7 +451,7 @@ class MainActivity:Screen() {
                 ReferenceUi.toggle(toggles,tr("Thông báo mặc định"),defaults.notify) { store.setDefaults(store.defaults().copy(notify=it)) }
                 ReferenceUi.help(body,tr("Các thay đổi này áp dụng cho sự kiện tạo mới."))
                 ReferenceUi.row(ReferenceUi.group(body),tr("Đặt lại mặc định"),color=accent) {
-                    ReferenceUi.confirm(this,tr("Đặt lại mặc định?"),tr("Sự kiện đang có được giữ nguyên."),tr("Đặt lại"),false) { store.setDefaults(Event(0,tr("Mặc định"),LocalDate.now().plusDays(14),palette=WidgetRenderer.DAWN_PALETTE_INDEX,gradientStyle=GradientStyle.STAMP,photoFrame=PhotoFrame.STAMP));render() }
+                    ReferenceUi.confirm(this,tr("Đặt lại mặc định?"),tr("Sự kiện đang có được giữ nguyên."),tr("Đặt lại"),false) { store.setDefaults(Event(0,tr("Mặc định"),LocalDate.now().plusDays(14)));render() }
                 }
             }
             render()

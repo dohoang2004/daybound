@@ -63,7 +63,7 @@ Runs on phones and tablets with **Android 8.0 or later**. No account, no ads, no
 
 | Version | Changes |
 | --- | --- |
-| 0.1.2 | Dawn set, the new default look inspired by a postage stamp: your events as an album of stamps, stamp widgets, thin numerals, and a Dawn option for every display setting (gradient, numerals, frame, border, progress bar, share image). New Stamp and Eclipse icons. Settings → Appearance → Dawn set applies it all in one tap. |
+| 0.1.2 | New optional Dawn set (Settings → Appearance → Dawn set): one tap switches the app, widgets, numerals, frames and share image to blue, red-orange and cream. New Stamp and Eclipse icons. The list widget no longer cuts off units. |
 | 0.1.1 | New app icon: the ring of days glows blue to red to cream on black. |
 | 0.1.0 | First public release: countdown widgets in 8 sizes and 7 layouts, 13 palettes, gradients and patterns, repeating events, reminders, QR sharing, backup and restore, English and Vietnamese. |
 

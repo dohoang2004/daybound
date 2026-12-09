@@ -63,7 +63,7 @@ Chạy trên mọi điện thoại và máy tính bảng **Android 8.0 trở lê
 
 | Bản | Thay đổi |
 | --- | --- |
-| 0.1.2 | Bộ Bình minh, giao diện mặc định mới lấy cảm hứng từ con tem: sự kiện xếp thành album tem, widget hình tem, số đếm nét mảnh, và mọi cài đặt hiển thị đều có lựa chọn Bình minh (gradient, phông số, khung ảnh, viền, thanh tiến độ, ảnh chia sẻ). Thêm biểu tượng Tem và Nhật thực. Cài đặt → Giao diện → Bộ Bình minh áp tất cả trong một chạm. |
+| 0.1.2 | Thêm Bộ Bình minh (tuỳ chọn, Cài đặt → Giao diện → Bộ Bình minh): một chạm đổi app, widget, số đếm, khung ảnh và ảnh chia sẻ sang tông xanh, đỏ cam, kem. Thêm biểu tượng Tem và Nhật thực. Widget danh sách không còn cắt chữ đơn vị. |
 | 0.1.1 | Icon mới: vòng các ngày phát sáng xanh, đỏ, kem trên nền đen. |
 | 0.1.0 | Bản công khai đầu tiên: widget đếm ngược 8 cỡ, 7 bố cục, 13 bảng màu, gradient và hoa văn, sự kiện lặp lại, nhắc nhở, chia sẻ bằng mã QR, sao lưu và khôi phục, tiếng Anh và tiếng Việt. |
 

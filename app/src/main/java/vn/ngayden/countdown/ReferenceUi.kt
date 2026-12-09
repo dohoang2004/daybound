@@ -188,7 +188,7 @@ object ReferenceUi {
         glassSheen:GlassSheen=GlassSheen.SOFT,
         bgColor:Int=0xFF1C1C1E.toInt()
     ):android.graphics.drawable.Drawable {
-        val sample=event ?: Event(0,tr("Sự kiện mới"),LocalDate.now().plusDays(14),palette=WidgetRenderer.DAWN_PALETTE_INDEX)
+        val sample=event ?: Event(0,tr("Sự kiện mới"),LocalDate.now().plusDays(14))
         val bmp=if(target==WidgetTheme.AUTO) {
             val light=WidgetRenderer.cell(sample,108f,108f,WidgetTheme.LIGHT,context,maxPixels=36000)
             val dark=WidgetRenderer.cell(sample,108f,108f,WidgetTheme.DARK,context,maxPixels=36000)

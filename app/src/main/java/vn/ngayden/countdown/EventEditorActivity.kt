@@ -462,7 +462,7 @@ class EventEditorActivity:Screen() {
         }
         var selectedSwatch:View?=null
         val selectedPalette=if(draft.colorStart==null && draft.colorEnd==null && draft.colorMid==null) draft.palette else -1
-        val visiblePalettes=listOf(WidgetRenderer.DAWN_PALETTE_INDEX)+WidgetRenderer.palettes.indices.filter { it!=WidgetRenderer.DAWN_PALETTE_INDEX && (it !in WidgetRenderer.HIDDEN_PALETTES || it==selectedPalette) }
+        val visiblePalettes=WidgetRenderer.palettes.indices.filter { it !in WidgetRenderer.HIDDEN_PALETTES || it==selectedPalette }
         visiblePalettes.forEachIndexed { pos,index ->
             val palette=WidgetRenderer.palettes[index]
             val swatch=ColorSwatch(this,palette.start,palette.end,isDawnStamp=index==WidgetRenderer.DAWN_PALETTE_INDEX).apply {

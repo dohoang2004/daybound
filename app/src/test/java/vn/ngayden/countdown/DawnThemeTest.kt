@@ -44,8 +44,12 @@ class DawnThemeTest {
         DeviceTier.override=null
     }
 
-    @Test fun emptyPrefsDefaultToDawnThemeAccentAndWidgetWhileKeepingExistingSelections() {
+    @Test fun emptyPrefsKeepClassicDefaultsAndDawnSetSwitchesEverything() {
         val store=EventStore(context)
+        assertEquals(AppTheme.OLED,store.appTheme())
+        assertEquals(0,store.accentIndex())
+        assertEquals(WidgetTheme.AUTO,store.defaultWidgetTheme())
+        store.applyDawnSet()
         assertEquals(AppTheme.DAWN,store.appTheme())
         assertEquals(ReferenceUi.DAWN_ACCENT_INDEX,store.accentIndex())
         assertEquals(WidgetTheme.DAWN,store.defaultWidgetTheme())
@@ -180,15 +184,14 @@ class DawnThemeTest {
 
     @Test fun dawnEventPaletteDefaultsNewAndSampleEventsAndSurvivesBackupRoundTrip() {
         val store=EventStore(context)
-        // Fresh empty store sample event "Ngày đặc biệt" uses Dawn stamp palette
-        val sample=store.events().single()
-        assertEquals("Ngày đặc biệt",sample.title)
-        assertEquals(WidgetRenderer.DAWN_PALETTE_INDEX,sample.palette)
-        assertTrue(WidgetRenderer.isDawnPalette(sample))
-        assertEquals(DawnArt.ACCENT_SOLID,WidgetRenderer.colors(sample).first)
-
-        // New event defaults to Dawn stamp palette when user hasn't set custom defaults
+        // Fresh install keeps the classic sample and new-event palette; Dawn is opt-in.
+        val classic=store.events().single()
+        assertEquals("Ngày đặc biệt",classic.title)
+        assertFalse(WidgetRenderer.isDawnPalette(classic))
+        assertFalse(WidgetRenderer.isDawnPalette(store.newEvent()))
+        store.applyDawnSet()
         val fresh=store.newEvent()
+        val sample=fresh.copy(id=classic.id,title=classic.title)
         assertEquals(WidgetRenderer.DAWN_PALETTE_INDEX,fresh.palette)
         assertTrue(WidgetRenderer.isDawnPalette(fresh))
 
@@ -230,13 +233,13 @@ class DawnThemeTest {
         lowCard.recycle()
         DeviceTier.override=null
 
-        // Dawn is FIRST in the EventEditorActivity palette strip
+        // Dawn is available (not first, not default) in the EventEditorActivity palette strip
         Robolectric.buildActivity(EventEditorActivity::class.java).setup().use { controller ->
             val root=controller.get().window.decorView
             val paletteNames=WidgetRenderer.palettes.map { tr(it.name) }.toSet()
             val swatches=views(root).filterIsInstance<Button>().filter { it.text.toString() in paletteNames }
             assertTrue("Expected palette swatches in editor",swatches.isNotEmpty())
-            assertEquals(tr("Bình minh"),swatches.first().text.toString())
+            assertTrue(swatches.any { it.text.toString()==tr("Bình minh") })
         }
     }
 
@@ -463,8 +466,11 @@ class DawnThemeTest {
         val dawnEvent=legacyEvent.copy(gradientStyle=GradientStyle.STAMP,photoFrame=PhotoFrame.STAMP)
         assertEquals(dawnEvent,EventCodec.decode(EventCodec.encode(dawnEvent)))
 
-        // Fresh install (empty prefs) defaults to Dawn options across store, new event, new widget, and share style.
+        // Fresh install keeps classic options; the Dawn set switches store, new event, new widget, and share style.
         val store=EventStore(context)
+        assertEquals(ShareStyle.CARD,store.shareStyle())
+        assertFalse(store.config(998).border==WidgetBorder.STAMP)
+        store.applyDawnSet()
         assertEquals(ShareStyle.STAMP,store.shareStyle())
         assertEquals(GradientStyle.STAMP,store.newEvent().gradientStyle)
         assertEquals(PhotoFrame.STAMP,store.newEvent().photoFrame)
@@ -479,6 +485,8 @@ class DawnThemeTest {
 
     @Test fun dawnNotificationColorSharePosterAndTopRightCounterReadabilityAcrossPalettes() {
         val store=EventStore(context)
+        assertNull(ReminderScheduler.notificationColor(context))
+        store.applyDawnSet()
         // Notification tint = #FF6A3D when Dawn theme or accent is active; null otherwise.
         assertEquals(DawnArt.ACCENT_SOLID,ReminderScheduler.notificationColor(context))
         store.setAppTheme(AppTheme.OLED);store.setAccentIndex(0)

@@ -93,7 +93,7 @@ class EventStore(context:Context) {
     private val prefs=context.applicationContext.getSharedPreferences("ngayden_v1",Context.MODE_PRIVATE)
     @Synchronized fun events():List<Event> {
         if(!prefs.contains("events")) {
-            val e=Event(1,"Ngày đặc biệt",LocalDate.now().plusDays(14),palette=WidgetRenderer.DAWN_PALETTE_INDEX,gradientStyle=GradientStyle.STAMP,photoFrame=PhotoFrame.STAMP)
+            val e=Event(1,"Ngày đặc biệt",LocalDate.now().plusDays(14))
             writeEvents(listOf(e));return listOf(e)
         }
         return runCatching {
@@ -111,21 +111,13 @@ class EventStore(context:Context) {
         val retained=current.filterNot { it.after==AfterPolicy.DELETE && Countdown.occurrence(it,clock).past }
         if(retained.size!=current.size) writeEvents(retained)
     }
-    fun defaultWidgetTheme():WidgetTheme=WidgetTheme.entries.find { it.name==prefs.getString("widget_theme",WidgetTheme.DAWN.name) } ?: WidgetTheme.DAWN
+    fun defaultWidgetTheme():WidgetTheme=WidgetTheme.entries.find { it.name==prefs.getString("widget_theme",WidgetTheme.AUTO.name) } ?: WidgetTheme.AUTO
     fun setDefaultWidgetTheme(theme:WidgetTheme) { prefs.edit().putString("widget_theme",theme.name).apply() }
-    fun shareStyle():ShareStyle=ShareStyle.entries.find { it.name==prefs.getString("share_style",null) } ?: ShareStyle.STAMP
+    fun shareStyle():ShareStyle=ShareStyle.entries.find { it.name==prefs.getString("share_style",null) } ?: ShareStyle.CARD
     fun setShareStyle(style:ShareStyle) { prefs.edit().putString("share_style",style.name).apply() }
     fun defaultWidgetConfig():WidgetConfig = runCatching {
         prefs.getString("widget_defaults",null)?.let { EventCodec.widget(JSONObject(it)) }
-    }.getOrNull()?.copy(theme=defaultWidgetTheme(),glass=legacyGlassLevel()) ?: WidgetConfig(
-        theme=defaultWidgetTheme(),
-        glass=legacyGlassLevel(),
-        glassStyle=GlassStyle.GRAIN,
-        glassSheen=GlassSheen.RIM,
-        progressBar=ProgressStyle.CONSTELLATION,
-        border=WidgetBorder.STAMP,
-        numberFont=NumberFont.STAMP
-    )
+    }.getOrNull()?.copy(theme=defaultWidgetTheme(),glass=legacyGlassLevel()) ?: WidgetConfig(theme=defaultWidgetTheme(),glass=legacyGlassLevel())
     fun setDefaultWidgetConfig(config:WidgetConfig) { prefs.edit().putString("widget_defaults",EventCodec.widget(config).toString()).apply() }
     /** One-tap Dawn bundle: applies every Dawn display option for app, new event defaults, new widgets, and share style. */
     fun applyDawnSet() {
@@ -149,12 +141,12 @@ class EventStore(context:Context) {
             photoFrame=PhotoFrame.STAMP
         ))
     }
-    fun appTheme():AppTheme=AppTheme.entries.find { it.name==prefs.getString("app_theme",null) } ?: AppTheme.DAWN
+    fun appTheme():AppTheme=AppTheme.entries.find { it.name==prefs.getString("app_theme",null) } ?: AppTheme.OLED
     fun setAppTheme(theme:AppTheme) { prefs.edit().putString("app_theme",theme.name).apply() }
     /** "vi" or "en"; Vietnamese until the user picks English. */
     fun language():String=prefs.getString("language","vi") ?: "vi"
     fun setLanguage(code:String) { prefs.edit().putString("language",code).apply() }
-    fun accentIndex()=prefs.getInt("app_accent",ReferenceUi.DAWN_ACCENT_INDEX)
+    fun accentIndex()=prefs.getInt("app_accent",0)
     fun setAccentIndex(index:Int) { prefs.edit().putInt("app_accent",index).apply() }
     fun glassLevel()=prefs.getInt("glass_level",55).coerceIn(0,100)
     fun setGlassLevel(level:Int) { prefs.edit().putInt("glass_level",level.coerceIn(0,100)).apply() }
@@ -210,7 +202,7 @@ class EventStore(context:Context) {
     fun preciseReminders()=prefs.getBoolean("precise_reminders",false)
     fun setPreciseReminders(value:Boolean) { prefs.edit().putBoolean("precise_reminders",value).apply() }
     fun inheritedDisplay():DisplayMode=defaults().display
-    fun defaults():Event=runCatching { prefs.getString("event_defaults",null)?.let { EventCodec.decode(JSONObject(it)) } }.getOrNull() ?: Event(0,"",LocalDate.now().plusDays(14),palette=WidgetRenderer.DAWN_PALETTE_INDEX,gradientStyle=GradientStyle.STAMP,photoFrame=PhotoFrame.STAMP)
+    fun defaults():Event=runCatching { prefs.getString("event_defaults",null)?.let { EventCodec.decode(JSONObject(it)) } }.getOrNull() ?: Event(0,"",LocalDate.now().plusDays(14))
     fun setDefaults(e:Event) { prefs.edit().putString("event_defaults",EventCodec.encode(e.copy(id=0,title="Mặc định")).toString()).apply() }
     fun newEvent():Event=defaults().copy(id=0,title="",date=LocalDate.now().plusDays(14),startDate=LocalDate.now(),extraDates=emptyList(),notes="",photo="",archived=false)
 }
