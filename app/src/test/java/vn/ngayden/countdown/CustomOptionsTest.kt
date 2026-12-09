@@ -124,8 +124,8 @@ class CustomOptionsTest {
         val oldWidget=EventCodec.widget(JSONObject("""{"ids":[1],"style":"SINGLE","theme":"DARK"}"""))
         assertEquals(100,oldWidget.bgOpacity)
         assertEquals(NumberFont.DEFAULT,oldWidget.numberFont)
-        assertFalse(oldWidget.border)
-        assertFalse(oldWidget.progressBar)
+        assertEquals(WidgetBorder.NONE,oldWidget.border)
+        assertEquals(ProgressStyle.NONE,oldWidget.progressBar)
         assertEquals(0xFF1C1C1E.toInt(),oldWidget.bgColor)
 
         val unknownWidget=EventCodec.widget(JSONObject("""{"style":"FUTURE_STYLE","theme":"FUTURE_THEME","numberFont":"FUTURE_FONT"}"""))
@@ -139,7 +139,7 @@ class CustomOptionsTest {
         assertEquals(GradientStyle.AURORA,decodedEvent.gradientStyle)
         assertEquals(Color.rgb(40,210,160),decodedEvent.colorMid)
 
-        val customWidget=WidgetConfig(style=WidgetStyle.RING,theme=WidgetTheme.CUSTOM,bgColor=Color.rgb(240,235,220),bgOpacity=75,border=true,progressBar=true,numberFont=NumberFont.SERIF)
+        val customWidget=WidgetConfig(style=WidgetStyle.RING,theme=WidgetTheme.CUSTOM,bgColor=Color.rgb(240,235,220),bgOpacity=75,border=WidgetBorder.THIN,progressBar=ProgressStyle.BAR,numberFont=NumberFont.SERIF)
         assertEquals(customWidget,EventCodec.widget(EventCodec.widget(customWidget)))
     }
 
@@ -206,15 +206,15 @@ class CustomOptionsTest {
         val e2=Event(2,"Sinh nhật",LocalDate.of(2026,7,20),palette=14,startDate=LocalDate.of(2026,6,1))
         val e3=Event(3,"Du lịch",LocalDate.of(2026,8,1),palette=16,startDate=LocalDate.of(2026,6,1))
 
-        savePng("progressbar-single.png",WidgetRenderer.render(listOf(e1),170f,170f,WidgetConfig(style=WidgetStyle.SINGLE,theme=WidgetTheme.EVENT,progressBar=true),context,clock=clock))
-        savePng("progressbar-hero.png",WidgetRenderer.render(listOf(e1,e2,e3),290f,158f,WidgetConfig(style=WidgetStyle.HERO,theme=WidgetTheme.DARK,progressBar=true),context,clock=clock))
-        savePng("progressbar-ring.png",WidgetRenderer.render(listOf(e1),244f,179f,WidgetConfig(style=WidgetStyle.RING,theme=WidgetTheme.EVENT,progressBar=true),context,clock=clock))
+        savePng("progressbar-single.png",WidgetRenderer.render(listOf(e1),170f,170f,WidgetConfig(style=WidgetStyle.SINGLE,theme=WidgetTheme.EVENT,progressBar=ProgressStyle.BAR),context,clock=clock))
+        savePng("progressbar-hero.png",WidgetRenderer.render(listOf(e1,e2,e3),290f,158f,WidgetConfig(style=WidgetStyle.HERO,theme=WidgetTheme.DARK,progressBar=ProgressStyle.BAR),context,clock=clock))
+        savePng("progressbar-ring.png",WidgetRenderer.render(listOf(e1),244f,179f,WidgetConfig(style=WidgetStyle.RING,theme=WidgetTheme.EVENT,progressBar=ProgressStyle.BAR),context,clock=clock))
 
         val customDark=WidgetRenderer.render(listOf(e1),244f,179f,
-            WidgetConfig(style=WidgetStyle.SINGLE,theme=WidgetTheme.CUSTOM,bgColor=Color.rgb(24,36,64),bgOpacity=85,border=true,numberFont=NumberFont.SERIF,progressBar=true),
+            WidgetConfig(style=WidgetStyle.SINGLE,theme=WidgetTheme.CUSTOM,bgColor=Color.rgb(24,36,64),bgOpacity=85,border=WidgetBorder.THIN,numberFont=NumberFont.SERIF,progressBar=ProgressStyle.BAR),
             context,clock=clock)
         val customLight=WidgetRenderer.render(listOf(e1),244f,179f,
-            WidgetConfig(style=WidgetStyle.SINGLE,theme=WidgetTheme.CUSTOM,bgColor=Color.rgb(245,239,230),bgOpacity=90,border=true,numberFont=NumberFont.MONO,progressBar=true),
+            WidgetConfig(style=WidgetStyle.SINGLE,theme=WidgetTheme.CUSTOM,bgColor=Color.rgb(245,239,230),bgOpacity=90,border=WidgetBorder.THIN,numberFont=NumberFont.MONO,progressBar=ProgressStyle.BAR),
             context,clock=clock)
         savePng("custom-border-dark.png",customDark)
         savePng("custom-border-light.png",customLight)

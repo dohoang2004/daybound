@@ -61,7 +61,7 @@ class SettingsLayoutTest {
     private fun sp(value:Float)=TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,value,context.resources.displayMetrics)
 
     @Test fun settingsTypographySpacingAndSubtitlesAreConsistentInVietnameseAndEnglish() {
-        for((lang,theme,file) in listOf(Triple("vi",AppTheme.OLED,"settings-vi.png"),Triple("en",AppTheme.GLASS,"settings-en.png"))) {
+        for((lang,theme,file) in listOf(Triple("vi",AppTheme.DAWN,"settings-vi.png"),Triple("en",AppTheme.GLASS,"settings-en.png"))) {
             EventStore(context).setLanguage(lang)
             EventStore(context).setAppTheme(theme)
             Lang.load(context)
@@ -142,13 +142,14 @@ class SettingsLayoutTest {
                 val sliders=views(settingsRoot).filterIsInstance<SeekBar>()
                 if(theme==AppTheme.GLASS) {
                     assertEquals("$lang expected 1 glass blur slider in GLASS theme",1,sliders.size)
-                    assertEquals("$lang first item must be App theme",tr("Giao diện app"),lookTitles[0])
-                    assertTrue("$lang second item must be Glass blur slider, got '${lookTitles[1]}'",lookTitles[1].startsWith(tr("Độ mờ kính")))
-                    assertEquals("$lang third item must be Accent colour",tr("Màu nhấn"),lookTitles[2])
-                    assertEquals("$lang fourth item must be Language",tr("Ngôn ngữ"),lookTitles[3])
+                    assertEquals("$lang first item must be Dawn set",tr("Bộ Bình minh"),lookTitles[0])
+                    assertEquals("$lang second item must be App theme",tr("Giao diện app"),lookTitles[1])
+                    assertTrue("$lang third item must be Glass blur slider, got '${lookTitles[2]}'",lookTitles[2].startsWith(tr("Độ mờ kính")))
+                    assertEquals("$lang fourth item must be Accent colour",tr("Màu nhấn"),lookTitles[3])
+                    assertEquals("$lang fifth item must be Language",tr("Ngôn ngữ"),lookTitles[4])
                 } else {
                     assertTrue("$lang expected no slider in $theme theme",sliders.isEmpty())
-                    assertEquals("$lang order without slider",listOf(tr("Giao diện app"),tr("Màu nhấn"),tr("Ngôn ngữ")),lookTitles)
+                    assertEquals("$lang order without slider",listOf(tr("Bộ Bình minh"),tr("Giao diện app"),tr("Màu nhấn"),tr("Ngôn ngữ")),lookTitles)
                 }
             }
         }

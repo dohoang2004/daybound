@@ -585,10 +585,10 @@ class WidgetLayoutRegressionTest {
 
     @Test fun glassStylesRenderWithoutBorderAndMatchExpectedPixelProfile() {
         val event=Event(1,"T",LocalDate.now().plusDays(5),display=DisplayMode.CUSTOM,units=setOf(CountUnit.DAYS),showDate=false)
-        fun render(style:GlassStyle,sheen:Boolean,events:List<Event> = listOf(event))=
+        fun render(style:GlassStyle,sheen:GlassSheen,events:List<Event> = listOf(event))=
             WidgetRenderer.render(events,272f,128f,WidgetConfig(theme=WidgetTheme.GLASS,glass=55,glassStyle=style,glassSheen=sheen),context)
 
-        val evenNoSheen=render(GlassStyle.EVEN,false)
+        val evenNoSheen=render(GlassStyle.EVEN,GlassSheen.NONE)
         val expected=WidgetRenderer.glassAlpha(55)
         assertEquals(expected,Color.alpha(evenNoSheen.getPixel(evenNoSheen.width/2,evenNoSheen.height/2)))
         assertEquals(expected,Color.alpha(evenNoSheen.getPixel(evenNoSheen.width/2,4)))
@@ -599,12 +599,12 @@ class WidgetLayoutRegressionTest {
         assertEquals(Color.alpha(evenNoSheen.getPixel(evenNoSheen.width/2,evenNoSheen.height-7)),Color.alpha(evenNoSheen.getPixel(evenNoSheen.width/2,evenNoSheen.height-2)))
         assertEquals(Color.alpha(evenNoSheen.getPixel(evenNoSheen.width-7,evenNoSheen.height/2)),Color.alpha(evenNoSheen.getPixel(evenNoSheen.width-2,evenNoSheen.height/2)))
 
-        val evenSheen=render(GlassStyle.EVEN,true)
+        val evenSheen=render(GlassStyle.EVEN,GlassSheen.SOFT)
         assertTrue("Sheen must brighten the upper-left corner",Color.alpha(evenSheen.getPixel(12,12))>Color.alpha(evenNoSheen.getPixel(12,12)))
         assertEquals(Color.alpha(evenSheen.getPixel(evenSheen.width/2,evenSheen.height-7)),Color.alpha(evenSheen.getPixel(evenSheen.width/2,evenSheen.height-2)))
         assertTrue("No border spike at top edge",kotlin.math.abs(Color.alpha(evenSheen.getPixel(evenSheen.width/2,1))-Color.alpha(evenSheen.getPixel(evenSheen.width/2,4)))<=2)
 
-        for(sheen in listOf(false,true)) {
+        for(sheen in listOf(GlassSheen.NONE,GlassSheen.SOFT)) {
             val vignette=render(GlassStyle.VIGNETTE,sheen)
             val center=Color.alpha(vignette.getPixel(vignette.width/2,vignette.height/2))
             for((x,y) in listOf(vignette.width/2 to 4,vignette.width/2 to vignette.height-5,4 to vignette.height/2,vignette.width-5 to vignette.height/2)) {
@@ -618,17 +618,17 @@ class WidgetLayoutRegressionTest {
         }
 
         val pair=listOf(event,event.copy(id=2))
-        val multiEven=render(GlassStyle.EVEN,false,pair)
+        val multiEven=render(GlassStyle.EVEN,GlassSheen.NONE,pair)
         assertEquals(Color.alpha(multiEven.getPixel(multiEven.width*3/4,6)),Color.alpha(multiEven.getPixel(multiEven.width*3/4,1)))
-        val multiVignette=render(GlassStyle.VIGNETTE,false,pair)
+        val multiVignette=render(GlassStyle.VIGNETTE,GlassSheen.NONE,pair)
         assertTrue(Color.alpha(multiVignette.getPixel(multiVignette.width/2+12,multiVignette.height/2))<Color.alpha(multiVignette.getPixel(multiVignette.width-4,multiVignette.height/2)))
     }
 
     @Test fun legacyGlassConfigDefaultsAndWidgetConfiguratorUpdatesPreviewLive() {
         val legacy=EventCodec.widget(org.json.JSONObject("{\"theme\":\"GLASS\",\"glass\":40}"))
         assertEquals(GlassStyle.EVEN,legacy.glassStyle)
-        assertTrue(legacy.glassSheen)
-        val roundTrip=WidgetConfig(theme=WidgetTheme.GLASS,glass=72,glassStyle=GlassStyle.BOTTOM,glassSheen=false)
+        assertEquals(GlassSheen.SOFT,legacy.glassSheen)
+        val roundTrip=WidgetConfig(theme=WidgetTheme.GLASS,glass=72,glassStyle=GlassStyle.BOTTOM,glassSheen=GlassSheen.NONE)
         assertEquals(roundTrip,EventCodec.widget(EventCodec.widget(roundTrip)))
 
         val store=EventStore(context)
@@ -636,7 +636,7 @@ class WidgetLayoutRegressionTest {
         context.getSharedPreferences("ngayden_v1",Context.MODE_PRIVATE).edit()
             .putString("widget_91_config","{\"theme\":\"GLASS\"}").commit()
         assertEquals(GlassStyle.EVEN,store.config(91).glassStyle)
-        assertTrue(store.config(91).glassSheen)
+        assertEquals(GlassSheen.SOFT,store.config(91).glassSheen)
 
         val manager=AppWidgetManager.getInstance(context)
         val shadow=shadowOf(manager)
@@ -659,7 +659,7 @@ class WidgetLayoutRegressionTest {
             views(themeDialog).filterIsInstance<ReferenceRow>().first { it.text.toString().startsWith(WidgetTheme.GLASS.label) }.performClick()
             settle()
             assertEquals(View.VISIBLE,glassOptions.visibility)
-            val evenBitmap=(preview.drawable as BitmapDrawable).bitmap.copy(Bitmap.Config.ARGB_8888,false)
+            val initialBitmap=(preview.drawable as BitmapDrawable).bitmap.copy(Bitmap.Config.ARGB_8888,false)
 
             val styleButton=views(root).filterIsInstance<ReferenceRow>().first { it.text.toString().startsWith("Kiểu kính") }
             styleButton.performClick()
@@ -669,19 +669,22 @@ class WidgetLayoutRegressionTest {
             settle()
             assertTrue(styleButton.text.toString().contains(GlassStyle.VIGNETTE.label))
             val vignetteBitmap=(preview.drawable as BitmapDrawable).bitmap.copy(Bitmap.Config.ARGB_8888,false)
-            assertFalse("Preview must update immediately when glass style changes",evenBitmap.sameAs(vignetteBitmap))
+            assertFalse("Preview must update immediately when glass style changes",initialBitmap.sameAs(vignetteBitmap))
 
-            val sheenToggle=views(root).filterIsInstance<android.widget.Switch>().first { it.text.toString()=="Ánh phản chiếu" }
-            assertTrue(sheenToggle.isChecked)
-            sheenToggle.isChecked=false
+            val sheenButton=views(root).filterIsInstance<ReferenceRow>().first { it.text.toString().startsWith("Ánh phản chiếu") }
+            sheenButton.performClick()
+            settle()
+            val sheenDialog=ShadowDialog.getLatestDialog().window!!.decorView
+            views(sheenDialog).filterIsInstance<ReferenceRow>().first { it.text.toString().startsWith(GlassSheen.NONE.label) }.performClick()
+            settle()
             val noSheenBitmap=(preview.drawable as BitmapDrawable).bitmap.copy(Bitmap.Config.ARGB_8888,false)
-            assertFalse("Preview must update immediately when sheen toggles",vignetteBitmap.sameAs(noSheenBitmap))
+            assertFalse("Preview must update immediately when sheen changes",vignetteBitmap.sameAs(noSheenBitmap))
 
             views(root).filterIsInstance<Button>().first { it.text.toString()=="Lưu widget" }.performClick()
             val saved=store.config(id)
             assertEquals(WidgetTheme.GLASS,saved.theme)
             assertEquals(GlassStyle.VIGNETTE,saved.glassStyle)
-            assertFalse(saved.glassSheen)
+            assertEquals(GlassSheen.NONE,saved.glassSheen)
         }
     }
 
@@ -871,8 +874,9 @@ class WidgetLayoutRegressionTest {
             assertFalse("Number must not overlap date",RectF.intersects(number.bounds,date.bounds))
         }
 
-        // 3. Editor preview card occupies ~56-60% screen width, 1:1 ratio, 12 dp elevation, symmetric 24 dp vertical padding.
+        // 3. Editor preview card (classic OLED/GRAY/GLASS themes) occupies ~56-60% screen width, 1:1 ratio, 12 dp elevation, symmetric 24 dp vertical padding.
         fun views(root:View):List<View> = listOf(root)+if(root is ViewGroup) (0 until root.childCount).flatMap { views(root.getChildAt(it)) } else emptyList()
+        EventStore(context).setAppTheme(AppTheme.OLED)
         Robolectric.buildActivity(EventEditorActivity::class.java).setup().use { controller ->
             val root=controller.get().window.decorView
             val density=context.resources.displayMetrics.density
@@ -1200,7 +1204,7 @@ class WidgetLayoutRegressionTest {
         assertTrue("shortcuts.xml must define shortcutId widget_settings",foundShortcut)
         val pm=context.packageManager
         val aliases=listOf("LauncherDefault","LauncherOcean","LauncherNight","LauncherRose","LauncherRainbow",
-            "LauncherSunset","LauncherForest","LauncherSun","LauncherGraphite","LauncherGold","LauncherPaper","LauncherPurpleCheck")
+            "LauncherSunset","LauncherForest","LauncherSun","LauncherGraphite","LauncherGold","LauncherPaper","LauncherPurpleCheck","LauncherEclipse","LauncherStamp")
         for(alias in aliases) {
             @Suppress("DEPRECATION")
             val info=pm.getActivityInfo(ComponentName(context,"${context.packageName}.$alias"),
@@ -1287,6 +1291,90 @@ class WidgetLayoutRegressionTest {
                 val value=m.groupValues[1]
                 assertFalse("$dir '${m.value}' must not contain ×","×" in value)
             }
+        }
+    }
+
+    @Test fun listWidgetNeverTruncatesCounterUnitsAndKeepsUniformTitleSize() {
+        val clock=Clock.fixed(Instant.parse("2026-12-10T09:41:00Z"),ZoneOffset.UTC)
+        val today=LocalDate.now(clock)
+        val events=listOf(
+            Event(1,"Payday",today,palette=1,icon="💰",showDate=true),
+            Event(2,"Trip to Japan",today.plusDays(14),palette=0,icon="✈️",display=DisplayMode.CUSTOM,units=setOf(CountUnit.DAYS),showDate=true),
+            Event(3,"Final exams",today.plusDays(17),palette=2,icon="📚",showDate=true),
+            Event(4,"Mom's birthday",today.plusDays(36),palette=3,icon="🎂",showDate=true),
+            Event(5,"Lunar New Year",today.plusDays(58),palette=4,icon="🧧",showDate=true),
+            Event(6,"Summer holiday",today.plusMonths(5),palette=5,icon="🌴",showDate=true)
+        )
+        val sizes=listOf(122f to 255f,128f to 272f,180f to 272f,220f to 300f,240f to 320f,290f to 360f)
+        val configs=listOf(
+            WidgetTheme.DAWN to NumberFont.STAMP,
+            WidgetTheme.DAWN to NumberFont.DEFAULT,
+            WidgetTheme.DARK to NumberFont.STAMP,
+            WidgetTheme.DARK to NumberFont.DEFAULT,
+            WidgetTheme.LIGHT to NumberFont.DEFAULT,
+            WidgetTheme.EVENT to NumberFont.DEFAULT,
+            WidgetTheme.GLASS to NumberFont.STAMP
+        )
+        try {
+            for(lang in listOf("en","vi")) {
+                EventStore(context).setLanguage(lang)
+                Lang.load(context)
+                for((theme,font) in configs) {
+                    val effFont=if(theme==WidgetTheme.DAWN && font==NumberFont.DEFAULT) NumberFont.LIGHT else font
+                    for((w,h) in sizes) {
+                        val cfg=WidgetConfig(style=WidgetStyle.LIST,theme=theme,numberFont=font)
+                        val plan=WidgetRenderer.plan(events,w,h,cfg,context)
+                        assertEquals(WidgetStyle.LIST,plan.style)
+                        val layouts=plan.slots.map { slot ->
+                            slot to WidgetRenderer.slotLayout(slot,plan,w,h,minText=WidgetRenderer.minTextSize(context),clock=clock,numberFont=font,theme=theme)
+                        }
+                        val titleSizes=layouts.map { (slot,layout) ->
+                            layout.regions.first { it.text==slot.event.title && it.strong && !it.accent }.size
+                        }
+                        assertTrue("$lang $theme $font ${w.toInt()}x${h.toInt()}: title sizes must be uniform, got $titleSizes",
+                            titleSizes.max()-titleSizes.min()<=.01f)
+                        for((slot,layout) in layouts) {
+                            val tag="$lang $theme $font ${w.toInt()}x${h.toInt()} '${slot.event.title}'"
+                            for((i,a) in layout.regions.withIndex()) {
+                                assertTrue("$tag: '${a.text}' outside slot ${slot.w}x${slot.h}: ${a.bounds}",
+                                    a.bounds.left>=-.05f && a.bounds.top>=-.05f && a.bounds.right<=slot.w+.05f && a.bounds.bottom<=slot.h+.05f)
+                                layout.regions.drop(i+1).forEach { b ->
+                                    assertFalse("$tag: '${a.text}' intersects '${b.text}'",RectF.intersects(a.bounds,b.bounds))
+                                }
+                                val isCounter=a.accent || (a.secondary && a.bounds.left>=layout.counterBounds.left-.5f)
+                                if(isCounter) {
+                                    val p=TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                                        textSize=a.size
+                                        typeface=if(a.accent) {
+                                            if(effFont==NumberFont.STAMP && a.size<24f) DawnArt.lightTypeface else WidgetRenderer.numberTypeface(effFont)
+                                        } else Typeface.create("sans-serif",Typeface.NORMAL)
+                                        if(a.accent) { fontFeatureSettings="tnum";letterSpacing=if(effFont==NumberFont.MONO) 0f else -.03f }
+                                    }
+                                    val drawn=android.text.TextUtils.ellipsize(a.text,p,a.bounds.width(),android.text.TextUtils.TruncateAt.END).toString()
+                                    assertEquals("$tag: counter text '${a.text}' was truncated to '$drawn' in ${a.bounds.width()} dp",a.text,drawn)
+                                    assertFalse("$tag: counter text must not ellipsize: '$drawn'","…" in drawn)
+                                }
+                            }
+                        }
+                    }
+                }
+                // Extreme narrow + large font scale: unit still never truncates (falls back cleanly to short unit if needed).
+                val largeCtx=context.createConfigurationContext(Configuration(context.resources.configuration).apply { fontScale=1.35f })
+                val largeMin=WidgetRenderer.minTextSize(largeCtx)
+                val narrowCfg=WidgetConfig(style=WidgetStyle.LIST,theme=WidgetTheme.DAWN,numberFont=NumberFont.STAMP)
+                val narrowPlan=WidgetRenderer.plan(events,128f,272f,narrowCfg,largeCtx)
+                narrowPlan.slots.forEach { slot ->
+                    val layout=WidgetRenderer.slotLayout(slot,narrowPlan,128f,272f,minText=largeMin,clock=clock,numberFont=NumberFont.STAMP,theme=WidgetTheme.DAWN)
+                    layout.regions.filter { it.secondary && it.bounds.left>=layout.counterBounds.left-.5f }.forEach { unit ->
+                        val p=TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize=unit.size;typeface=Typeface.create("sans-serif",Typeface.NORMAL) }
+                        val drawn=android.text.TextUtils.ellipsize(unit.text,p,unit.bounds.width(),android.text.TextUtils.TruncateAt.END).toString()
+                        assertEquals("$lang narrow 1.35x: unit '${unit.text}' truncated to '$drawn'",unit.text,drawn)
+                    }
+                }
+            }
+        } finally {
+            EventStore(context).setLanguage("vi")
+            Lang.load(context)
         }
     }
 }

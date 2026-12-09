@@ -70,6 +70,7 @@ class AndroidRuntimeTest {
 
     @Test fun rendersMainScreenWithFourSampleEventsAndProperMargins() {
         val store=EventStore(context)
+        store.setAppTheme(AppTheme.OLED)
         store.events().forEach { store.delete(it.id) }
         store.save(Event(0,"Đóng 770k Tiền Sdp Shopee Hàng Tháng",LocalDate.now().plusDays(1),palette=2))
         store.save(Event(0,"Hạn nộp báo cáo hôm nay",LocalDate.now(),palette=0))

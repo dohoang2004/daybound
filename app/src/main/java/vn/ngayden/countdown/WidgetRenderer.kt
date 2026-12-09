@@ -64,7 +64,11 @@ object WidgetRenderer {
         Palette("Đất nung",Color.rgb(224,122,95),Color.rgb(156,74,47)),Palette("Rêu",Color.rgb(91,123,74),Color.rgb(47,74,42)),
         Palette("Mận",Color.rgb(142,44,90),Color.rgb(74,18,56)),Palette("Băng",Color.rgb(224,247,255),Color.rgb(143,211,244)),
         Palette("Nắng",Color.rgb(255,214,10),Color.rgb(255,149,0)),Palette("Biển sâu",Color.rgb(30,60,114),Color.rgb(42,82,152)),
-        Palette("Chanh",Color.rgb(166,226,46),Color.rgb(86,171,47)))
+        Palette("Chanh",Color.rgb(166,226,46),Color.rgb(86,171,47)),
+        Palette("Bình minh",DawnArt.ACCENT_SOLID,DawnArt.BLUE))
+    /** Index of the procedural Dawn stamp palette appended at the end so existing 0..22 indices never shift. */
+    const val DAWN_PALETTE_INDEX=23
+    fun isDawnPalette(e:Event):Boolean = e.palette==DAWN_PALETTE_INDEX && e.colorStart==null && e.colorEnd==null && e.colorMid==null
     /** Near-duplicate indices hidden from the picker while kept in [palettes] so existing events keep rendering identically. */
     val HIDDEN_PALETTES=setOf(7,9,11)
     data class Plan(val slots:List<Slot>,val style:WidgetStyle,val hidden:Int,val footer:RectF?) {
@@ -228,9 +232,20 @@ object WidgetRenderer {
             GradientStyle.MESH -> { p.shader=null;p.color=darken(end,.35f) }
             GradientStyle.AURORA -> p.shader=LinearGradient(0f,0f,0f,h,intArrayOf(Color.rgb(11,26,58),start,m,blend(end,Color.WHITE,.35f)),floatArrayOf(0f,.55f,.80f,1f),Shader.TileMode.CLAMP)
             GradientStyle.SWEEP -> p.shader=SweepGradient(w*.70f,h*.30f,intArrayOf(start,m,end,start),floatArrayOf(0f,1f/3f,2f/3f,1f))
+            GradientStyle.STAMP -> { p.shader=null;p.color=DawnArt.BG }
         }
     }
     internal fun drawBackground(c:Canvas,p:Paint,w:Float,h:Float,start:Int,end:Int,style:GradientStyle,mid:Int?=null) {
+        if(style==GradientStyle.STAMP) {
+            val dawnColors=start==DawnArt.ACCENT_SOLID && end==DawnArt.BLUE && mid==null
+            DawnArt.drawStamp(c,w,h,lowTier=DeviceTier.low,readabilityScrim=false,
+                startColor=if(dawnColors) null else start,
+                endColor=if(dawnColors) null else end,
+                midColor=if(dawnColors) null else mid,
+                dawnDefault=dawnColors,
+                mini=min(w,h)<56f)
+            return
+        }
         fillBackground(p,w,h,start,end,style,mid)
         c.drawRect(0f,0f,w,h,p)
         p.shader=null
@@ -275,10 +290,13 @@ object WidgetRenderer {
         NumberFont.CONDENSED -> condensed
         NumberFont.SERIF -> serif
         NumberFont.MONO -> mono
+        NumberFont.STAMP -> DawnArt.thinNumberTypeface
     }
+    private fun accentTypeface(font:NumberFont,size:Float):Typeface=
+        if(font==NumberFont.STAMP && size<24f) DawnArt.lightTypeface else numberTypeface(font)
     private fun paint(size:Float,color:Int,strong:Boolean=false,accent:Boolean=false,numberFont:NumberFont=NumberFont.DEFAULT)=TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize=size;this.color=color
-        typeface=when { accent -> numberTypeface(numberFont); strong -> semibold; else -> normal }
+        typeface=when { accent -> accentTypeface(numberFont,size); strong -> semibold; else -> normal }
         if(accent) { fontFeatureSettings="tnum";letterSpacing=if(numberFont==NumberFont.MONO) 0f else -.03f }
     }
     private fun bitmap(w:Float,h:Float,maxPixels:Int=MAX_BITMAP_PIXELS,draw:(Canvas,Float)->Unit):Bitmap {
@@ -295,6 +313,7 @@ object WidgetRenderer {
         // shortcut: RemoteViews cannot blur the wallpaper, so "glass" is a translucent tint + sheen; revisit if launchers expose backdrop blur.
         WidgetTheme.GLASS -> Color.argb(glassAlpha(glass),28,28,30)
         WidgetTheme.CUSTOM -> opaque(bgColor)
+        WidgetTheme.DAWN -> DawnArt.BG
         else -> Color.BLACK
     }
     internal fun isLightSurface(theme:WidgetTheme,bgColor:Int=0xFF1C1C1E.toInt()):Boolean=when(theme) {
@@ -317,23 +336,57 @@ object WidgetRenderer {
         }
         c.drawRoundRect(inset,inset,w-inset,h-inset,(r-inset).coerceAtLeast(0f),(r-inset).coerceAtLeast(0f),p)
     }
-    private fun drawProgressBar(c:Canvas,left:Float,right:Float,bottom:Float,progress:Float,fg:Int,fill:Int) {
+    private fun drawProgressBar(c:Canvas,left:Float,right:Float,bottom:Float,progress:Float,fg:Int,fill:Int,gradient:IntArray?=null,style:ProgressStyle=ProgressStyle.BAR) {
         val w=right-left;if(w<=4f) return
+        val frac=progress.coerceIn(0f,1f)
+        if(style==ProgressStyle.CONSTELLATION) {
+            val cy=bottom-3f
+            val trackPaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.style=Paint.Style.STROKE;strokeCap=Paint.Cap.ROUND;strokeWidth=1.2f
+                color=withAlpha(fg,56)
+            }
+            c.drawLine(left,cy,right,cy,trackPaint)
+            val tipX=left+w*frac
+            if(frac>0f) {
+                val linePaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    this.style=Paint.Style.STROKE;strokeCap=Paint.Cap.ROUND;strokeWidth=2.0f
+                    shader=LinearGradient(left,cy,right,cy,DawnArt.ACCENT_GRADIENT,null,Shader.TileMode.CLAMP)
+                }
+                c.drawLine(left,cy,tipX,cy,linePaint)
+                if(w>=56f) {
+                    val dotPaint=Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style=Paint.Style.FILL;color=withAlpha(DawnArt.STAR_CREAM,180) }
+                    for(stop in listOf(0.25f,0.55f)) {
+                        if(frac>stop+0.08f) c.drawCircle(left+w*stop,cy,1.4f,dotPaint)
+                    }
+                }
+            }
+            val haloR=6.5f
+            val halo=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader=RadialGradient(tipX,cy,haloR,intArrayOf(withAlpha(DawnArt.STAR_CREAM,190),withAlpha(DawnArt.ORANGE,65),0),floatArrayOf(0f,0.48f,1f),Shader.TileMode.CLAMP)
+            }
+            c.drawCircle(tipX,cy,haloR,halo)
+            val star=Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style=Paint.Style.FILL;color=DawnArt.STAR_CREAM }
+            DawnArt.drawFourPointStar(c,tipX,cy,4.2f,star)
+            return
+        }
         val top=bottom-4f;val r=2f
         val rect=RectF(left,top,right,bottom)
-        val p=Paint(Paint.ANTI_ALIAS_FLAG).apply { style=Paint.Style.FILL;color=withAlpha(fg,(255*.25f).roundToInt()) }
+        val p=Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style=Paint.Style.FILL;color=withAlpha(fg,(255*.25f).roundToInt()) }
         c.drawRoundRect(rect,r,r,p)
-        val frac=progress.coerceIn(0f,1f)
         if(frac>0f) {
             c.save();c.clipPath(Path().apply { addRoundRect(rect,r,r,Path.Direction.CW) })
-            p.color=fill
+            if(gradient!=null) {
+                p.shader=LinearGradient(left,top,right,top,gradient,null,Shader.TileMode.CLAMP)
+                p.color=Color.WHITE
+            } else p.color=fill
             c.drawRoundRect(left,top,left+w*frac,bottom,r,r,p)
+            p.shader=null
             c.restore()
         }
     }
     /** Widget settings → glass strength 0..100 maps to tint opacity; floor 122 keeps white text ≥3:1 even over pure white. */
     internal fun glassAlpha(level:Int)=(122+level.coerceIn(0,100)*1.13f).toInt()
-    private fun glass(c:Canvas,w:Float,h:Float,level:Int,style:GlassStyle,sheen:Boolean) {
+    private fun glass(c:Canvas,w:Float,h:Float,level:Int,style:GlassStyle,sheen:GlassSheen) {
         val alpha=glassAlpha(level)
         val tint=Paint(Paint.ANTI_ALIAS_FLAG)
         when(style) {
@@ -346,11 +399,35 @@ object WidgetRenderer {
             GlassStyle.BOTTOM -> tint.shader=LinearGradient(0f,0f,0f,h,
                 intArrayOf(Color.argb((alpha*.15f).toInt(),28,28,30),Color.argb((alpha*.55f).toInt(),28,28,30),Color.argb(min(245,(alpha*1.15f).toInt()),28,28,30)),
                 floatArrayOf(0f,.45f,1f),Shader.TileMode.CLAMP)
+            GlassStyle.GRAIN -> tint.shader=LinearGradient(0f,0f,w,h,
+                intArrayOf(Color.argb(min(244,(alpha*1.08f).toInt()),14,14,20),Color.argb(min(248,(alpha*1.14f).toInt()),7,7,11)),
+                floatArrayOf(0f,1f),Shader.TileMode.CLAMP)
         }
         c.drawRect(0f,0f,w,h,tint)
-        if(sheen) c.drawRect(0f,0f,w,h,Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader=LinearGradient(0f,0f,w*.6f,h,Color.argb(46,255,255,255),Color.TRANSPARENT,Shader.TileMode.CLAMP)
-        })
+        if(style==GlassStyle.GRAIN) DawnArt.drawGrain(c,w,h,28)
+        when(sheen) {
+            GlassSheen.NONE -> {}
+            GlassSheen.SOFT -> c.drawRect(0f,0f,w,h,Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader=LinearGradient(0f,0f,w*.6f,h,Color.argb(46,255,255,255),Color.TRANSPARENT,Shader.TileMode.CLAMP)
+            })
+            GlassSheen.RIM -> {
+                val r=minOf(17f,h/3,w/3)
+                val topRim=LinearGradient(w*.08f,0f,w*.92f,0f,
+                    intArrayOf(0,withAlpha(DawnArt.BLUE,225),withAlpha(DawnArt.ORANGE,235),withAlpha(DawnArt.CREAM,245),0),
+                    floatArrayOf(0f,0.24f,0.56f,0.80f,1f),Shader.TileMode.CLAMP)
+                val glow=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    this.style=Paint.Style.STROKE;strokeWidth=4f;shader=topRim;this.alpha=125
+                }
+                val core=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    this.style=Paint.Style.STROKE;strokeWidth=1.5f;shader=topRim
+                }
+                c.save()
+                c.clipRect(0f,0f,w,min(h*.32f,r+6f))
+                c.drawRoundRect(1f,1f,w-1f,h-1f,(r-1f).coerceAtLeast(0f),(r-1f).coerceAtLeast(0f),glow)
+                c.drawRoundRect(.75f,.75f,w-.75f,h-.75f,(r-.75f).coerceAtLeast(0f),(r-.75f).coerceAtLeast(0f),core)
+                c.restore()
+            }
+        }
     }
     internal fun accessibleAccent(color:Int,surface:Int):Int {
         val background=Color.luminance(surface)
@@ -382,10 +459,12 @@ object WidgetRenderer {
     // shortcut: an explicitly picked pure white is indistinguishable from the default, store a flag if users ask for white on light fills.
     internal fun eventInk(e:Event,start:Int,end:Int):Int {
         if(e.textColor!=Color.WHITE) return e.textColor
+        if(isDawnPalette(e) || e.gradientStyle==GradientStyle.STAMP) return Color.WHITE
         val fill=if(e.gradientStyle==GradientStyle.SOLID) start else blend(start,end,.5f)
         return if(1.05f/(Color.luminance(fill)+.05f)<2f) Color.rgb(25,34,52) else Color.WHITE
     }
     internal fun secondaryInk(fg:Int,start:Int,end:Int,theme:WidgetTheme,seamless:Boolean,photoBackground:Boolean=false,glass:Int=55,bgColor:Int=0xFF1C1C1E.toInt()):Int {
+        if(theme==WidgetTheme.DAWN && !photoBackground) return DawnArt.MUTED
         if(theme==WidgetTheme.GLASS && !photoBackground) return Color.argb(220,Color.red(fg),Color.green(fg),Color.blue(fg))
         val bg=when {
             photoBackground -> Color.BLACK
@@ -440,28 +519,56 @@ object WidgetRenderer {
         }
         return RectF(left,top,right,bottom)
     }
+    private data class MiniStampMetrics(val x:Float,val y:Float,val w:Float,val h:Float,val gap:Float)
+    private fun miniStampMetrics(slot:Slot,baseInsets:RectF,dawnMulti:Boolean):MiniStampMetrics? {
+        if(!dawnMulti || slot.role!=Role.COMPACT || slot.w<150f || slot.h<34f) return null
+        val availH=(slot.h-baseInsets.top-baseInsets.bottom).coerceAtLeast(20f)
+        val stampH=availH.coerceIn(24f,38f)
+        val stampW=(stampH*.94f).coerceIn(22f,36f)
+        val gap=9f
+        return MiniStampMetrics(baseInsets.left,baseInsets.top+(availH-stampH)/2f,stampW,stampH,gap)
+    }
+    private fun effectiveSlotInsets(slot:Slot,plan:Plan,widgetW:Float,widgetH:Float,dawnMulti:Boolean):Pair<RectF,Boolean> {
+        val base=slotInsets(slot,plan,widgetW,widgetH)
+        val mini=miniStampMetrics(slot,base,dawnMulti)
+        return if(mini!=null) RectF(base.left+mini.w+mini.gap,base.top,base.right,base.bottom) to false
+            else base to slot.alignIcons
+    }
     private fun isFeaturedSlot(plan:Plan,slot:Slot):Boolean =
         plan.slots.size<=1 || plan.style==WidgetStyle.SINGLE || (plan.style==WidgetStyle.HERO && slot===plan.slots.firstOrNull())
     internal data class SharedScale(val titleSize:Float?,val numberSize:Float?,val labelSize:Float?)
-    private fun rawSlotLayout(slot:Slot,plan:Plan,widgetW:Float,widgetH:Float,liveSeconds:Boolean,minText:Float,clock:Clock,shared:SharedScale?=null,numberFont:NumberFont=NumberFont.DEFAULT):ContentLayout=
-        contentLayout(slot.event,slot.w,slot.h,slot.role,liveSeconds,includePhotoFrame=plan.slots.size<=1,alignIcons=slot.alignIcons,minText=minText,
-            insets=slotInsets(slot,plan,widgetW,widgetH),widgetHeight=widgetH,clock=clock,featured=isFeaturedSlot(plan,slot),
+    private fun rawSlotLayout(slot:Slot,plan:Plan,widgetW:Float,widgetH:Float,liveSeconds:Boolean,minText:Float,clock:Clock,shared:SharedScale?=null,numberFont:NumberFont=NumberFont.DEFAULT,dawnMulti:Boolean=false):ContentLayout {
+        val (insets,alignIcons)=effectiveSlotInsets(slot,plan,widgetW,widgetH,dawnMulti)
+        return contentLayout(slot.event,slot.w,slot.h,slot.role,liveSeconds,includePhotoFrame=plan.slots.size<=1,alignIcons=alignIcons,minText=minText,
+            insets=insets,widgetHeight=widgetH,clock=clock,featured=isFeaturedSlot(plan,slot),
             sharedTitleSize=shared?.titleSize,sharedNumberSize=shared?.numberSize,sharedLabelSize=shared?.labelSize,numberFont=numberFont)
-    private fun sharedScale(plan:Plan,widgetW:Float,widgetH:Float,liveSeconds:Boolean,minText:Float,clock:Clock,numberFont:NumberFont=NumberFont.DEFAULT):SharedScale? {
+    }
+    private fun sharedScale(plan:Plan,widgetW:Float,widgetH:Float,liveSeconds:Boolean,minText:Float,clock:Clock,numberFont:NumberFont=NumberFont.DEFAULT,dawnMulti:Boolean=false):SharedScale? {
         val peers=plan.slots.filter { !isFeaturedSlot(plan,it) }
         if(peers.size<=1) return null
-        val layouts=peers.map { rawSlotLayout(it,plan,widgetW,widgetH,liveSeconds,minText,clock,numberFont=numberFont) }
+        fun measure(seed:SharedScale?):SharedScale {
+            val layouts=peers.map { rawSlotLayout(it,plan,widgetW,widgetH,liveSeconds,minText,clock,seed,numberFont,dawnMulti) }
+            return SharedScale(
+                titleSize=layouts.minOf { it.titleSize }.takeIf { it>0f },
+                numberSize=layouts.mapNotNull { it.numberSize }.minOrNull(),
+                labelSize=layouts.mapNotNull { it.labelSize }.minOrNull()
+            )
+        }
+        val first=measure(null)
+        val second=measure(first)
         return SharedScale(
-            titleSize=layouts.minOf { it.titleSize }.takeIf { it>0f },
-            numberSize=layouts.mapNotNull { it.numberSize }.minOrNull(),
-            labelSize=layouts.mapNotNull { it.labelSize }.minOrNull()
+            titleSize=listOfNotNull(first.titleSize,second.titleSize).minOrNull(),
+            numberSize=listOfNotNull(first.numberSize,second.numberSize).minOrNull(),
+            labelSize=listOfNotNull(first.labelSize,second.labelSize).minOrNull()
         )
     }
-    internal fun slotLayout(slot:Slot,plan:Plan,widgetW:Float,widgetH:Float,liveSeconds:Boolean=false,minText:Float=MIN_TEXT_SP,clock:Clock=Clock.systemDefaultZone(),numberFont:NumberFont=NumberFont.DEFAULT,progressBar:Boolean=false):ContentLayout {
+    internal fun slotLayout(slot:Slot,plan:Plan,widgetW:Float,widgetH:Float,liveSeconds:Boolean=false,minText:Float=MIN_TEXT_SP,clock:Clock=Clock.systemDefaultZone(),numberFont:NumberFont=NumberFont.DEFAULT,progressBar:Boolean=false,theme:WidgetTheme=WidgetTheme.DARK):ContentLayout {
         if(plan.style==WidgetStyle.RING) return ringLayout(slot.event,slot.w,slot.h,liveSeconds,minText,clock,numberFont,progressBar).layout
         if(plan.style==WidgetStyle.MINIMAL) return minimalLayout(slot.event,slot.w,slot.h,liveSeconds,minText,clock,numberFont)
-        val shared=if(isFeaturedSlot(plan,slot)) null else sharedScale(plan,widgetW,widgetH,liveSeconds,minText,clock,numberFont)
-        return rawSlotLayout(slot,plan,widgetW,widgetH,liveSeconds,minText,clock,shared,numberFont)
+        val dawnMulti=theme==WidgetTheme.DAWN && plan.slots.size>1
+        val effFont=if(dawnMulti && numberFont==NumberFont.DEFAULT) NumberFont.LIGHT else numberFont
+        val shared=if(isFeaturedSlot(plan,slot)) null else sharedScale(plan,widgetW,widgetH,liveSeconds,minText,clock,effFont,dawnMulti)
+        return rawSlotLayout(slot,plan,widgetW,widgetH,liveSeconds,minText,clock,shared,effFont,dawnMulti)
     }
     private fun resolvedTheme(theme:WidgetTheme,context:Context?,multiple:Boolean):WidgetTheme {
         if(theme!=WidgetTheme.AUTO) return theme
@@ -476,17 +583,42 @@ object WidgetRenderer {
         val selectedTheme=resolvedTheme(config.theme,context,layout.size>1)
         if(layout.size<=1) return cell(events.firstOrNull(),w,h,selectedTheme,context,liveSeconds,maxPixels=maxPixels,glass=config.glass,glassStyle=config.glassStyle,glassSheen=config.glassSheen,clock=clock,style=plan.style,progressBar=config.progressBar,bgColor=config.bgColor,bgOpacity=config.bgOpacity,border=config.border,numberFont=config.numberFont)
         return bitmap(w,h,maxPixels) { c,px ->
-            c.save();c.clipPath(outline(w,h))
+            val stampBorder=config.border==WidgetBorder.STAMP
+            if(stampBorder) {
+                val notchR=(min(w,h)*.021f).coerceIn(1.5f,3.0f)
+                val pitch=(notchR*4.2f).coerceIn(7.2f,12.6f)
+                val paperPad=(min(w,h)*.042f).coerceIn(3.5f,6f)
+                c.save()
+                c.clipPath(DawnArt.stampPerforatedPath(w,h,notchR,pitch))
+                c.drawColor(DawnArt.PAPER_CREAM)
+                c.translate(paperPad,paperPad)
+                c.scale((w-paperPad*2)/w,(h-paperPad*2)/h)
+                c.clipRect(0f,0f,w,h)
+            } else {
+                c.save();c.clipPath(outline(w,h))
+            }
+            val isDawnMulti=selectedTheme==WidgetTheme.DAWN
             if(selectedTheme==WidgetTheme.GLASS) glass(c,w,h,config.glass,config.glassStyle,config.glassSheen)
+            else if(isDawnMulti) {
+                c.drawColor(Color.rgb(14,14,18))
+                if(!DeviceTier.low) DawnArt.drawGrain(c,w,h,14)
+            }
             else c.drawColor(if(selectedTheme==WidgetTheme.EVENT) NEUTRAL else surfaceFill(selectedTheme,config.glass,config.bgColor,config.bgOpacity))
             // Multi-event widgets follow the reference: one neutral surface; with "Theo màu sự kiện" each number is filled with its event gradient and pattern.
-            val theme=when(selectedTheme) { WidgetTheme.LIGHT -> WidgetTheme.LIGHT;WidgetTheme.EVENT -> WidgetTheme.EVENT;WidgetTheme.CUSTOM -> WidgetTheme.CUSTOM;else -> WidgetTheme.DARK }
+            val theme=when(selectedTheme) { WidgetTheme.LIGHT -> WidgetTheme.LIGHT;WidgetTheme.EVENT -> WidgetTheme.EVENT;WidgetTheme.CUSTOM -> WidgetTheme.CUSTOM;WidgetTheme.DAWN -> WidgetTheme.DAWN;else -> WidgetTheme.DARK }
             val lightBg=isLightSurface(selectedTheme,config.bgColor)
-            val shared=sharedScale(plan,w,h,liveSeconds,minText,clock,config.numberFont)
+            val effNumberFont=if(isDawnMulti && config.numberFont==NumberFont.DEFAULT) NumberFont.LIGHT else config.numberFont
+            val shared=sharedScale(plan,w,h,liveSeconds,minText,clock,effNumberFont,isDawnMulti)
             layout.forEach { slot ->
                 val isFeatured=isFeaturedSlot(plan,slot)
+                val baseInsets=slotInsets(slot,plan,w,h)
+                val mini=miniStampMetrics(slot,baseInsets,isDawnMulti)
                 c.save();c.translate(slot.x,slot.y);c.clipRect(0f,0f,slot.w,slot.h)
-                drawCell(c,slot.event,slot.w,slot.h,theme,context,liveSeconds,true,slot.role,slot.alignIcons,insets=slotInsets(slot,plan,w,h),widgetHeight=h,clock=clock,featured=isFeatured,shared=if(isFeatured) null else shared,style=plan.style,progressBar=config.progressBar && plan.style==WidgetStyle.HERO && isFeatured,bgColor=config.bgColor,bgOpacity=config.bgOpacity,border=false,numberFont=config.numberFont);c.restore()
+                val cellInsets=if(mini!=null) {
+                    drawMiniStamp(c,slot.event,mini.x,mini.y,mini.w,mini.h)
+                    RectF(baseInsets.left+mini.w+mini.gap,baseInsets.top,baseInsets.right,baseInsets.bottom)
+                } else baseInsets
+                drawCell(c,slot.event,slot.w,slot.h,theme,context,liveSeconds,true,slot.role,if(mini!=null) false else slot.alignIcons,insets=cellInsets,widgetHeight=h,clock=clock,featured=isFeatured,shared=if(isFeatured) null else shared,style=plan.style,progressBar=if(plan.style==WidgetStyle.HERO && isFeatured) config.progressBar else ProgressStyle.NONE,bgColor=config.bgColor,bgOpacity=config.bgOpacity,border=WidgetBorder.NONE,numberFont=effNumberFont);c.restore()
             }
             drawSeparators(c,w,h,lightBg,layout,px,outerMargin(w,h))
             footerRegion(plan,w,minText)?.let { label ->
@@ -495,9 +627,38 @@ object WidgetRenderer {
                 val ink=secondaryInk(fg,bg,bg,selectedTheme,seamless=true,glass=config.glass,bgColor=config.bgColor)
                 drawRegion(c,label,ink)
             }
-            if(config.border) drawBorder(c,w,h,lightBg)
+            if(isDawnMulti && config.border==WidgetBorder.NONE) {
+                val r=minOf(17f,h/3,w/3)
+                val p=Paint(Paint.ANTI_ALIAS_FLAG).apply { style=Paint.Style.STROKE;strokeWidth=1f;color=Color.argb(34,0xFF,0xF4,0xEA) }
+                c.drawRoundRect(.5f,.5f,w-.5f,h-.5f,(r-.5f).coerceAtLeast(0f),(r-.5f).coerceAtLeast(0f),p)
+            }
+            if(config.border==WidgetBorder.THIN) drawBorder(c,w,h,lightBg)
             c.restore()
         }
+    }
+    private fun drawMiniStamp(c:Canvas,event:Event,x:Float,y:Float,w:Float,h:Float) {
+        val notchR=(min(w,h)*.042f).coerceIn(0.95f,1.4f)
+        val pitch=(notchR*4.2f).coerceIn(4.2f,6.2f)
+        val pad=(min(w,h)*.08f).coerceIn(1.8f,2.6f)
+        val isDefault=isDawnPalette(event)
+        val (s,e)=colors(event)
+        c.save()
+        c.translate(x,y)
+        c.clipPath(DawnArt.stampPerforatedPath(w,h,notchR,pitch))
+        c.drawColor(DawnArt.PAPER_CREAM)
+        val iw=(w-pad*2).coerceAtLeast(1f)
+        val ih=(h-pad*2).coerceAtLeast(1f)
+        c.save()
+        c.translate(pad,pad)
+        c.clipRect(0f,0f,iw,ih)
+        DawnArt.drawStamp(c,iw,ih,lowTier=true,readabilityScrim=false,
+            startColor=if(isDefault) null else s,
+            endColor=if(isDefault) null else e,
+            midColor=if(isDefault) null else event.colorMid,
+            dawnDefault=isDefault,
+            mini=true)
+        c.restore()
+        c.restore()
     }
     private fun drawSeparators(c:Canvas,w:Float,h:Float,lightBg:Boolean,slots:List<Slot>,pixelWidth:Float,margin:Float) {
         val p=Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -520,7 +681,7 @@ object WidgetRenderer {
             }
         }
     }
-    fun cell(e:Event?,widthDp:Float,heightDp:Float,theme:WidgetTheme=WidgetTheme.EVENT,context:Context?=null,liveSeconds:Boolean=false,seamless:Boolean=false,role:Role=Role.FEATURE,maxPixels:Int=MAX_BITMAP_PIXELS,glass:Int=55,glassStyle:GlassStyle=GlassStyle.EVEN,glassSheen:Boolean=true,clock:Clock=Clock.systemDefaultZone(),style:WidgetStyle=WidgetStyle.SINGLE,progressBar:Boolean=false,bgColor:Int=0xFF1C1C1E.toInt(),bgOpacity:Int=100,border:Boolean=false,numberFont:NumberFont=NumberFont.DEFAULT):Bitmap {
+    fun cell(e:Event?,widthDp:Float,heightDp:Float,theme:WidgetTheme=WidgetTheme.EVENT,context:Context?=null,liveSeconds:Boolean=false,seamless:Boolean=false,role:Role=Role.FEATURE,maxPixels:Int=MAX_BITMAP_PIXELS,glass:Int=55,glassStyle:GlassStyle=GlassStyle.EVEN,glassSheen:GlassSheen=GlassSheen.SOFT,clock:Clock=Clock.systemDefaultZone(),style:WidgetStyle=WidgetStyle.SINGLE,progressBar:ProgressStyle=ProgressStyle.NONE,bgColor:Int=0xFF1C1C1E.toInt(),bgOpacity:Int=100,border:WidgetBorder=WidgetBorder.NONE,numberFont:NumberFont=NumberFont.DEFAULT):Bitmap {
         val size=normalizeSize(widthDp,heightDp)
         return bitmap(size.width,size.height,maxPixels) { c,_ -> drawCell(c,e,size.width,size.height,resolvedTheme(theme,context,seamless),context,liveSeconds,seamless,role,glass=glass,glassStyle=glassStyle,glassSheen=glassSheen,clock=clock,style=style,progressBar=progressBar,bgColor=bgColor,bgOpacity=bgOpacity,border=border,numberFont=numberFont) }
     }
@@ -562,16 +723,20 @@ object WidgetRenderer {
     }
 
     private fun fitCounter(value:String,limit:Float,width:Float,height:Float,numberFont:NumberFont=NumberFont.DEFAULT):Float {
-        val tf=numberTypeface(numberFont)
         val probe=paint(limit,Color.WHITE,strong=true,accent=true,numberFont=numberFont)
-        val plain=TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize=limit;typeface=tf }
+        val plain=TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize=limit;typeface=accentTypeface(numberFont,limit) }
         val maxWidth=(width-.5f).coerceAtLeast(1f)
         val measured=max(probe.measureText(value),plain.measureText(value)).coerceAtLeast(1f)
         var size=(limit*minOf(1f,maxWidth/measured,height/digitHeight(value,limit,numberFont))).coerceAtLeast(1f)
-        probe.textSize=size;plain.textSize=size
+        fun sync() {
+            val tf=accentTypeface(numberFont,size)
+            probe.textSize=size;probe.typeface=tf
+            plain.textSize=size;plain.typeface=tf
+        }
+        sync()
         while(size>1f && (max(probe.measureText(value),plain.measureText(value))>maxWidth || digitHeight(value,size,numberFont)>height)) {
             size=(size-.5f).coerceAtLeast(1f)
-            probe.textSize=size;plain.textSize=size
+            sync()
         }
         return size
     }
@@ -628,7 +793,18 @@ object WidgetRenderer {
             val groupW=(availW-gap*(cols-1))/cols
             val numPaint=paint(minText,Color.WHITE,strong=true,accent=true,numberFont=numberFont)
             val lblPaint=paint(minText,Color.WHITE,false)
-            return items.all { numPaint.measureText(it.text)<=groupW+.1f && lblPaint.measureText(it.label)<=groupW+.1f }
+            return items.all { ceil(numPaint.measureText(it.text))+1f<=groupW && ceil(lblPaint.measureText(it.label))+1f<=groupW }
+        }
+        val inlineGap=3.5f
+        fun minStackedWidth(c:CountComponent):Float {
+            val minNumW=ceil(paint(minText,Color.WHITE,strong=true,accent=true,numberFont=numberFont).measureText(c.text))
+            val minLblW=ceil(paint(minText,Color.WHITE).measureText(c.label))
+            return max(minNumW,minLblW)+2f
+        }
+        fun inlineWidth(c:CountComponent,labelSize:Float,numSize:Float):Float {
+            val numW=ceil(paint(numSize,Color.WHITE,strong=true,accent=true,numberFont=numberFont).measureText(c.text))+1f
+            val lblW=ceil(paint(labelSize,Color.WHITE).measureText(c.label))+2f
+            return numW+inlineGap+lblW
         }
         val regions=mutableListOf<TextRegion>()
         // One type scale: counter ≤ ~3× the title, unit and date ≈ .86× it, so nothing balloons or shrinks alone.
@@ -638,6 +814,7 @@ object WidgetRenderer {
         var resolvedLabelSize:Float?=null
         val countBounds:RectF
         val components:List<CountComponent>
+        val useInlineStamp:Boolean
         if(compact) {
             val availH=(h-padTop-padBottom).coerceAtLeast(1f)
             val labelBase=(if(availH>=42f) dateDesired else minText).let { b -> sharedLabelSize?.let { min(b,it).coerceAtLeast(minText) } ?: b }
@@ -661,23 +838,53 @@ object WidgetRenderer {
             // Keep the slot even without an icon so list titles line up, but only when some row has one.
             val left=padLeft+if(iconSlot) 23f else 0f
             val minLeftW=if(w<=110f) 46f else min(56f,(w-left-padRight)*.45f)
-            val maxCountW=(w-padRight-left-6f-minLeftW).coerceAtLeast(22f)
-            fun desiredWidth(items:List<CountComponent>)=when(items.size) {
+            val totalAvailW=(w-padRight-left-6f).coerceAtLeast(22f)
+            val maxCountW=(totalAvailW-minLeftW).coerceAtLeast(22f)
+            val hardMaxCountW=(totalAvailW-22f).coerceAtLeast(22f)
+            fun desiredStacked(items:List<CountComponent>)=when(items.size) {
                 0 -> min(w*.46f,104f)
                 1 -> unit(items.single())
                 2 -> items.maxOf { unit(it) }*2+3f
                 else -> min(152f,w*.48f)
             }
             var shown=allComponents
-            while(shown.size>1 && !componentsFit(shown,desiredWidth(shown).coerceAtMost(maxCountW),availH)) {
+            while(shown.size>1 && !componentsFit(shown,desiredStacked(shown).coerceAtMost(maxCountW),availH)) {
                 shown=shown.dropLast(1)
             }
             if(!featured && shown.size>1) {
-                val cw=desiredWidth(shown).coerceAtLeast(22f).coerceAtMost(maxCountW)
+                val cw=desiredStacked(shown).coerceAtLeast(22f).coerceAtMost(maxCountW)
                 val lw=(w-padRight-cw-left-6f).coerceAtLeast(1f)
                 if(paint(effectivePreferredTitle,Color.WHITE,strong=true).measureText(e.title)>lw) shown=shown.take(1)
             }
-            val countWidth=desiredWidth(shown).coerceAtLeast(22f).coerceAtMost(maxCountW)
+            val worstMinInline=ceil(paint(minText,Color.WHITE,strong=true,accent=true,numberFont=numberFont).measureText("00"))+1f+
+                inlineGap+ceil(paint(minText,Color.WHITE).measureText(tr("tháng")))+2f
+            val inlineOk=numberFont==NumberFont.STAMP && shown.size==1 &&
+                (totalAvailW>=max(worstMinInline,inlineWidth(shown.single(),minText,minText))+30f || availH<minRowH)
+            if(shown.size==1 && (if(inlineOk) inlineWidth(shown.single(),minText,minText) else minStackedWidth(shown.single()))>hardMaxCountW) {
+                shown.single().unit?.let { u -> shown=listOf(shown.single().copy(label=Lang.shortUnit(u))) }
+            }
+            useInlineStamp=inlineOk
+            val minRequiredW=when {
+                shown.isEmpty() -> {
+                    val todayText=Countdown.counter(e,clock=clock,seconds=liveSeconds).number
+                    min(ceil(paint(minText,Color.WHITE,strong=true,accent=true,numberFont=numberFont).measureText(todayText))+2f,hardMaxCountW)
+                }
+                inlineOk -> inlineWidth(shown.single(),minText,minText)
+                shown.size==1 -> minStackedWidth(shown.single())
+                else -> {
+                    val cols=columnsFor(shown.size,maxCountW)
+                    shown.maxOf { minStackedWidth(it) }*cols+columnGap(cols,maxCountW)*(cols-1)
+                }
+            }
+            val desiredW=if(inlineOk) {
+                val c=shown.single()
+                val inlineLblDesired=max(minText,effectivePreferredTitle*.74f).let { d -> sharedLabelSize?.let { min(d,it).coerceAtLeast(minText) } ?: d }
+                val inlineNumMaxH=min(availH,max(minDigitH,effectivePreferredTitle*1.2f))
+                val inlineNumEst=fitCounter(c.text,inlineNumMaxH*1.6f,w*.35f,inlineNumMaxH,numberFont).coerceAtMost(numEstCap).coerceAtLeast(minText)
+                inlineWidth(c,inlineLblDesired,inlineNumEst)
+            } else desiredStacked(shown)
+            val countMaxW=max(maxCountW,minRequiredW.coerceAtMost(hardMaxCountW))
+            val countWidth=desiredW.coerceAtLeast(minRequiredW.coerceAtMost(hardMaxCountW)).coerceAtLeast(22f).coerceAtMost(countMaxW)
             val countLeft=w-padRight-countWidth
             val leftWidth=(countLeft-left-6f).coerceAtLeast(1f)
             val dateGap=2f
@@ -774,6 +981,7 @@ object WidgetRenderer {
                 shown=shown.dropLast(1)
             }
             components=shown
+            useInlineStamp=numberFont==NumberFont.STAMP && shown.size==1 && inlineWidth(shown.single(),minText,minText)<=countBounds.width()
         }
         if(components.isEmpty()) {
             val value=Countdown.counter(e,clock=clock,seconds=liveSeconds).number
@@ -782,6 +990,37 @@ object WidgetRenderer {
             val ink=digitHeight(value,valueSize,numberFont).coerceAtMost(countBounds.height().coerceAtLeast(1f))
             val top=if(compact) countBounds.centerY()-ink/2 else countBounds.bottom-ink
             regions+=TextRegion(value,RectF(countBounds.left,top,countBounds.right,top+ink),valueSize,true,true,end=compact)
+        } else if(useInlineStamp) {
+            val comp=components.single()
+            val availableWidth=countBounds.width().coerceAtLeast(1f)
+            val availH=countBounds.height().coerceAtLeast(1f)
+            val minNumW=ceil(paint(minText,Color.WHITE,strong=true,accent=true,numberFont=numberFont).measureText(comp.text))+1f
+            val unitMaxW=(availableWidth-minNumW-inlineGap-2f).coerceAtLeast(1f)
+            val unitDesired=max(minText,titleRef*.74f)
+            val rawUnitSize=fitAtLeast(comp.label,unitDesired,minText,if(compact) unitMaxW else min(unitMaxW,availableWidth*.55f),availH*.52f)
+            val unitSize=sharedLabelSize?.let { min(rawUnitSize,it).coerceAtLeast(minText) } ?: rawUnitSize
+            val unitW=ceil(paint(unitSize,Color.WHITE).measureText(comp.label))+2f
+            val unitH=min(textHeight(unitSize),availH)
+            val numAvailW=(availableWidth-unitW-inlineGap).coerceAtLeast(1f)
+            val maxInkH=if(compact) min(availH,max(minDigitH,titleRef*1.2f))
+                else min(availH,widgetHeight*.38f).coerceAtLeast(minDigitH.coerceAtMost(availH))
+            val rawNumberSize=fitCounter(comp.text,maxInkH*1.6f,numAvailW,maxInkH,numberFont).coerceAtMost(titleRef*numberCap)
+            val numberSize=sharedNumberSize?.let { min(rawNumberSize,it).coerceAtLeast(1f) } ?: rawNumberSize
+            resolvedNumberSize=numberSize
+            resolvedLabelSize=unitSize
+            val numPaint=paint(numberSize,Color.WHITE,strong=true,accent=true,numberFont=numberFont)
+            val plainNum=TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize=numberSize;typeface=accentTypeface(numberFont,numberSize) }
+            val numW=(ceil(max(numPaint.measureText(comp.text),plainNum.measureText(comp.text)))+1f).coerceAtMost(numAvailW)
+            val inkHeight=digitHeight(comp.text,numberSize,numberFont).coerceAtMost(maxInkH)
+            val totalW=numW+inlineGap+unitW
+            val numLeft=if(compact) (countBounds.right-totalW).coerceAtLeast(countBounds.left) else countBounds.left
+            val spare=(availH-inkHeight).coerceAtLeast(0f)
+            val numTop=countBounds.top+if(compact) spare*.5f else spare
+            val numBounds=RectF(numLeft,numTop,numLeft+numW,numTop+inkHeight)
+            val unitLeft=numBounds.right+inlineGap
+            val unitTop=(numBounds.bottom-unitH).coerceAtLeast(countBounds.top)
+            regions+=TextRegion(comp.text,numBounds,numberSize,true,true,centered=false,end=false)
+            regions+=TextRegion(comp.label,RectF(unitLeft,unitTop,(unitLeft+unitW).coerceAtMost(countBounds.right),numBounds.bottom),unitSize,secondary=true,centered=false,end=false)
         } else {
             val availableWidth=countBounds.width()
             val columns=columnsFor(components.size,availableWidth)
@@ -790,7 +1029,7 @@ object WidgetRenderer {
             val gap=columnGap(columns,availableWidth)
             val groupWidth=(availableWidth-gap*(columns-1))/columns
             val labelDesired=max(minText,titleRef*.86f)
-            val rawLabelSize=components.minOf { fitAtLeast(it.label,labelDesired,minText,groupWidth,rowHeight*.48f) }
+            val rawLabelSize=components.minOf { fitAtLeast(it.label,labelDesired,minText,(groupWidth-1f).coerceAtLeast(1f),rowHeight*.48f) }
             val labelSize=sharedLabelSize?.let { min(rawLabelSize,it).coerceAtLeast(minText) } ?: rawLabelSize
             val labelH=min(textHeight(labelSize),rowHeight*.55f)
             val labelGap=if(rowHeight>=labelH+4f+minDigitH) 4f else if(rowHeight>=labelH+2f+minDigitH) 2f else 1f
@@ -804,7 +1043,7 @@ object WidgetRenderer {
             val inkHeight=components.maxOf { digitHeight(it.text,numberSize,numberFont) }.coerceAtMost(maxInkH)
             val packed:Pair<List<Float>,Float>?=if(!compact && w/h>=1.8f && components.size>1 && rowCount==1) {
                 val numPaint=paint(numberSize,Color.WHITE,strong=true,accent=true,numberFont=numberFont)
-                val plainNum=TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize=numberSize;typeface=numberTypeface(numberFont) }
+                val plainNum=TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize=numberSize;typeface=accentTypeface(numberFont,numberSize) }
                 val lblPaint=paint(labelSize,Color.WHITE)
                 val widths=components.map { c ->
                     ceil(maxOf(numPaint.measureText(c.text),plainNum.measureText(c.text),lblPaint.measureText(c.label)))+1f
@@ -828,7 +1067,7 @@ object WidgetRenderer {
                 val center=packed==null && !compact && columns>1
                 regions+=TextRegion(component.text,RectF(x,top,x+cw,top+inkHeight),numberSize,true,true,centered=center,end=compact)
                 regions+=TextRegion(component.label,RectF(x,labelTop,x+cw,labelTop+labelH),
-                    fitAtLeast(component.label,labelSize,minText,cw,labelH),secondary=true,centered=center,end=compact)
+                    fitAtLeast(component.label,labelSize,minText,(cw-1f).coerceAtLeast(1f),labelH),secondary=true,centered=center,end=compact)
             }
         }
         return ContentLayout(regions,countBounds,if(compact) Role.COMPACT else Role.FEATURE,resolvedTitleSize,resolvedNumberSize,resolvedLabelSize)
@@ -943,47 +1182,94 @@ object WidgetRenderer {
         )
         return ContentLayout(regions,numBounds,Role.FEATURE,capSize,numSize,capSize)
     }
-    private fun drawCell(c:Canvas,e:Event?,w:Float,h:Float,theme:WidgetTheme,context:Context?,liveSeconds:Boolean,seamless:Boolean,role:Role,alignIcons:Boolean=true,glass:Int=55,glassStyle:GlassStyle=GlassStyle.EVEN,glassSheen:Boolean=true,insets:RectF?=null,widgetHeight:Float=h,clock:Clock=Clock.systemDefaultZone(),featured:Boolean=!seamless,shared:SharedScale?=null,style:WidgetStyle=WidgetStyle.SINGLE,progressBar:Boolean=false,bgColor:Int=0xFF1C1C1E.toInt(),bgOpacity:Int=100,border:Boolean=false,numberFont:NumberFont=NumberFont.DEFAULT) {
+    private fun drawCell(c:Canvas,e:Event?,w:Float,h:Float,theme:WidgetTheme,context:Context?,liveSeconds:Boolean,seamless:Boolean,role:Role,alignIcons:Boolean=true,glass:Int=55,glassStyle:GlassStyle=GlassStyle.EVEN,glassSheen:GlassSheen=GlassSheen.SOFT,insets:RectF?=null,widgetHeight:Float=h,clock:Clock=Clock.systemDefaultZone(),featured:Boolean=!seamless,shared:SharedScale?=null,style:WidgetStyle=WidgetStyle.SINGLE,progressBar:ProgressStyle=ProgressStyle.NONE,bgColor:Int=0xFF1C1C1E.toInt(),bgOpacity:Int=100,border:WidgetBorder=WidgetBorder.NONE,numberFont:NumberFont=NumberFont.DEFAULT) {
         val event=e ?: Event(0,tr("Chọn sự kiện"),java.time.LocalDate.now());val (start,end)=colors(event)
         val isEvent=theme==WidgetTheme.EVENT
+        val isDawn=theme==WidgetTheme.DAWN
+        val isDawnSingle=isDawn && !seamless
+        val isStampBorder=!seamless && (isDawnSingle || border==WidgetBorder.STAMP)
+        val isDawnStamp=isEvent && !seamless && (isDawnPalette(event) || event.gradientStyle==GradientStyle.STAMP)
+        val effNumberFont=if(isDawn && numberFont==NumberFont.DEFAULT) NumberFont.LIGHT else numberFont
+        val dawnBarGradient=if(isDawn || progressBar==ProgressStyle.CONSTELLATION) DawnArt.ACCENT_GRADIENT else null
         val minText=minTextSize(context)
         val photo=if(!seamless && event.photoEnabled) PhotoStorage.bitmap(context,event.photo) else null
         val photoBg=photo!=null && event.photoAsBackground
         val lightSurface=isLightSurface(theme,bgColor)
         val fg=if(isEvent && !seamless) eventInk(event,start,end) else if(lightSurface) Color.rgb(25,34,52) else Color.WHITE
-        val titleInk=if(lightSurface || (isEvent && !seamless && Color.luminance(start)>.18f && Color.luminance(end)>.18f)) fg
+        val titleInk=if(isDawn || lightSurface || (isEvent && !seamless && !isDawnStamp && Color.luminance(start)>.18f && Color.luminance(end)>.18f)) fg
             else Color.argb(230,Color.red(fg),Color.green(fg),Color.blue(fg))
-        val secondary=secondaryInk(fg,start,end,theme,seamless,photoBg,glass,bgColor)
-        val accent=if(isEvent && !seamless) fg else accessibleAccent(start,surface(theme,glass,bgColor))
+        val secondary=if((isDawnSingle || isDawnStamp) && !photoBg && event.textColor==Color.WHITE) Color.argb(245,0xFF,0xF8,0xF0)
+            else secondaryInk(fg,start,end,theme,seamless,photoBg,glass,bgColor)
+        val accent=if(isDawn) Color.WHITE else if(isEvent && !seamless) fg else accessibleAccent(start,surface(theme,glass,bgColor))
         val lightBg=if(isEvent && !seamless) (event.textColor==Color.WHITE && fg!=Color.WHITE) else lightSurface
+        val paperPad=if(isStampBorder) (min(w,h)*.046f).coerceIn(3.5f,6.5f) else 0f
         c.save()
         if(!seamless) {
-            c.clipPath(outline(w,h))
             val p=Paint(Paint.ANTI_ALIAS_FLAG)
-            if(theme==WidgetTheme.GLASS) glass(c,w,h,glass,glassStyle,glassSheen)
-            else if(isEvent) drawBackground(c,p,w,h,start,end,event.gradientStyle,event.colorMid)
-            else {
-                p.color=surfaceFill(theme,glass,bgColor,bgOpacity)
-                c.drawRect(0f,0f,w,h,p)
-            }
-            photo?.let { bitmap ->
-                if(event.photoAsBackground) {
-                    drawPhoto(c,bitmap,RectF(0f,0f,w,h));p.color=Color.argb(155,0,0,0);c.drawRect(0f,0f,w,h,p)
-                } else if(h>100 && style!=WidgetStyle.MINIMAL && style!=WidgetStyle.RING) {
-                    val side=minOf(54f,w*.30f);val bottom=h-30
-                    val dest=RectF(w-side-12,bottom-side,w-12,bottom)
-                    c.save();c.clipPath(Path().apply { addRoundRect(dest,8f,8f,Path.Direction.CW) });drawPhoto(c,bitmap,dest);c.restore()
+            fun paintInterior(iw:Float,ih:Float) {
+                val isDefault=isDawnPalette(event)
+                when {
+                    isDawnSingle -> DawnArt.drawStamp(c,iw,ih,lowTier=DeviceTier.low,readabilityScrim=true,
+                        startColor=if(isDefault) null else start,
+                        endColor=if(isDefault) null else end,
+                        midColor=if(isDefault) null else event.colorMid,
+                        dawnDefault=isDefault)
+                    theme==WidgetTheme.GLASS -> glass(c,iw,ih,glass,glassStyle,glassSheen)
+                    isDawnStamp -> DawnArt.drawStamp(c,iw,ih,lowTier=DeviceTier.low,readabilityScrim=true,
+                        startColor=if(isDefault) null else start,
+                        endColor=if(isDefault) null else end,
+                        midColor=if(isDefault) null else event.colorMid,
+                        dawnDefault=isDefault)
+                    isEvent -> drawBackground(c,p,iw,ih,start,end,event.gradientStyle,event.colorMid)
+                    else -> {
+                        p.color=surfaceFill(theme,glass,bgColor,bgOpacity)
+                        c.drawRect(0f,0f,iw,ih,p)
+                    }
                 }
+                photo?.let { bitmap ->
+                    if(event.photoAsBackground) {
+                        drawPhoto(c,bitmap,RectF(0f,0f,iw,ih));p.color=Color.argb(152,0,0,0);c.drawRect(0f,0f,iw,ih,p)
+                        if(event.photoFrame==PhotoFrame.STAMP && min(iw,ih)>=80f) {
+                            DawnArt.drawPostmark(c,iw-min(iw,ih)*.20f,min(iw,ih)*.22f,min(iw,ih)*.14f,Countdown.displayDate(event,clock),DawnArt.STAR_CREAM,0.55f,waves=false,rotationDeg=-14f)
+                        }
+                    } else if(ih>90 && style!=WidgetStyle.MINIMAL && style!=WidgetStyle.RING) {
+                        val side=minOf(if(isStampBorder) 48f else 54f,iw*.29f);val bottom=ih-(if(isStampBorder) 26f else 30f)
+                        val dest=RectF(iw-side-10f,bottom-side,iw-10f,bottom)
+                        drawFramedPhoto(c,bitmap,dest,event,clock)
+                    }
+                }
+                if(style!=WidgetStyle.MINIMAL) pattern(c,iw,ih,event.pattern,fg)
             }
-            if(style!=WidgetStyle.MINIMAL) pattern(c,w,h,event.pattern,fg)
+            if(isStampBorder) {
+                val notchR=(min(w,h)*.021f).coerceIn(1.5f,3.0f)
+                val pitch=(notchR*4.2f).coerceIn(7.2f,12.6f)
+                c.clipPath(DawnArt.stampPerforatedPath(w,h,notchR,pitch))
+                c.drawColor(DawnArt.PAPER_CREAM)
+                val iw=(w-paperPad*2).coerceAtLeast(1f)
+                val ih=(h-paperPad*2).coerceAtLeast(1f)
+                c.save()
+                c.translate(paperPad,paperPad)
+                c.clipRect(0f,0f,iw,ih)
+                paintInterior(iw,ih)
+                c.restore()
+            } else {
+                c.clipPath(outline(w,h))
+                paintInterior(w,h)
+            }
         }
-        val showBar=e!=null && progressBar && h>=100f && (style==WidgetStyle.SINGLE || style==WidgetStyle.RING || (style==WidgetStyle.HERO && featured))
+        val showBar=e!=null && progressBar!=ProgressStyle.NONE && h>=100f && (style==WidgetStyle.SINGLE || style==WidgetStyle.RING || (style==WidgetStyle.HERO && featured))
+        val useThinDawn=(isDawn && numberFont==NumberFont.DEFAULT) || effNumberFont==NumberFont.STAMP
+        val dawnShadow=(isDawnSingle || isDawnStamp) && !photoBg
         if(e==null) {
-            val m=outerMargin(w,h)
-            drawRegion(c,TextRegion(tr("Daybound"),RectF(m,m,w-m,m+textHeight(max(14f,minText),true)),max(14f,minText),true),titleInk)
-            if(h>65) drawRegion(c,TextRegion(tr("Chạm để chọn sự kiện"),RectF(m,m+24f,w-m,m+24f+textHeight(minText)),minText),secondary)
+            val m=outerMargin(w,h)+paperPad
+            drawRegion(c,TextRegion(tr("Daybound"),RectF(m,m,w-m,m+textHeight(max(14f,minText),true)),max(14f,minText),true),titleInk,textShadow=dawnShadow)
+            if(h>65) drawRegion(c,TextRegion(tr("Chạm để chọn sự kiện"),RectF(m,m+24f,w-m,m+24f+textHeight(minText)),minText),secondary,textShadow=dawnShadow)
         } else if(style==WidgetStyle.RING) {
-            val ring=ringLayout(e,w,h,liveSeconds,minText,clock,numberFont,progressBar=showBar)
+            c.save()
+            val rw=if(isStampBorder) (w-paperPad*2).coerceAtLeast(24f) else w
+            val rh=if(isStampBorder) (h-paperPad*2).coerceAtLeast(24f) else h
+            if(isStampBorder) c.translate(paperPad,paperPad)
+            val ring=ringLayout(e,rw,rh,liveSeconds,minText,clock,effNumberFont,progressBar=showBar)
             val progress=Countdown.progress(e,clock)
             val rp=Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 this.style=Paint.Style.STROKE;strokeWidth=ring.stroke;strokeCap=Paint.Cap.ROUND
@@ -991,44 +1277,81 @@ object WidgetRenderer {
             }
             c.drawCircle(ring.cx,ring.cy,ring.radius,rp)
             if(progress>0f) {
-                rp.color=accent
                 val oval=RectF(ring.cx-ring.radius,ring.cy-ring.radius,ring.cx+ring.radius,ring.cy+ring.radius)
+                if(dawnBarGradient!=null) {
+                    rp.shader=LinearGradient(oval.left,oval.top,oval.right,oval.bottom,dawnBarGradient,null,Shader.TileMode.CLAMP)
+                    rp.color=Color.WHITE
+                } else rp.color=accent
                 c.drawArc(oval,-90f,360f*progress,false,rp)
+                rp.shader=null
             }
             ring.layout.regions.forEach { region ->
                 val color=if(region.accent) accent else if(region.secondary) secondary else if(region.strong) titleInk else fg
-                drawRegion(c,region,color,context,numberFont=numberFont)
+                drawRegion(c,region,color,context,numberFont=effNumberFont,thinDawn=useThinDawn,textShadow=dawnShadow)
             }
+            c.restore()
         } else if(style==WidgetStyle.MINIMAL) {
-            val minFont=if(numberFont==NumberFont.DEFAULT) NumberFont.LIGHT else numberFont
-            minimalLayout(e,w,h,liveSeconds,minText,clock,numberFont).regions.forEach { region ->
+            c.save()
+            val mw=if(isStampBorder) (w-paperPad*2).coerceAtLeast(24f) else w
+            val mh=if(isStampBorder) (h-paperPad*2).coerceAtLeast(24f) else h
+            if(isStampBorder) c.translate(paperPad,paperPad)
+            val minFont=if(effNumberFont==NumberFont.DEFAULT) NumberFont.LIGHT else effNumberFont
+            minimalLayout(e,mw,mh,liveSeconds,minText,clock,effNumberFont).regions.forEach { region ->
                 val color=if(region.accent) accent else if(region.secondary) secondary else fg
-                drawRegion(c,region,color,context,numberFont=minFont)
+                drawRegion(c,region,color,context,numberFont=minFont,thinDawn=useThinDawn,textShadow=dawnShadow)
             }
+            c.restore()
         } else {
-            val effInsets=if(showBar) {
-                val base=insets ?: outerMargin(w,h).let { RectF(it,it,it,it) }
-                RectF(base.left,base.top,base.right,base.bottom+10f)
+            val stampInsets=if(isStampBorder) {
+                val ix=paperPad+(if(w<135f) 6f else 8f)
+                val iy=paperPad+(if(h<70f) 4f else 7f)
+                RectF(ix,iy,ix,iy)
             } else insets
-            contentLayout(e,w,h,role,liveSeconds,includePhotoFrame=!seamless,alignIcons=alignIcons,minText=minText,insets=effInsets,widgetHeight=widgetHeight,clock=clock,featured=featured,sharedTitleSize=shared?.titleSize,sharedNumberSize=shared?.numberSize,sharedLabelSize=shared?.labelSize,numberFont=numberFont).regions.forEach { region ->
+            val effInsets=if(showBar) {
+                val base=stampInsets ?: outerMargin(w,h).let { RectF(it,it,it,it) }
+                RectF(base.left,base.top,base.right,base.bottom+10f)
+            } else stampInsets
+            contentLayout(e,w,h,role,liveSeconds,includePhotoFrame=!seamless,alignIcons=alignIcons,minText=minText,insets=effInsets,widgetHeight=widgetHeight,clock=clock,featured=featured,sharedTitleSize=shared?.titleSize,sharedNumberSize=shared?.numberSize,sharedLabelSize=shared?.labelSize,numberFont=effNumberFont).regions.forEach { region ->
                 val color=if(region.accent) accent else if(region.secondary) secondary else if(region.strong) titleInk else fg
-                drawRegion(c,region,color,context,if(region.accent && isEvent && seamless) intArrayOf(accessibleAccent(start,NEUTRAL),accessibleAccent(end,NEUTRAL),event.pattern) else null,numberFont=numberFont)
+                drawRegion(c,region,color,context,if(region.accent && isEvent && seamless) intArrayOf(accessibleAccent(start,NEUTRAL),accessibleAccent(end,NEUTRAL),event.pattern) else null,numberFont=effNumberFont,thinDawn=useThinDawn,textShadow=dawnShadow)
             }
         }
         if(showBar) {
-            val m=outerMargin(w,h)
+            val m=outerMargin(w,h)+paperPad
             val barL=insets?.left ?: m;val barR=w-(insets?.right ?: m);val barB=h-(insets?.bottom ?: m)
-            drawProgressBar(c,barL,barR,barB,Countdown.progress(e!!,clock),fg,accent)
+            drawProgressBar(c,barL,barR,barB,Countdown.progress(e!!,clock),fg,accent,dawnBarGradient,progressBar)
         }
-        if(!seamless && border) drawBorder(c,w,h,lightBg)
+        if(!seamless && border==WidgetBorder.THIN && !isStampBorder) drawBorder(c,w,h,lightBg)
         c.restore()
+    }
+    internal fun drawFramedPhoto(c:Canvas,photo:Bitmap,dest:RectF,event:Event,clock:Clock=Clock.systemDefaultZone()) {
+        if(event.photoFrame==PhotoFrame.STAMP) {
+            val w=dest.width();val h=dest.height()
+            val notchR=(min(w,h)*.045f).coerceIn(1.2f,2.6f)
+            val pitch=(notchR*4.2f).coerceIn(5.0f,10.5f)
+            val pad=(min(w,h)*.085f).coerceIn(2.2f,5.5f)
+            c.save()
+            c.translate(dest.left,dest.top)
+            c.clipPath(DawnArt.stampPerforatedPath(w,h,notchR,pitch))
+            c.drawColor(DawnArt.PAPER_CREAM)
+            val inner=RectF(pad,pad,(w-pad).coerceAtLeast(pad+1f),(h-pad).coerceAtLeast(pad+1f))
+            c.save()
+            c.clipRect(inner)
+            drawPhoto(c,photo,inner)
+            c.restore()
+            c.restore()
+            val markR=(min(w,h)*.24f).coerceIn(7f,18f)
+            DawnArt.drawPostmark(c,dest.right-markR*.35f,dest.top+markR*.55f,markR,Countdown.displayDate(event,clock),DawnArt.STAR_CREAM,0.80f,waves=false,rotationDeg=-15f)
+        } else {
+            c.save();c.clipPath(Path().apply { addRoundRect(dest,8f,8f,Path.Direction.CW) });drawPhoto(c,photo,dest);c.restore()
+        }
     }
     private fun drawPhoto(c:Canvas,photo:Bitmap,dest:RectF) {
         val ratio=max(dest.width()/photo.width,dest.height()/photo.height);val pw=photo.width*ratio;val ph=photo.height*ratio
         c.drawBitmap(photo,null,RectF(dest.centerX()-pw/2,dest.centerY()-ph/2,dest.centerX()+pw/2,dest.centerY()+ph/2),null)
     }
     /** [fill] = start colour, end colour, pattern index: paints the glyphs with the event gradient and its pattern. */
-    private fun drawRegion(c:Canvas,region:TextRegion,color:Int,context:Context?=null,fill:IntArray?=null,numberFont:NumberFont=NumberFont.DEFAULT) {
+    private fun drawRegion(c:Canvas,region:TextRegion,color:Int,context:Context?=null,fill:IntArray?=null,numberFont:NumberFont=NumberFont.DEFAULT,gradient:IntArray?=null,thinDawn:Boolean=false,textShadow:Boolean=false) {
         val bounds=region.bounds
         if(bounds.width()<=0 || bounds.height()<=0) return
         if(region.text.startsWith(Event.ICON_IMAGE)) {
@@ -1037,6 +1360,8 @@ object WidgetRenderer {
             c.save();c.clipPath(Path().apply { addRoundRect(dest,side*.22f,side*.22f,Path.Direction.CW) });drawPhoto(c,image,dest);c.restore();return
         }
         val p=paint(region.size,color,region.strong,region.accent,numberFont)
+        if(thinDawn && region.accent) p.typeface=if(region.size>=24f) DawnArt.thinNumberTypeface else DawnArt.lightTypeface
+        if(textShadow && fill==null && gradient==null) p.setShadowLayer(4.2f,0f,1.1f,Color.argb(215,4,5,10))
         // Vertical slack: emoji glyphs are taller than the font's line box.
         c.save();c.clipRect(bounds.left-2,bounds.top-region.size*.35f,bounds.right+2,bounds.bottom+region.size*.35f)
         if(region.lines>1) {
@@ -1052,7 +1377,14 @@ object WidgetRenderer {
                 else -> if(ink!=null) bounds.left-ink.left else bounds.left
             }
             val baseline=if(ink!=null) bounds.centerY()-ink.exactCenterY() else bounds.top-p.fontMetrics.ascent
-            if(fill==null) c.drawText(text,x,baseline,p) else {
+            if(fill==null && gradient==null) c.drawText(text,x,baseline,p)
+            else if(fill==null && gradient!=null) {
+                val gx=if(ink!=null) x+ink.left else x
+                val gw=if(ink!=null) ink.width().toFloat().coerceAtLeast(1f) else width.coerceAtLeast(1f)
+                p.shader=LinearGradient(gx,bounds.top,gx+gw,bounds.top,gradient,null,Shader.TileMode.CLAMP)
+                p.color=Color.WHITE
+                c.drawText(text,x,baseline,p)
+            } else if(fill!=null) {
                 val gx=if(ink!=null) x+ink.left else x
                 val gw=if(ink!=null) ink.width().toFloat().coerceAtLeast(1f) else width.coerceAtLeast(1f)
                 p.shader=LinearGradient(gx,bounds.top,gx+gw,bounds.bottom,fill[0],fill[1],Shader.TileMode.CLAMP)

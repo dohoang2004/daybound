@@ -28,24 +28,31 @@ import java.time.LocalTime
 /** Native controls following the supplied reference, shared by every app flow. */
 object ReferenceUi {
     // iOS dark-mode system colours observed in the reference recording (VID-01); applyTheme() swaps the themed ones.
-    var ACCENT=Color.rgb(10,132,255); private set
-    var BACKGROUND=Color.BLACK; private set
-    var CONTROL=Color.rgb(44,44,46); private set
+    var ACCENT=DawnArt.ACCENT_SOLID; private set
+    var ACCENT_GRADIENT:IntArray?=DawnArt.ACCENT_GRADIENT; private set
+    var BACKGROUND=Color.TRANSPARENT; private set
+    var CONTROL=DawnArt.CONTROL; private set
     val RED=Color.rgb(255,69,58)
     val GREEN=Color.rgb(52,199,89)
     val ORANGE=Color.rgb(255,159,10)
-    // Brighter on glass so dates stay readable over the translucent rows.
-    val MUTED get()=if(theme==AppTheme.GLASS) Color.rgb(196,200,214) else Color.rgb(142,142,147)
-    var SURFACE=Color.rgb(28,28,30); private set
-    var GROUP=Color.rgb(28,28,30); private set
+    // Brighter on glass so dates stay readable over the translucent rows; crisp neutral gray on Dawn.
+    val MUTED get()=when(theme) {
+        AppTheme.GLASS -> Color.rgb(196,200,214)
+        AppTheme.DAWN -> DawnArt.MUTED
+        else -> Color.rgb(142,142,147)
+    }
+    var SURFACE=DawnArt.SURFACE; private set
+    var GROUP=DawnArt.CARD_BG; private set
     /** Grouped cells drawn on a sheet are one step lighter than the sheet itself. */
-    var ELEVATED=Color.rgb(44,44,46); private set
-    var SEPARATOR=Color.rgb(56,56,58); private set
-    var theme=AppTheme.OLED; private set
+    var ELEVATED=DawnArt.CARD_ELEVATED; private set
+    var SEPARATOR=DawnArt.CARD_STROKE; private set
+    var theme=AppTheme.DAWN; private set
     /** 0..100: more = more opaque glass and stronger blur behind sheets. */
     var glassLevel=55; private set
+    const val DAWN_ACCENT_INDEX=6
     val ACCENTS get()=listOf(tr("Xanh dương") to Color.rgb(10,132,255),tr("Cam") to Color.rgb(255,159,10),tr("Xanh lá") to Color.rgb(48,209,88),
-        tr("Tím") to Color.rgb(191,90,242),tr("Hồng") to Color.rgb(255,55,95),tr("Xanh ngọc") to Color.rgb(100,210,255))
+        tr("Tím") to Color.rgb(191,90,242),tr("Hồng") to Color.rgb(255,55,95),tr("Xanh ngọc") to Color.rgb(100,210,255),
+        tr("Bình minh") to DawnArt.ACCENT_SOLID)
     internal fun glassSurfaceAlpha(level:Int)=(205+level.coerceIn(0,100)*.45f).toInt()
     internal fun glassBlurRadius(level:Int)=(30+level.coerceIn(0,100)*.7f).toInt()
     internal fun glassGroupAlpha(level:Int)=.10f+level.coerceIn(0,100)*.0012f
@@ -53,7 +60,9 @@ object ReferenceUi {
     /** Called before any view is built; screens read the colours above. */
     fun applyTheme(context:Context) {
         val store=EventStore(context);theme=store.appTheme();glassLevel=store.glassLevel()
-        ACCENT=ACCENTS.getOrElse(store.accentIndex()) { ACCENTS[0] }.second
+        val accentIndex=store.accentIndex()
+        ACCENT=ACCENTS.getOrElse(accentIndex) { ACCENTS[0] }.second
+        ACCENT_GRADIENT=if(accentIndex==DAWN_ACCENT_INDEX) DawnArt.ACCENT_GRADIENT else null
         val g=glassLevel.coerceIn(0,100)/100f
         fun white(alpha:Float)=Color.argb((alpha*255).toInt(),255,255,255)
         when(theme) {
@@ -63,18 +72,76 @@ object ReferenceUi {
                 BACKGROUND=Color.TRANSPARENT;SURFACE=Color.argb(glassSurfaceAlpha(glassLevel),22,22,30)
                 GROUP=white(glassGroupAlpha(glassLevel));ELEVATED=white(glassElevatedAlpha(glassLevel));CONTROL=white(.14f+.12f*g);SEPARATOR=white(.16f)
             }
+            AppTheme.DAWN -> {
+                BACKGROUND=Color.TRANSPARENT;SURFACE=DawnArt.SURFACE;GROUP=DawnArt.CARD_BG
+                ELEVATED=DawnArt.CARD_ELEVATED;CONTROL=DawnArt.CONTROL;SEPARATOR=DawnArt.CARD_STROKE
+            }
         }
     }
-    /** Window background: a solid colour, or for glass a gradient the translucent cards sit on. */
-    fun windowBackground():android.graphics.drawable.Drawable =
-        if(theme!=AppTheme.GLASS) ColorDrawable(BACKGROUND)
-        else GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(16,20,52),blend(ACCENT,Color.rgb(12,12,24),.55f),Color.rgb(44,14,58)))
+    /** Window background: a solid colour, for glass a gradient, or for Dawn the procedural eclipse canvas. */
+    fun windowBackground():android.graphics.drawable.Drawable = when(theme) {
+        AppTheme.GLASS -> GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(16,20,52),blend(ACCENT,Color.rgb(12,12,24),.55f),Color.rgb(44,14,58)))
+        AppTheme.DAWN -> DawnArt.windowDrawable()
+        else -> ColorDrawable(BACKGROUND)
+    }
+    private val gradientBound=java.util.WeakHashMap<TextView,Boolean>()
+    /** Applies the active Dawn linear gradient shader to [view]'s TextPaint, or falls back to solid [ACCENT]. */
+    fun applyAccentGradient(view:TextView,fallbackColor:Int=ACCENT) {
+        val colors=ACCENT_GRADIENT
+        if(colors==null) {
+            view.paint.shader=null
+            view.setTextColor(fallbackColor)
+            return
+        }
+        view.setTextColor(fallbackColor)
+        fun updateShader() {
+            val textW=view.paint.measureText(view.text?.toString().orEmpty()).coerceAtLeast(1f)
+            val width=if(view.width>0) minOf(view.width.toFloat(),textW).coerceAtLeast(1f) else textW
+            view.paint.shader=android.graphics.LinearGradient(0f,0f,width,0f,colors,null,android.graphics.Shader.TileMode.CLAMP)
+            view.invalidate()
+        }
+        updateShader()
+        if(gradientBound[view]!=true) {
+            gradientBound[view]=true
+            view.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ ->
+                val active=ACCENT_GRADIENT
+                if(active!=null) {
+                    val textW=view.paint.measureText(view.text?.toString().orEmpty()).coerceAtLeast(1f)
+                    val w=if(view.width>0) minOf(view.width.toFloat(),textW).coerceAtLeast(1f) else textW
+                    view.paint.shader=android.graphics.LinearGradient(0f,0f,w,0f,active,null,android.graphics.Shader.TileMode.CLAMP)
+                }
+            }
+        }
+    }
+    fun accentGradientDrawable(context:Context,radius:Float=12f):GradientDrawable {
+        val colors=ACCENT_GRADIENT
+        return if(colors!=null) GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,colors).apply { cornerRadius=dp(context,radius).toFloat() }
+        else shape(context,ACCENT,radius)
+    }
     private fun blend(a:Int,b:Int,t:Float)=Color.rgb((Color.red(a)*(1-t)+Color.red(b)*t).toInt(),(Color.green(a)*(1-t)+Color.green(b)*t).toInt(),(Color.blue(a)*(1-t)+Color.blue(b)*t).toInt())
     /** Fill for sheets and sheet pages. Glass panels are see-through and rely on blur; without blur they take the opaque glass gradient so the screen behind never shows through. */
     fun panelBackground(context:Context,window:Window?):android.graphics.drawable.Drawable {
         val r=dp(context,14f).toFloat();val radii=floatArrayOf(r,r,r,r,0f,0f,0f,0f)
+        if(theme==AppTheme.DAWN) return object:android.graphics.drawable.Drawable() {
+            private val clip=android.graphics.Path()
+            private val stroke=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                style=android.graphics.Paint.Style.STROKE;strokeWidth=1f;color=DawnArt.CARD_STROKE
+            }
+            override fun draw(canvas:Canvas) {
+                val b=bounds;val w=b.width().toFloat();val h=b.height().toFloat();if(w<=0f || h<=0f) return
+                clip.reset();clip.addRoundRect(0f,0f,w,h,radii,android.graphics.Path.Direction.CW)
+                canvas.save();canvas.translate(b.left.toFloat(),b.top.toFloat());canvas.clipPath(clip)
+                DawnArt.drawBackground(canvas,w,h,lowTier=DeviceTier.low,widget=false,quiet=true)
+                canvas.drawPath(clip,stroke);canvas.restore()
+            }
+            override fun setAlpha(alpha:Int) {}
+            override fun setColorFilter(cf:android.graphics.ColorFilter?) {}
+            @Suppress("OVERRIDE_DEPRECATION") override fun getOpacity()=android.graphics.PixelFormat.TRANSLUCENT
+        }
         val glassFallback=theme==AppTheme.GLASS && !canBlur(window)
-        return (if(glassFallback) windowBackground() as GradientDrawable else GradientDrawable().apply { setColor(SURFACE) }).apply { cornerRadii=radii }
+        return (if(glassFallback) windowBackground() as GradientDrawable else GradientDrawable().apply {
+            setColor(SURFACE)
+        }).apply { cornerRadii=radii }
     }
     /** 40×40 dp preview tile for each [AppTheme]. */
     fun appThemePreview(context:Context,target:AppTheme):android.graphics.drawable.Drawable = object:android.graphics.drawable.Drawable() {
@@ -82,6 +149,7 @@ object ReferenceUi {
             AppTheme.OLED -> ColorDrawable(Color.BLACK)
             AppTheme.GRAY -> ColorDrawable(Color.rgb(28,28,30))
             AppTheme.GLASS -> GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(16,20,52),blend(ACCENT,Color.rgb(12,12,24),.55f),Color.rgb(44,14,58)))
+            AppTheme.DAWN -> DawnArt.windowDrawable()
         }
         private val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
         override fun draw(canvas:Canvas) {
@@ -94,10 +162,12 @@ object ReferenceUi {
                 AppTheme.OLED -> Color.rgb(28,28,30)
                 AppTheme.GRAY -> Color.rgb(58,58,60)
                 AppTheme.GLASS -> Color.argb(66,255,255,255)
+                AppTheme.DAWN -> DawnArt.CARD_BG
             }
             canvas.drawRoundRect(b.left+inset,b.top+inset,b.right-inset,b.bottom-inset,cardR,cardR,paint)
-            if(target==AppTheme.GLASS) {
-                paint.style=android.graphics.Paint.Style.STROKE;paint.strokeWidth=d;paint.color=Color.argb(110,255,255,255)
+            if(target==AppTheme.GLASS || target==AppTheme.DAWN) {
+                paint.style=android.graphics.Paint.Style.STROKE;paint.strokeWidth=d
+                paint.color=if(target==AppTheme.GLASS) Color.argb(110,255,255,255) else Color.argb(46,255,255,255)
                 canvas.drawRoundRect(b.left+inset,b.top+inset,b.right-inset,b.bottom-inset,cardR,cardR,paint)
             }
             paint.style=android.graphics.Paint.Style.STROKE;paint.strokeWidth=d;paint.color=Color.argb(48,255,255,255)
@@ -115,10 +185,10 @@ object ReferenceUi {
         event:Event?,
         glass:Int=55,
         glassStyle:GlassStyle=GlassStyle.EVEN,
-        glassSheen:Boolean=true,
+        glassSheen:GlassSheen=GlassSheen.SOFT,
         bgColor:Int=0xFF1C1C1E.toInt()
     ):android.graphics.drawable.Drawable {
-        val sample=event ?: Event(0,tr("Sự kiện mới"),LocalDate.now().plusDays(14))
+        val sample=event ?: Event(0,tr("Sự kiện mới"),LocalDate.now().plusDays(14),palette=WidgetRenderer.DAWN_PALETTE_INDEX)
         val bmp=if(target==WidgetTheme.AUTO) {
             val light=WidgetRenderer.cell(sample,108f,108f,WidgetTheme.LIGHT,context,maxPixels=36000)
             val dark=WidgetRenderer.cell(sample,108f,108f,WidgetTheme.DARK,context,maxPixels=36000)
@@ -134,7 +204,7 @@ object ReferenceUi {
         val layers=mutableListOf<android.graphics.drawable.Drawable>()
         if(target==WidgetTheme.GLASS) layers+=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(64,98,170),Color.rgb(150,84,140),Color.rgb(226,148,96)))
         layers+=android.graphics.drawable.BitmapDrawable(context.resources,bmp)
-        if(target==WidgetTheme.DARK || target==WidgetTheme.GRAY || (target==WidgetTheme.CUSTOM && !WidgetRenderer.isLightSurface(WidgetTheme.CUSTOM,bgColor))) layers+=GradientDrawable().apply {
+        if(target==WidgetTheme.DARK || target==WidgetTheme.GRAY || target==WidgetTheme.DAWN || (target==WidgetTheme.CUSTOM && !WidgetRenderer.isLightSurface(WidgetTheme.CUSTOM,bgColor))) layers+=GradientDrawable().apply {
             cornerRadius=dp(context,10f).toFloat();setStroke(dp(context,1f),Color.argb(48,255,255,255))
         }
         return if(layers.size==1) layers[0] else android.graphics.drawable.LayerDrawable(layers.toTypedArray())
@@ -145,19 +215,235 @@ object ReferenceUi {
         private val textPaint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             color=Color.WHITE;textAlign=android.graphics.Paint.Align.CENTER;typeface=WidgetRenderer.numberTypeface(font)
         }
+        private val unitPaint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color=Color.argb(230,255,244,234);textAlign=android.graphics.Paint.Align.LEFT;typeface=DawnArt.lightTypeface
+        }
         override fun draw(canvas:Canvas) {
             val b=bounds;val w=b.width().toFloat();val h=b.height().toFloat();if(w<=0f || h<=0f) return
             val d=context.resources.displayMetrics.density;val r=dp(context,10f).toFloat()
-            bgPaint.style=android.graphics.Paint.Style.FILL;bgPaint.color=Color.rgb(44,44,46)
+            bgPaint.style=android.graphics.Paint.Style.FILL;bgPaint.color=if(font==NumberFont.STAMP) DawnArt.BG else Color.rgb(44,44,46)
             canvas.drawRoundRect(b.left.toFloat(),b.top.toFloat(),b.right.toFloat(),b.bottom.toFloat(),r,r,bgPaint)
             bgPaint.style=android.graphics.Paint.Style.STROKE;bgPaint.strokeWidth=d;bgPaint.color=Color.argb(48,255,255,255)
             canvas.drawRoundRect(b.left+d*.5f,b.top+d*.5f,b.right-d*.5f,b.bottom-d*.5f,r,r,bgPaint)
-            textPaint.textSize=h*.52f
-            val fm=textPaint.fontMetrics
-            canvas.drawText("14",b.exactCenterX(),b.exactCenterY()-(fm.ascent+fm.descent)/2f,textPaint)
+            if(font==NumberFont.STAMP) {
+                textPaint.textSize=h*.44f;textPaint.textAlign=android.graphics.Paint.Align.LEFT
+                unitPaint.textSize=h*.19f
+                val unit=if(Lang.english) "d" else "ng"
+                val numW=textPaint.measureText("14");val unitW=unitPaint.measureText(unit);val gap=w*.04f
+                val sx=b.exactCenterX()-(numW+gap+unitW)/2f
+                val fm=textPaint.fontMetrics;val baseY=b.exactCenterY()-(fm.ascent+fm.descent)/2f
+                canvas.drawText("14",sx,baseY,textPaint)
+                canvas.drawText(unit,sx+numW+gap,baseY-h*.02f,unitPaint)
+            } else {
+                textPaint.textSize=h*.52f;textPaint.textAlign=android.graphics.Paint.Align.CENTER
+                val fm=textPaint.fontMetrics
+                canvas.drawText("14",b.exactCenterX(),b.exactCenterY()-(fm.ascent+fm.descent)/2f,textPaint)
+            }
         }
-        override fun setAlpha(alpha:Int) { bgPaint.alpha=alpha;textPaint.alpha=alpha }
-        override fun setColorFilter(cf:android.graphics.ColorFilter?) { bgPaint.colorFilter=cf;textPaint.colorFilter=cf }
+        override fun setAlpha(alpha:Int) { bgPaint.alpha=alpha;textPaint.alpha=alpha;unitPaint.alpha=alpha }
+        override fun setColorFilter(cf:android.graphics.ColorFilter?) { bgPaint.colorFilter=cf;textPaint.colorFilter=cf;unitPaint.colorFilter=cf }
+        @Suppress("OVERRIDE_DEPRECATION") override fun getOpacity()=android.graphics.PixelFormat.TRANSLUCENT
+    }
+    /** 40×40 dp preview tile for [GlassSheen]. */
+    fun glassSheenPreview(context:Context,sheen:GlassSheen):android.graphics.drawable.Drawable = object:android.graphics.drawable.Drawable() {
+        private val p=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        override fun draw(canvas:Canvas) {
+            val b=bounds;val w=b.width().toFloat();val h=b.height().toFloat();if(w<=0f || h<=0f) return
+            val d=context.resources.displayMetrics.density;val r=dp(context,10f).toFloat()
+            p.shader=null;p.style=android.graphics.Paint.Style.FILL;p.color=Color.rgb(20,22,30)
+            canvas.drawRoundRect(b.left.toFloat(),b.top.toFloat(),b.right.toFloat(),b.bottom.toFloat(),r,r,p)
+            when(sheen) {
+                GlassSheen.NONE -> {}
+                GlassSheen.SOFT -> {
+                    p.shader=android.graphics.LinearGradient(b.left.toFloat(),b.top.toFloat(),b.left+w*.65f,b.bottom.toFloat(),Color.argb(95,255,255,255),Color.TRANSPARENT,android.graphics.Shader.TileMode.CLAMP)
+                    canvas.drawRoundRect(b.left.toFloat(),b.top.toFloat(),b.right.toFloat(),b.bottom.toFloat(),r,r,p)
+                    p.shader=null
+                }
+                GlassSheen.RIM -> {
+                    val grad=android.graphics.LinearGradient(b.left+w*.08f,0f,b.right-w*.08f,0f,
+                        intArrayOf(0,DawnArt.BLUE,DawnArt.ORANGE,DawnArt.CREAM,0),floatArrayOf(0f,0.25f,0.58f,0.82f,1f),android.graphics.Shader.TileMode.CLAMP)
+                    p.style=android.graphics.Paint.Style.STROKE;p.strokeWidth=2.4f*d;p.shader=grad
+                    canvas.save();canvas.clipRect(b.left.toFloat(),b.top.toFloat(),b.right.toFloat(),b.top+h*.42f)
+                    canvas.drawRoundRect(b.left+d,b.top+d,b.right-d,b.bottom-d,r-d,r-d,p)
+                    canvas.restore();p.shader=null
+                }
+            }
+            p.style=android.graphics.Paint.Style.STROKE;p.strokeWidth=d;p.color=Color.argb(46,255,255,255)
+            canvas.drawRoundRect(b.left+d*.5f,b.top+d*.5f,b.right-d*.5f,b.bottom-d*.5f,r,r,p)
+        }
+        override fun setAlpha(alpha:Int) { p.alpha=alpha }
+        override fun setColorFilter(cf:android.graphics.ColorFilter?) { p.colorFilter=cf }
+        @Suppress("OVERRIDE_DEPRECATION") override fun getOpacity()=android.graphics.PixelFormat.TRANSLUCENT
+    }
+    /** 40×40 dp preview tile for [WidgetBorder]. */
+    fun widgetBorderPreview(context:Context,border:WidgetBorder):android.graphics.drawable.Drawable = object:android.graphics.drawable.Drawable() {
+        private val p=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        override fun draw(canvas:Canvas) {
+            val b=bounds;val w=b.width().toFloat();val h=b.height().toFloat();if(w<=0f || h<=0f) return
+            val d=context.resources.displayMetrics.density;val r=dp(context,10f).toFloat()
+            p.style=android.graphics.Paint.Style.FILL;p.color=Color.rgb(22,22,28)
+            canvas.drawRoundRect(b.left.toFloat(),b.top.toFloat(),b.right.toFloat(),b.bottom.toFloat(),r,r,p)
+            val pad=w*.14f
+            when(border) {
+                WidgetBorder.NONE -> {
+                    p.color=Color.rgb(42,42,48)
+                    canvas.drawRoundRect(b.left+pad,b.top+pad,b.right-pad,b.bottom-pad,4f*d,4f*d,p)
+                }
+                WidgetBorder.THIN -> {
+                    p.color=Color.rgb(36,36,42)
+                    canvas.drawRoundRect(b.left+pad,b.top+pad,b.right-pad,b.bottom-pad,4f*d,4f*d,p)
+                    p.style=android.graphics.Paint.Style.STROKE;p.strokeWidth=1.5f*d;p.color=Color.argb(190,255,255,255)
+                    canvas.drawRoundRect(b.left+pad,b.top+pad,b.right-pad,b.bottom-pad,4f*d,4f*d,p)
+                }
+                WidgetBorder.STAMP -> {
+                    val sw=w-pad*2;val sh=h-pad*2
+                    canvas.save();canvas.translate(b.left+pad,b.top+pad)
+                    canvas.clipPath(DawnArt.stampPerforatedPath(sw,sh,1.6f*d,6.2f*d))
+                    canvas.drawColor(DawnArt.PAPER_CREAM)
+                    val ip=3f*d;p.color=DawnArt.BG
+                    canvas.drawRect(ip,ip,sw-ip,sh-ip,p)
+                    canvas.restore()
+                }
+            }
+            p.style=android.graphics.Paint.Style.STROKE;p.strokeWidth=d;p.color=Color.argb(46,255,255,255)
+            canvas.drawRoundRect(b.left+d*.5f,b.top+d*.5f,b.right-d*.5f,b.bottom-d*.5f,r,r,p)
+        }
+        override fun setAlpha(alpha:Int) { p.alpha=alpha }
+        override fun setColorFilter(cf:android.graphics.ColorFilter?) { p.colorFilter=cf }
+        @Suppress("OVERRIDE_DEPRECATION") override fun getOpacity()=android.graphics.PixelFormat.TRANSLUCENT
+    }
+    /** 40×40 dp preview tile for [ProgressStyle]. */
+    fun progressStylePreview(context:Context,style:ProgressStyle):android.graphics.drawable.Drawable = object:android.graphics.drawable.Drawable() {
+        private val p=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        override fun draw(canvas:Canvas) {
+            val b=bounds;val w=b.width().toFloat();val h=b.height().toFloat();if(w<=0f || h<=0f) return
+            val d=context.resources.displayMetrics.density;val r=dp(context,10f).toFloat()
+            p.shader=null;p.style=android.graphics.Paint.Style.FILL;p.color=Color.rgb(22,22,28)
+            canvas.drawRoundRect(b.left.toFloat(),b.top.toFloat(),b.right.toFloat(),b.bottom.toFloat(),r,r,p)
+            val lx=b.left+w*.16f;val rx=b.right-w*.16f;val cy=b.exactCenterY();val tipX=lx+(rx-lx)*.68f
+            when(style) {
+                ProgressStyle.NONE -> {
+                    p.style=android.graphics.Paint.Style.STROKE;p.strokeWidth=1.5f*d;p.color=Color.argb(90,255,255,255)
+                    canvas.drawLine(lx,cy,rx,cy,p)
+                }
+                ProgressStyle.BAR -> {
+                    val bh=4f*d;p.color=Color.argb(60,255,255,255)
+                    canvas.drawRoundRect(lx,cy-bh/2,rx,cy+bh/2,bh/2,bh/2,p)
+                    p.color=ACCENT
+                    canvas.drawRoundRect(lx,cy-bh/2,tipX,cy+bh/2,bh/2,bh/2,p)
+                }
+                ProgressStyle.CONSTELLATION -> {
+                    p.style=android.graphics.Paint.Style.STROKE;p.strokeCap=android.graphics.Paint.Cap.ROUND
+                    p.strokeWidth=1.2f*d;p.color=Color.argb(65,255,255,255);canvas.drawLine(lx,cy,rx,cy,p)
+                    p.strokeWidth=2f*d;p.shader=android.graphics.LinearGradient(lx,cy,rx,cy,DawnArt.ACCENT_GRADIENT,null,android.graphics.Shader.TileMode.CLAMP)
+                    canvas.drawLine(lx,cy,tipX,cy,p);p.shader=null
+                    p.style=android.graphics.Paint.Style.FILL;p.color=DawnArt.STAR_CREAM
+                    DawnArt.drawFourPointStar(canvas,tipX,cy,4.2f*d,p)
+                }
+            }
+            p.style=android.graphics.Paint.Style.STROKE;p.strokeWidth=d;p.color=Color.argb(46,255,255,255)
+            canvas.drawRoundRect(b.left+d*.5f,b.top+d*.5f,b.right-d*.5f,b.bottom-d*.5f,r,r,p)
+        }
+        override fun setAlpha(alpha:Int) { p.alpha=alpha }
+        override fun setColorFilter(cf:android.graphics.ColorFilter?) { p.colorFilter=cf }
+        @Suppress("OVERRIDE_DEPRECATION") override fun getOpacity()=android.graphics.PixelFormat.TRANSLUCENT
+    }
+    /** 40×40 dp preview tile for [PhotoFrame]. */
+    fun photoFramePreview(context:Context,frame:PhotoFrame):android.graphics.drawable.Drawable = object:android.graphics.drawable.Drawable() {
+        private val p=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        override fun draw(canvas:Canvas) {
+            val b=bounds;val w=b.width().toFloat();val h=b.height().toFloat();if(w<=0f || h<=0f) return
+            val d=context.resources.displayMetrics.density;val r=dp(context,10f).toFloat()
+            p.shader=null;p.style=android.graphics.Paint.Style.FILL;p.color=Color.rgb(20,20,26)
+            canvas.drawRoundRect(b.left.toFloat(),b.top.toFloat(),b.right.toFloat(),b.bottom.toFloat(),r,r,p)
+            val pad=w*.14f;val fx=b.left+pad;val fy=b.top+pad;val fw=w-pad*2;val fh=h-pad*2
+            fun drawMiniScene(l:Float,t:Float,rgt:Float,bot:Float) {
+                p.shader=android.graphics.LinearGradient(l,t,l,bot,intArrayOf(Color.rgb(34,46,84),Color.rgb(218,128,92)),null,android.graphics.Shader.TileMode.CLAMP)
+                canvas.drawRect(l,t,rgt,bot,p);p.shader=null
+                p.color=Color.rgb(36,34,44)
+                val mt=android.graphics.Path().apply { moveTo(l,bot);lineTo(l+(rgt-l)*.35f,t+(bot-t)*.45f);lineTo(l+(rgt-l)*.65f,t+(bot-t)*.72f);lineTo(rgt,t+(bot-t)*.40f);lineTo(rgt,bot);close() }
+                canvas.drawPath(mt,p)
+                p.color=DawnArt.STAR_CREAM;canvas.drawCircle(rgt-(rgt-l)*.24f,t+(bot-t)*.28f,(rgt-l)*.10f,p)
+            }
+            if(frame==PhotoFrame.STAMP) {
+                canvas.save();canvas.translate(fx,fy)
+                canvas.clipPath(DawnArt.stampPerforatedPath(fw,fh,1.5f*d,6f*d))
+                canvas.drawColor(DawnArt.PAPER_CREAM)
+                val ip=2.8f*d;drawMiniScene(ip,ip,fw-ip,fh-ip)
+                canvas.restore()
+                p.style=android.graphics.Paint.Style.STROKE;p.strokeWidth=1f*d;p.color=Color.argb(215,255,244,234)
+                canvas.drawCircle(fx+fw-3f*d,fy+4f*d,4.8f*d,p)
+            } else {
+                canvas.save()
+                canvas.clipPath(android.graphics.Path().apply { addRoundRect(fx,fy,fx+fw,fy+fh,5f*d,5f*d,android.graphics.Path.Direction.CW) })
+                drawMiniScene(fx,fy,fx+fw,fy+fh)
+                canvas.restore()
+            }
+            p.style=android.graphics.Paint.Style.STROKE;p.strokeWidth=d;p.color=Color.argb(46,255,255,255)
+            canvas.drawRoundRect(b.left+d*.5f,b.top+d*.5f,b.right-d*.5f,b.bottom-d*.5f,r,r,p)
+        }
+        override fun setAlpha(alpha:Int) { p.alpha=alpha }
+        override fun setColorFilter(cf:android.graphics.ColorFilter?) { p.colorFilter=cf }
+        @Suppress("OVERRIDE_DEPRECATION") override fun getOpacity()=android.graphics.PixelFormat.TRANSLUCENT
+    }
+    /** 40×40 dp preview tile for [ColorHarmony.Kind] (or random harmony when [kind] is null). */
+    fun harmonyPreview(context:Context,start:Int,kind:ColorHarmony.Kind?):android.graphics.drawable.Drawable = object:android.graphics.drawable.Drawable() {
+        private val p=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        override fun draw(canvas:Canvas) {
+            val b=bounds;val w=b.width().toFloat();val h=b.height().toFloat();if(w<=0f || h<=0f) return
+            val d=context.resources.displayMetrics.density;val r=dp(context,10f).toFloat()
+            val stops=when(kind) {
+                ColorHarmony.Kind.DAWN -> intArrayOf(ColorHarmony.DAWN_START,ColorHarmony.DAWN_MID,ColorHarmony.DAWN_END)
+                null -> intArrayOf(Color.rgb(64,156,255),Color.rgb(255,95,120),Color.rgb(250,186,56))
+                else -> intArrayOf(start,ColorHarmony.end(start,kind))
+            }
+            p.style=android.graphics.Paint.Style.FILL
+            p.shader=android.graphics.LinearGradient(b.left.toFloat(),b.top.toFloat(),b.right.toFloat(),b.bottom.toFloat(),stops,null,android.graphics.Shader.TileMode.CLAMP)
+            canvas.drawRoundRect(b.left.toFloat(),b.top.toFloat(),b.right.toFloat(),b.bottom.toFloat(),r,r,p)
+            p.shader=null;p.style=android.graphics.Paint.Style.STROKE;p.strokeWidth=d;p.color=Color.argb(48,255,255,255)
+            canvas.drawRoundRect(b.left+d*.5f,b.top+d*.5f,b.right-d*.5f,b.bottom-d*.5f,r,r,p)
+        }
+        override fun setAlpha(alpha:Int) { p.alpha=alpha }
+        override fun setColorFilter(cf:android.graphics.ColorFilter?) { p.colorFilter=cf }
+        @Suppress("OVERRIDE_DEPRECATION") override fun getOpacity()=android.graphics.PixelFormat.TRANSLUCENT
+    }
+    /** 40×40 dp preview tile for [ShareStyle]. */
+    fun shareStylePreview(context:Context,style:ShareStyle,event:Event):android.graphics.drawable.Drawable = object:android.graphics.drawable.Drawable() {
+        private val p=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        override fun draw(canvas:Canvas) {
+            val b=bounds;val w=b.width().toFloat();val h=b.height().toFloat();if(w<=0f || h<=0f) return
+            val d=context.resources.displayMetrics.density;val r=dp(context,10f).toFloat()
+            p.shader=null;p.style=android.graphics.Paint.Style.FILL;p.color=DawnArt.BG
+            canvas.drawRoundRect(b.left.toFloat(),b.top.toFloat(),b.right.toFloat(),b.bottom.toFloat(),r,r,p)
+            val (s,e)=WidgetRenderer.colors(event)
+            if(style==ShareStyle.STAMP) {
+                val sw=w*.54f;val sh=h*.74f;val sx=b.exactCenterX()-sw/2f;val sy=b.exactCenterY()-sh/2f
+                canvas.save();canvas.translate(sx,sy)
+                canvas.clipPath(DawnArt.stampPerforatedPath(sw,sh,1.2f*d,5f*d))
+                canvas.drawColor(DawnArt.PAPER_CREAM)
+                val ip=2.2f*d
+                canvas.save();canvas.translate(ip,ip);canvas.clipRect(0f,0f,sw-ip*2,sh-ip*2)
+                DawnArt.drawStamp(canvas,sw-ip*2,sh-ip*2,lowTier=true,readabilityScrim=false,
+                    startColor=if(WidgetRenderer.isDawnPalette(event)) null else s,
+                    endColor=if(WidgetRenderer.isDawnPalette(event)) null else e,
+                    midColor=if(WidgetRenderer.isDawnPalette(event)) null else event.colorMid,
+                    dawnDefault=WidgetRenderer.isDawnPalette(event),mini=true)
+                canvas.restore();canvas.restore()
+                p.style=android.graphics.Paint.Style.STROKE;p.strokeWidth=.9f*d;p.color=Color.argb(215,255,244,234)
+                canvas.drawCircle(sx+1.5f*d,sy+4f*d,4.2f*d,p)
+            } else {
+                val pad=w*.15f
+                canvas.save()
+                canvas.clipPath(android.graphics.Path().apply { addRoundRect(b.left+pad,b.top+pad,b.right-pad,b.bottom-pad,5f*d,5f*d,android.graphics.Path.Direction.CW) })
+                canvas.translate(b.left+pad,b.top+pad)
+                WidgetRenderer.drawBackground(canvas,p,w-pad*2,h-pad*2,s,e,event.gradientStyle,event.colorMid)
+                canvas.restore()
+            }
+            p.style=android.graphics.Paint.Style.STROKE;p.strokeWidth=d;p.color=Color.argb(48,255,255,255)
+            canvas.drawRoundRect(b.left+d*.5f,b.top+d*.5f,b.right-d*.5f,b.bottom-d*.5f,r,r,p)
+        }
+        override fun setAlpha(alpha:Int) { p.alpha=alpha }
+        override fun setColorFilter(cf:android.graphics.ColorFilter?) { p.colorFilter=cf }
         @Suppress("OVERRIDE_DEPRECATION") override fun getOpacity()=android.graphics.PixelFormat.TRANSLUCENT
     }
     /** Real blur of what is behind a translucent window (Android 12+ with cross-window blur enabled). */
@@ -376,8 +662,10 @@ object ReferenceUi {
         bar.addView(text(context,title,TEXT_PAGE_TITLE,bold=true).apply { tag=TAG_PAGE_TITLE;gravity=Gravity.CENTER;maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END },LinearLayout.LayoutParams(0,-2,1f).apply { marginStart=dp(context,8f);marginEnd=dp(context,8f) })
         bar.addView(Button(context).apply {
             tag="reference_done";text=tr("Xong");isAllCaps=false;textSize=TEXT_ROW;setTextColor(ACCENT)
+            typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
             background=null;minWidth=0;minimumWidth=0;minHeight=0;minimumHeight=0
             setPadding(dp(context,8f),0,0,0);setOnClickListener { dialog.dismiss() }
+            applyAccentGradient(this)
         },LinearLayout.LayoutParams(-2,dp(context,40f)))
         panel.addView(bar,LinearLayout.LayoutParams(-1,dp(context,60f)))
         val scroll=ScrollView(context).apply { isFillViewport=true;isVerticalScrollBarEnabled=false;clipToPadding=false }
@@ -392,7 +680,7 @@ object ReferenceUi {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT));addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             attributes=attributes.apply { dimAmount=if(duration()>0L && sheetShot==null) 0f else .48f;gravity=Gravity.BOTTOM }
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
-            navigationBarColor=BACKGROUND
+            navigationBarColor=if(theme==AppTheme.DAWN) DawnArt.BG else BACKGROUND
         }
         blurBehind(dialog.window)
         build(body) { dialog.dismiss() }
@@ -407,11 +695,16 @@ object ReferenceUi {
         return dialog
     }
     fun setDone(dialog:Dialog,label:String=tr("Xong"),enabled:Boolean=true,applyOnBack:Boolean=true,action:()->Unit) {
-        dialog.window?.decorView?.findViewWithTag<Button>("reference_done")?.apply { text=label;isEnabled=enabled;alpha=if(enabled) 1f else .35f;setOnClickListener { action() } }
+        dialog.window?.decorView?.findViewWithTag<Button>("reference_done")?.apply {
+            text=label;isEnabled=enabled;alpha=if(enabled) 1f else .35f;setOnClickListener { action() }
+            applyAccentGradient(this)
+        }
         (dialog as? Sheet)?.backAction=if(applyOnBack && enabled) action else null
     }
     fun group(parent:LinearLayout):LinearLayout = LinearLayout(parent.context).apply {
-        orientation=LinearLayout.VERTICAL;background=shape(context,groupColor(parent),CARD_RADIUS);clipToOutline=true
+        orientation=LinearLayout.VERTICAL
+        background=shape(context,groupColor(parent),CARD_RADIUS).apply { if(theme==AppTheme.DAWN) setStroke(1,DawnArt.CARD_STROKE) }
+        clipToOutline=true
         parent.addView(this,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(context,GROUP_GAP) })
     }
     private fun divider(parent:LinearLayout) {
@@ -438,7 +731,20 @@ object ReferenceUi {
         box.addView(title)
         box.addView(SeekBar(context).apply {
             max=100;progress=level;contentDescription=label
-            progressTintList=ColorStateList.valueOf(ACCENT);thumbTintList=progressTintList
+            val grad=ACCENT_GRADIENT
+            if(grad!=null) {
+                val trackH=dp(context,4f);val r=dp(context,2f).toFloat()
+                val bg=GradientDrawable().apply { setColor(Color.argb(55,255,255,255));cornerRadius=r;setSize(-1,trackH) }
+                val fill=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,grad).apply { cornerRadius=r;setSize(-1,trackH) }
+                val clip=android.graphics.drawable.ClipDrawable(fill,Gravity.START,android.graphics.drawable.ClipDrawable.HORIZONTAL)
+                val layers=android.graphics.drawable.LayerDrawable(arrayOf(bg,clip)).apply {
+                    setId(0,android.R.id.background);setId(1,android.R.id.progress)
+                }
+                progressDrawable=layers
+                thumbTintList=ColorStateList.valueOf(ACCENT)
+            } else {
+                progressTintList=ColorStateList.valueOf(ACCENT);thumbTintList=progressTintList
+            }
             setPadding(dp(context,CARD_PAD_H),dp(context,10f),dp(context,CARD_PAD_H),dp(context,16f))
             setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar:SeekBar,value:Int,fromUser:Boolean) { title.text="$label · $value%";if(live && fromUser) onChange(value) }
@@ -501,6 +807,9 @@ object ReferenceUi {
     /** Section caption; a help() in the same section puts its "?" at the end of this row. */
     fun section(parent:LinearLayout,title:String) {
         val row=LinearLayout(parent.context).apply { tag=SECTION;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(context,CARD_PAD_H),0,dp(context,8f),dp(context,SECTION_GAP)) }
+        if(theme==AppTheme.DAWN) {
+            row.addView(DawnArt.StarGlyphView(parent.context),LinearLayout.LayoutParams(dp(parent.context,10f),dp(parent.context,10f)).apply { marginEnd=dp(parent.context,6f) })
+        }
         row.addView(text(parent.context,title,TEXT_SECTION,MUTED).apply { tag=TAG_SECTION_TITLE;maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END },LinearLayout.LayoutParams(0,-2,1f))
         parent.addView(row,LinearLayout.LayoutParams(-1,-2))
     }
@@ -524,7 +833,7 @@ object ReferenceUi {
         val width=minOf(dp(context,290f),screen.widthPixels-dp(context,32f))
         val body=text(context,anchor.message,14f,Color.WHITE).apply {
             setLineSpacing(dp(context,3f).toFloat(),1f);setPadding(dp(context,16f),dp(context,13f),dp(context,16f),dp(context,13f))
-            background=GradientDrawable().apply { cornerRadius=dp(context,14f).toFloat();setColor(if(theme==AppTheme.GLASS) Color.rgb(52,57,84) else Color.rgb(72,72,76));setStroke(dp(context,1f),Color.argb(50,255,255,255)) }
+            background=GradientDrawable().apply { cornerRadius=dp(context,14f).toFloat();setColor(when(theme) { AppTheme.GLASS -> Color.rgb(52,57,84);AppTheme.DAWN -> DawnArt.CARD_ELEVATED;else -> Color.rgb(72,72,76) });setStroke(dp(context,1f),if(theme==AppTheme.DAWN) DawnArt.CARD_STROKE else Color.argb(50,255,255,255)) }
         }
         val popup=PopupWindow(body,width,-2,true).apply { setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT));elevation=dp(context,12f).toFloat();isOutsideTouchable=true }
         body.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.UNSPECIFIED)
@@ -598,7 +907,7 @@ object ReferenceUi {
     internal var lastMenu:PopupWindow?=null
     fun menu(context:Context,anchor:View,items:List<Action>):PopupWindow {
         if(context is Activity) hideKeyboard(context)
-        val body=LinearLayout(context).apply { orientation=LinearLayout.VERTICAL;setPadding(dp(context,4f),dp(context,4f),dp(context,4f),dp(context,4f));background=shape(context,if(theme==AppTheme.GLASS) Color.rgb(40,44,66) else ELEVATED,14f) }
+        val body=LinearLayout(context).apply { orientation=LinearLayout.VERTICAL;setPadding(dp(context,4f),dp(context,4f),dp(context,4f),dp(context,4f));background=shape(context,if(theme==AppTheme.GLASS) Color.rgb(40,44,66) else ELEVATED,14f).apply { if(theme==AppTheme.DAWN) setStroke(1,DawnArt.CARD_STROKE) } }
         val popup=PopupWindow(body,dp(context,245f),-2,true).apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT));elevation=dp(context,12f).toFloat();isOutsideTouchable=true;inputMethodMode=PopupWindow.INPUT_METHOD_NOT_NEEDED
             setOnDismissListener { if(lastMenu===this) lastMenu=null }

@@ -75,7 +75,7 @@ class MainFlowRegressionTest {
     }
 
     @Test fun swipeTracksFingerAndCancellationRestoresForeground() {
-        EventStore(context).save(Event(0,"Vuốt sự kiện",LocalDate.now().plusDays(2)))
+        EventStore(context).apply { setAppTheme(AppTheme.OLED);save(Event(0,"Vuốt sự kiện",LocalDate.now().plusDays(2))) }
         Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
             val root=controller.get().window.decorView
             layout(root)
@@ -93,7 +93,8 @@ class MainFlowRegressionTest {
     }
 
     @Test fun actionTapOffersCancelOrArchiveInsteadWithoutDeleting() {
-        val event=EventStore(context).save(Event(0,"Giữ sự kiện",LocalDate.now().plusDays(5)))
+        val store=EventStore(context).apply { setAppTheme(AppTheme.OLED) }
+        val event=store.save(Event(0,"Giữ sự kiện",LocalDate.now().plusDays(5)))
         Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
             val root=controller.get().window.decorView;layout(root)
             fun row()=views(root).filterIsInstance<SwipeEventRow>().first { it.foreground.contentDescription==event.title }
@@ -110,8 +111,11 @@ class MainFlowRegressionTest {
     }
 
     @Test fun openingAnotherRowClosesTheFirstAndForegroundTapOnlyCloses() {
-        EventStore(context).save(Event(0,"Một",LocalDate.now().plusDays(2)))
-        EventStore(context).save(Event(0,"Hai",LocalDate.now().plusDays(3)))
+        EventStore(context).apply {
+            setAppTheme(AppTheme.OLED)
+            save(Event(0,"Một",LocalDate.now().plusDays(2)))
+            save(Event(0,"Hai",LocalDate.now().plusDays(3)))
+        }
         Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
             val activity=controller.get();val root=activity.window.decorView;layout(root)
             val rows=views(root).filterIsInstance<SwipeEventRow>()

@@ -18,13 +18,19 @@ object Lang {
     }
     /** "3 ngày" / "3 days", "1 day". */
     fun unit(unit:CountUnit,n:Number):String = if(!english) unit.vi else UNITS.getValue(unit)+if(n.toLong()==1L) "" else "s"
+    /** Compact unit fallback for ultra-narrow widget rows so a unit label is never truncated with an ellipsis. */
+    fun shortUnit(unit:CountUnit):String = if(!english) SHORT_VI.getValue(unit) else SHORT_EN.getValue(unit)
     private val UNITS=mapOf(CountUnit.YEARS to "year",CountUnit.MONTHS to "month",CountUnit.WEEKS to "week",CountUnit.DAYS to "day",
         CountUnit.HOURS to "hour",CountUnit.MINUTES to "minute",CountUnit.SECONDS to "second")
+    private val SHORT_VI=mapOf(CountUnit.YEARS to "năm",CountUnit.MONTHS to "th",CountUnit.WEEKS to "tu",CountUnit.DAYS to "ng",
+        CountUnit.HOURS to "g",CountUnit.MINUTES to "ph",CountUnit.SECONDS to "s")
+    private val SHORT_EN=mapOf(CountUnit.YEARS to "yr",CountUnit.MONTHS to "mo",CountUnit.WEEKS to "wk",CountUnit.DAYS to "d",
+        CountUnit.HOURS to "h",CountUnit.MINUTES to "m",CountUnit.SECONDS to "s")
 
     internal val EN=mapOf(
         // App icons, backup, calendar
         "Mặc định" to "Default","Đại dương" to "Ocean","Nửa đêm" to "Midnight","Hồng san hô" to "Coral",
-        "Cầu vồng" to "Rainbow","Nắng" to "Sunshine","Vàng kim" to "Gold","Giấy trắng" to "White paper","Ca rô tím" to "Purple check",
+        "Cầu vồng" to "Rainbow","Nắng" to "Sunshine","Vàng kim" to "Gold","Giấy trắng" to "White paper","Ca rô tím" to "Purple check","Nhật thực" to "Eclipse",
         "Biểu tượng ứng dụng" to "App icon","Đã đổi biểu tượng. Launcher có thể cần một lúc để cập nhật." to "Icon changed. The launcher may take a moment to update.",
         "Ảnh quá lớn để sao lưu" to "Photo too large to back up","Quá nhiều ảnh để sao lưu một lần" to "Too many photos to back up at once",
         "File không tương thích" to "Incompatible file","Ảnh sao lưu không hợp lệ" to "Invalid backup photo",
@@ -50,8 +56,10 @@ object Lang {
         "Đếm số ngày đã qua" to "Count days since","Giữ ở 0" to "Stay at 0","Ẩn khỏi widget" to "Hide from widgets","Chuyển vào lưu trữ" to "Move to archive","Xóa sau hạn" to "Delete when due",
         "Một thẻ" to "Single card","Danh sách" to "List","Lưới" to "Grid","Nổi bật" to "Featured","Chia đôi" to "Split",
         "Vòng tiến độ" to "Progress ring","Tối giản" to "Minimal",
-        "Đen OLED" to "OLED black","Xám" to "Gray","Kính mờ" to "Frosted glass",
-        "Đều" to "Even","Vignette" to "Vignette","Đáy" to "Bottom",
+        "Đen OLED" to "OLED black","Xám" to "Gray","Kính mờ" to "Frosted glass","Bình minh" to "Dawn",
+        "Đều" to "Even","Vignette" to "Vignette","Đáy" to "Bottom","Hạt" to "Grain",
+        "Dịu" to "Soft","Viền sáng" to "Rim glow","Viền mảnh" to "Thin","Thanh" to "Bar","Chòm sao" to "Constellation",
+        "Bo góc" to "Rounded","Thẻ vuông" to "Square card","Tem" to "Stamp",
         "Theo màu sự kiện" to "Event colour","Nền sáng" to "Light","Theo hệ thống" to "Match system","Màu tự chọn" to "Custom colour",
         "Mảnh" to "Light","Gọn" to "Condensed","Có chân" to "Serif","Đơn cách" to "Monospace",
         "Ngọc lam" to "Teal","Hoàng hôn" to "Sunset","Tử đinh hương" to "Lilac","Hổ phách" to "Amber","Đêm" to "Night",
@@ -77,8 +85,8 @@ object Lang {
         "Màu cuối · RGB / HEX" to "End colour · RGB / HEX","Màu chữ" to "Text colour","Một màu đồng nhất" to "Solid colour",
         "Kiểu gradient" to "Gradient style","Màu giữa" to "Middle colour","Phối màu" to "Colour harmony","Tương đồng" to "Analogous","Bổ sung" to "Complementary","Đơn sắc" to "Monochrome","Bộ ba" to "Triadic","Tách bổ sung" to "Split complementary","Ngẫu nhiên hài hoà" to "Random harmony",
         "Biểu tượng" to "Icon","Không có" to "None","Tải ảnh lên…" to "Upload image…","Không có biểu tượng" to "No icon","Chọn biểu tượng %s" to "Choose icon %s",
-        "Biểu tượng ảnh đã tải lên" to "Uploaded image icon","Tải ảnh lên làm biểu tượng" to "Upload an image as the icon","Khung ảnh" to "Photo frame","Ảnh" to "Photo",
-        "Chọn ảnh" to "Choose photo","Đổi ảnh" to "Change photo","Dùng ảnh làm nền" to "Use photo as background","Bỏ ảnh đã chọn" to "Remove photo","Họa tiết" to "Pattern",
+        "Biểu tượng ảnh đã tải lên" to "Uploaded image icon","Tải ảnh lên làm biểu tượng" to "Upload an image as the icon","Khung ảnh" to "Photo frame","Kiểu khung" to "Frame style","Ảnh" to "Photo",
+        "Chọn ảnh" to "Choose photo","Đổi ảnh" to "Change photo","Ảnh Bình minh" to "Dawn artwork","Dùng ảnh làm nền" to "Use photo as background","Bỏ ảnh đã chọn" to "Remove photo","Họa tiết" to "Pattern",
         "Mỗi giờ" to "Hourly","Hàng ngày" to "Daily","Hàng tuần" to "Weekly","Hàng tháng" to "Monthly","Hàng năm" to "Yearly",
         "Lặp tùy chỉnh" to "Custom repeat","Mỗi" to "Every","Khoảng lặp" to "Interval","Đơn vị lặp" to "Unit","Mỗi\n%s %s" to "Every\n%s %s",
         "Ngày cuối tháng được giữ làm mốc: nếu tháng thiếu ngày 31, sự kiện dùng ngày cuối tháng rồi trở lại ngày 31 ở tháng sau." to "Month-end dates are kept: if a month has no 31st, the event uses its last day and returns to the 31st the month after.",
@@ -102,7 +110,7 @@ object Lang {
         "Chưa thực hiện được" to "Couldn't finish","Vui lòng thử lại" to "Please try again","Vui lòng thử lại." to "Please try again.",
         // Sharing and import
         "Sự kiện quá dài cho mã QR. Hãy dùng tệp sao lưu." to "This event is too long for a QR code. Use a backup file instead.",
-        "Đây không phải mã QR sự kiện Daybound" to "This isn't an app event QR code","Mã QR quá dài" to "QR code too long","Chia sẻ dạng ảnh" to "Share as image",
+        "Đây không phải mã QR sự kiện Daybound" to "This isn't an app event QR code","Mã QR quá dài" to "QR code too long","Chia sẻ dạng ảnh" to "Share as image","Mẫu ảnh chia sẻ" to "Share image style",
         "Mã QR sự kiện" to "Event QR code","Chia sẻ tệp sự kiện" to "Share event file","Mã QR của %s" to "QR code for %s",
         "Mở bằng Daybound để nhập sự kiện. Ảnh nền được chuyển qua tệp sao lưu." to "Open with the app to import the event. Background photos travel in backup files.",
         "Chia sẻ mã QR" to "Share QR code","Chưa chia sẻ được" to "Couldn't share","Nguồn sự kiện không được hỗ trợ" to "Unsupported event source",
@@ -116,7 +124,7 @@ object Lang {
         "Từ file / ảnh QR" to "From file / QR image",
         "Theo ngày" to "By date","Theo tên" to "By name","Lưu trữ" to "Archive",
         "Daybound" to "Daybound","Cài đặt" to "Settings","Sự kiện của bạn" to "Your events","Tìm kiếm sự kiện" to "Search events","＋  Thêm sự kiện" to "＋  Add event",
-        "Chưa có sự kiện. Chạm + để thêm." to "No events yet. Tap + to add one.","Xóa" to "Delete","Chia sẻ" to "Share","Khôi phục" to "Restore",
+        "Chưa có sự kiện. Chạm + để thêm." to "No events yet. Tap + to add one.","DAYBOUND · GỬI TỚI NGÀY ẤY" to "DAYBOUND · TO THE DAY AHEAD","GỬI TỚI NGÀY ẤY" to "TO THE DAY AHEAD","GẦN NHẤT" to "NEAREST","SẮP TỚI" to "UPCOMING","%s con tem" to "%s stamp|%s stamps","Thiết lập sự kiện" to "Event settings","DAYBOUND · SẮP TỚI" to "DAYBOUND · UPCOMING","Xóa" to "Delete","Chia sẻ" to "Share","Khôi phục" to "Restore",
         "Xóa “%s”?" to "Delete “%s”?","Không thể hoàn tác việc xóa. Bạn có thể lưu trữ sự kiện để giữ lại dữ liệu." to "Deleting can't be undone. You can archive the event to keep its data.",
         "Lưu trữ thay thế" to "Archive instead","Hủy" to "Cancel","Đã lưu trữ" to "Archived","Chưa có sự kiện đã lưu trữ." to "No archived events.",
         "Sự kiện đã lưu trữ được giữ lại và ẩn khỏi widget. Vuốt để khôi phục hoặc xóa." to "Archived events are kept and hidden from widgets. Swipe to restore or delete.",
@@ -147,7 +155,7 @@ object Lang {
         "Bạn cũng có thể mở Daybound → Menu → Widget hoặc bật Chạm để mở cài đặt widget." to "You can also open Daybound → Menu → Widgets, or turn on Tap to open widget settings.",
         // Settings
         "Mặc định cho sự kiện mới" to "Defaults for new events","Nền widget mới" to "New widget background","Nền widget mới\n%s" to "New widget background\n%s",
-        "Giao diện" to "Appearance","Giao diện app" to "App theme","Màu nhấn" to "Accent colour","Ngôn ngữ" to "Language","Độ mờ kính" to "Glass blur",
+        "Giao diện" to "Appearance","Bộ Bình minh" to "Dawn set","Giao diện, màu nhấn và nền widget" to "Theme, accent and widget background","Tất cả tuỳ chọn Bình minh" to "All Dawn display options","Đã áp Bộ Bình minh." to "Dawn set applied.","Đổi biểu tượng sang Tem?" to "Switch app icon to Stamp?","Đã áp Bộ Bình minh. Bạn có muốn đổi biểu tượng ứng dụng sang Tem không?" to "Dawn set applied. Would you like to switch the app icon to Stamp?","Đổi biểu tượng" to "Switch icon","Đã áp Bộ Bình minh. Bạn có thể chọn biểu tượng Nhật thực ở mục trên." to "Dawn set applied. You can pick the Eclipse icon above.","Giao diện app" to "App theme","Màu nhấn" to "Accent colour","Ngôn ngữ" to "Language","Độ mờ kính" to "Glass blur",
         "Độ mờ kính áp dụng cho giao diện Kính mờ của app. Mỗi widget nền Kính mờ có mức riêng trong Cài đặt widget." to "Glass blur applies to the app's Frosted glass theme. Each frosted widget has its own level in Widget settings.",
         "Nhập và sao lưu" to "Import and backup",
         "Chọn các mốc trong lịch máy" to "Pick dates from the device calendar","Nhập bản sao lưu Daybound" to "Import app backup","Nhập bản sao lưu" to "Import backup",
@@ -166,7 +174,7 @@ object Lang {
         // Widget settings
         "Cài đặt widget" to "Widget settings","Cài đặt widget này" to "Settings for this widget","Lưu widget" to "Save widget","Xem trước widget %s" to "Widget preview %s","%s×%s ô" to "%s×%s cells","Bố cục" to "Layout","Màu nền" to "Background",
         "Đổi sang danh sách khi kéo cao" to "Switch to a list when stretched tall","Sắp xếp theo ngày" to "Sort by date","%s · %s/%s sự kiện" to "%s · %s/%s events",
-        "Bố cục\n%s" to "Layout\n%s","Màu nền\n%s" to "Background\n%s","Kiểu kính" to "Glass style","Kiểu kính\n%s" to "Glass style\n%s","Độ đậm" to "Strength","Ánh phản chiếu" to "Sheen","Thứ tự đã chọn" to "Chosen order","Đổi thứ tự" to "Reorder","Đưa lên" to "Move up",
+        "Bố cục\n%s" to "Layout\n%s","Màu nền\n%s" to "Background\n%s","Kiểu kính" to "Glass style","Kiểu kính\n%s" to "Glass style\n%s","Độ đậm" to "Strength","Ánh phản chiếu" to "Sheen","Ánh phản chiếu\n%s" to "Sheen\n%s","Thứ tự đã chọn" to "Chosen order","Đổi thứ tự" to "Reorder","Đưa lên" to "Move up",
         "Đưa xuống" to "Move down","Bỏ chọn" to "Deselect","Màu nền widget" to "Widget background","Chạm để mở cài đặt widget" to "Tap to open widget settings",
         "Tự lấy tất cả sự kiện" to "Include all events automatically",
         "Tự động ưu tiên sự kiện sắp tới. Với bố cục chọn tay, bạn có thể tắt sắp xếp theo ngày để đổi thứ tự." to "Automatic puts upcoming events first. With a manual layout you can turn off date sorting to reorder.",
@@ -176,7 +184,7 @@ object Lang {
         "Còn %s sự kiện. Mở danh sách." to "%s more event. Open the list.|%s more events. Open the list.","+%s sự kiện" to "+%s more",
         "Chọn sự kiện" to "Choose events","Chạm để chọn sự kiện" to "Tap to choose events",
         "Giao diện widget" to "Widget appearance","Màu nền tự chọn" to "Custom background","Màu nền tự chọn\n%s" to "Custom background\n%s",
-        "Độ đậm nền" to "Background opacity","Viền" to "Border","Phông số" to "Number font","Phông số\n%s" to "Number font\n%s","Thanh tiến độ" to "Progress bar",
+        "Độ đậm nền" to "Background opacity","Viền" to "Border","Viền\n%s" to "Border\n%s","Phông số" to "Number font","Phông số\n%s" to "Number font\n%s","Thanh tiến độ" to "Progress bar","Thanh tiến độ\n%s" to "Progress bar\n%s",
         // Patterns
         "Sọc chéo" to "Stripes","Chấm bi" to "Dots","Vòng tròn" to "Circles","Sóng" to "Waves","Răng cưa" to "Zigzag","Dấu cộng" to "Plus signs",
         "Lấp lánh" to "Sparkles","Tổ ong" to "Honeycomb","Tết" to "Lunar New Year","Giáng sinh" to "Christmas","Sinh nhật" to "Birthday",

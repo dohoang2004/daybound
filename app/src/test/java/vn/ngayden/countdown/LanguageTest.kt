@@ -34,7 +34,9 @@ class LanguageTest {
         assertTrue(keys.size>300)
         val enums=RepeatUnit.entries.map { it.vi }+DisplayMode.entries.map { it.vi }+CountUnit.entries.map { it.vi }+DateStyle.entries.map { it.vi }+
             AfterPolicy.entries.map { it.vi }+WidgetStyle.entries.map { it.vi }+AppTheme.entries.map { it.vi }+WidgetTheme.entries.map { it.vi }+
-            GlassStyle.entries.map { it.vi }+GradientStyle.entries.map { it.vi }+ColorHarmony.Kind.entries.map { it.vi }+NumberFont.entries.map { it.vi }+WidgetRenderer.palettes.map { it.name }
+            GlassStyle.entries.map { it.vi }+GlassSheen.entries.map { it.vi }+GradientStyle.entries.map { it.vi }+ColorHarmony.Kind.entries.map { it.vi }+
+            NumberFont.entries.map { it.vi }+WidgetBorder.entries.map { it.vi }+ProgressStyle.entries.map { it.vi }+PhotoFrame.entries.map { it.vi }+
+            ShareStyle.entries.map { it.vi }+WidgetRenderer.palettes.map { it.name }
         val missing=(keys+enums).filter { it !in Lang.EN }
         assertEquals("Missing English: $missing",emptyList<String>(),missing)
         val mismatched=keys.filter { key -> Lang.EN.getValue(key).split('|').any { slots(it)!=slots(key) } }

@@ -53,7 +53,7 @@ class ColorsAndGradientTest {
             Color.rgb(240,82,40) to Color.rgb(250,186,56),
             Color.rgb(58,58,64) to Color.rgb(28,28,32)
         )
-        assertEquals(23,WidgetRenderer.palettes.size)
+        assertEquals(24,WidgetRenderer.palettes.size)
         for(i in 0..5) {
             val legacy=JSONObject("""{"id":${i+1},"title":"Cũ $i","date":"2026-12-25","palette":$i}""")
             val decoded=EventCodec.decode(legacy)
@@ -185,9 +185,9 @@ class ColorsAndGradientTest {
             "Đào","Bạc hà","Bầu trời","Hồng phấn","Rừng","Than chì",
             "Kem nâu","Cực quang","Neon","Oải hương","Đất nung","Rêu","Mận","Băng"
         )
-        assertEquals(23,WidgetRenderer.palettes.size)
+        assertEquals(24,WidgetRenderer.palettes.size)
         assertEquals(expectedOldNames,WidgetRenderer.palettes.take(20).map { it.name })
-        assertEquals(listOf("Nắng","Biển sâu","Chanh"),WidgetRenderer.palettes.drop(20).map { it.name })
+        assertEquals(listOf("Nắng","Biển sâu","Chanh","Bình minh"),WidgetRenderer.palettes.drop(20).map { it.name })
         assertEquals(setOf(7,9,11),WidgetRenderer.HIDDEN_PALETTES)
 
         val visible=WidgetRenderer.palettes.indices.filter { it !in WidgetRenderer.HIDDEN_PALETTES }

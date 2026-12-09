@@ -72,7 +72,7 @@ open class Screen:Activity() {
     protected fun button(value:String,primary:Boolean=false,action:()->Unit)=Button(this).apply {
         text=value;textSize=14f;isAllCaps=false;typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
         setTextColor(Color.WHITE)
-        background=shape(if(primary) accent else card,12)
+        background=if(primary) ReferenceUi.accentGradientDrawable(this@Screen,12f) else shape(card,12)
         minHeight=dp(52);minimumHeight=dp(52);setPadding(dp(16),dp(9),dp(16),dp(9))
         setOnClickListener { action() }
         layoutParams=LinearLayout.LayoutParams(-1,dp(54))
@@ -98,7 +98,7 @@ open class Screen:Activity() {
         bar.addView(x,LinearLayout.LayoutParams(dp(44),dp(44)))
         bar.addView(text(title,ReferenceUi.TEXT_PAGE_TITLE,bold=true).apply { tag=ReferenceUi.TAG_PAGE_TITLE;gravity=Gravity.CENTER;maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END },LinearLayout.LayoutParams(0,-2,1f))
         if(extraAction!=null) bar.addView(extraAction,LinearLayout.LayoutParams(dp(44),dp(44)).apply { marginEnd=dp(8) })
-        bar.addView(CircleAction(this,"✓",accent,Color.WHITE,Color.argb(60,255,255,255)).apply {
+        bar.addView(CircleAction(this,"✓",accent,Color.WHITE,Color.argb(60,255,255,255),ReferenceUi.ACCENT_GRADIENT).apply {
             text=saveLabel;contentDescription=saveLabel
             setOnClickListener { ReferenceUi.hideKeyboard(this@Screen);save() }
         },LinearLayout.LayoutParams(dp(44),dp(44)))

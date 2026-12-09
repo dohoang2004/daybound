@@ -1,5 +1,7 @@
 [English](README.md) | **Tiếng Việt**
 
+<img src="docs/icon.png" width="96" alt="Biểu tượng Daybound">
+
 # Daybound — đếm ngược ngày quan trọng cho Android
 
 Daybound giúp bạn theo dõi những ngày đáng nhớ: sinh nhật, ngày lương, chuyến đi, lễ Tết, hạn thanh toán. Mỗi sự kiện có màu, biểu tượng và họa tiết riêng, hiện ngay trên màn hình chính bằng widget đủ mọi cỡ.
@@ -34,7 +36,7 @@ Chạy trên mọi điện thoại và máy tính bảng **Android 8.0 trở lê
 | 13 bảng màu, 9 kiểu gradient (chéo, dọc, ngang, toả tròn, màu đơn, ba màu, lưới màu, cực quang, xoay vòng), phối màu tự động, màu chữ, mã RGB/HEX | Chỉnh sửa → Màu |
 | Biểu tượng có sẵn hoặc **ảnh của bạn**, ảnh nền, 18 kiểu họa tiết (có Tết, Giáng sinh, sinh nhật, Trung thu) | Chỉnh sửa → Biểu tượng, Khung ảnh, Họa tiết |
 | Giao diện app Đen OLED, Xám hoặc Kính mờ, 6 màu nhấn, chỉnh độ mờ kính, xem trước trước khi chọn | Cài đặt → Giao diện |
-| 12 biểu tượng ứng dụng, chọn trong lưới xem trước | Cài đặt → Biểu tượng ứng dụng |
+| 14 biểu tượng ứng dụng, chọn trong lưới xem trước, có Tem và Nhật thực | Cài đặt → Biểu tượng ứng dụng |
 | Tiếng Việt, English hoặc theo ngôn ngữ máy | Cài đặt → Ngôn ngữ |
 | Nền widget theo màu sự kiện, đen, xám, sáng, theo hệ thống, kính mờ (3 kiểu kính) hoặc màu tự chọn; chỉnh độ đậm, viền, 5 phông số cho từng widget | Cài đặt widget |
 | Nhắc khi đến hạn và nhắc trước nhiều mốc | Chỉnh sửa → Bật thông báo, Nhắc trước |
@@ -61,6 +63,7 @@ Chạy trên mọi điện thoại và máy tính bảng **Android 8.0 trở lê
 
 | Bản | Thay đổi |
 | --- | --- |
+| 0.1.2 | Bộ Bình minh, giao diện mặc định mới lấy cảm hứng từ con tem: sự kiện xếp thành album tem, widget hình tem, số đếm nét mảnh, và mọi cài đặt hiển thị đều có lựa chọn Bình minh (gradient, phông số, khung ảnh, viền, thanh tiến độ, ảnh chia sẻ). Thêm biểu tượng Tem và Nhật thực. Cài đặt → Giao diện → Bộ Bình minh áp tất cả trong một chạm. |
 | 0.1.1 | Icon mới: vòng các ngày phát sáng xanh, đỏ, kem trên nền đen. |
 | 0.1.0 | Bản công khai đầu tiên: widget đếm ngược 8 cỡ, 7 bố cục, 13 bảng màu, gradient và hoa văn, sự kiện lặp lại, nhắc nhở, chia sẻ bằng mã QR, sao lưu và khôi phục, tiếng Anh và tiếng Việt. |
 

@@ -135,7 +135,7 @@ class MainActivity:Screen() {
     private fun showHome() {
         window.decorView.background=ReferenceUi.windowBackground()
         val circleBg=ReferenceUi.CONTROL
-        val circleBorder=Color.argb(28,255,255,255)
+        val circleBorder=if(ReferenceUi.theme==AppTheme.DAWN) DawnArt.CARD_STROKE else Color.argb(28,255,255,255)
         val gearTint=Color.WHITE
         val container=FrameLayout(this).apply { setBackgroundColor(bg) }
         container.setOnClickListener { openRow?.close();ReferenceUi.hideKeyboard(this) }
@@ -170,7 +170,17 @@ class MainActivity:Screen() {
         top.addView(View(this).apply { contentDescription=tr("Daybound") },LinearLayout.LayoutParams(0,1,1f))
         top.addView(CircleAction(this,"⚙",circleBg,gearTint,circleBorder).apply { text=tr("Cài đặt");setOnClickListener { showSettings() } },LinearLayout.LayoutParams(dp(44),dp(44)))
         root.addView(top);root.space(18)
-        root.addView(text(tr("Sự kiện của bạn"),32f,bold=true).apply { maxLines=1;ellipsize=TextUtils.TruncateAt.END;setPadding(dp(4),0,0,0) });root.space(18)
+        val isDawn=ReferenceUi.theme==AppTheme.DAWN
+        var countMeta:TextView?=null
+        if(isDawn) {
+            val headerRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL;gravity=Gravity.BOTTOM;setPadding(dp(4),0,dp(4),0) }
+            headerRow.addView(text(tr("Sự kiện của bạn"),28f,bold=true).apply { maxLines=1;ellipsize=TextUtils.TruncateAt.END },LinearLayout.LayoutParams(0,-2,1f))
+            countMeta=text("",10.5f,muted).apply { letterSpacing=0.14f;maxLines=1;setPadding(dp(8),0,0,dp(4)) }
+            headerRow.addView(countMeta,LinearLayout.LayoutParams(-2,-2))
+            root.addView(headerRow);root.space(14)
+        } else {
+            root.addView(text(tr("Sự kiện của bạn"),32f,bold=true).apply { maxLines=1;ellipsize=TextUtils.TruncateAt.END;setPadding(dp(4),0,0,0) });root.space(18)
+        }
 
         val scroll=ScrollView(this).apply { isVerticalScrollBarEnabled=false;overScrollMode=View.OVER_SCROLL_IF_CONTENT_SCROLLS;clipToPadding=false;setPadding(0,0,0,dp(10)) }
         val scrollBody=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
@@ -183,7 +193,7 @@ class MainActivity:Screen() {
             }.apply { tag="widget_settings_banner" }
         }
         // Rows paint the card colour themselves (they must cover their swipe actions); the list only rounds the corners.
-        val list=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;background=shape(Color.TRANSPARENT,12);clipToOutline=true }
+        val list=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;background=shape(Color.TRANSPARENT,12);clipToOutline=!isDawn;clipChildren=!isDawn;clipToPadding=!isDawn }
         scrollBody.addView(list,LinearLayout.LayoutParams(-1,-2))
         scroll.addView(scrollBody,FrameLayout.LayoutParams(-1,-2));root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
 
@@ -213,10 +223,31 @@ class MainActivity:Screen() {
             val all=if(reload || cachedEvents==null) store.events().also { cachedEvents=it } else cachedEvents!!
             val filtered=all.filter { !store.isArchived(it) && (it.title.contains(query,true)||it.notes.contains(query,true)) }
             val events=if(store.sortByName()) filtered.sortedBy { it.title.lowercase(java.util.Locale.ROOT) } else Countdown.sorted(filtered)
-            if(events.isEmpty()) list.addView(text(tr("Chưa có sự kiện. Chạm + để thêm."),14f,muted).apply { setPadding(dp(20),dp(22),dp(20),dp(22)) })
-            events.forEachIndexed { index,e ->
-                list.addView(eventRow(e,false) { populate(reload=true) },LinearLayout.LayoutParams(-1,-2))
-                if(index<events.lastIndex) divider(list)
+            countMeta?.text=if(events.isEmpty()) "" else tr("%s con tem",events.size).uppercase(Lang.locale)
+            if(events.isEmpty()) {
+                list.foreground=null
+                if(isDawn) {
+                    val empty=LinearLayout(this).apply {
+                        orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_HORIZONTAL
+                        setPadding(dp(20),dp(48),dp(20),dp(36))
+                    }
+                    empty.addView(DawnArt.PostmarkView(this),LinearLayout.LayoutParams(dp(240),dp(156)))
+                    empty.addView(text(tr("Chưa có sự kiện. Chạm + để thêm."),14f,muted).apply {
+                        gravity=Gravity.CENTER;setPadding(0,dp(18),0,0)
+                    })
+                    list.addView(empty,LinearLayout.LayoutParams(-1,-2))
+                } else {
+                    list.addView(text(tr("Chưa có sự kiện. Chạm + để thêm."),14f,muted).apply { setPadding(dp(20),dp(22),dp(20),dp(22)) })
+                }
+            } else if(isDawn) {
+                list.foreground=null
+                populateDawnAlbum(list,events) { populate(reload=true) }
+            } else {
+                list.foreground=null
+                events.forEachIndexed { index,e ->
+                    list.addView(eventRow(e,false) { populate(reload=true) },LinearLayout.LayoutParams(-1,-2))
+                    if(index<events.lastIndex) divider(list)
+                }
             }
         }
         populate(reload=true);search.addTextChangedListener(object:android.text.TextWatcher {
@@ -224,6 +255,71 @@ class MainActivity:Screen() {
             override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) { query=s.toString();populate() }
             override fun afterTextChanged(s:android.text.Editable?) {}
         })
+    }
+    private fun populateDawnAlbum(parent:LinearLayout,events:List<Event>,changed:()->Unit) {
+        val album=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            tag="dawn_stamp_album"
+            clipChildren=false;clipToPadding=false
+        }
+        val hero=events.first()
+        album.addView(
+            DawnStampCard(this,hero,isHero=true,
+                onTap={ editor(hero.id) },
+                onLongPress={ anchor -> showStampMenu(anchor,hero,changed) }
+            ).apply { tag="dawn_hero_stamp" },
+            LinearLayout.LayoutParams(-1,dp(194))
+        )
+        val rest=events.drop(1)
+        if(rest.isNotEmpty()) {
+            val sectionRow=LinearLayout(this).apply {
+                orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
+                tag="dawn_upcoming_header"
+                setPadding(dp(2),dp(16),dp(2),dp(10))
+            }
+            sectionRow.addView(DawnArt.StarGlyphView(this),LinearLayout.LayoutParams(dp(9),dp(9)).apply { marginEnd=dp(7) })
+            sectionRow.addView(text(tr("SẮP TỚI"),10.5f,Color.rgb(166,166,176),bold=true).apply { letterSpacing=0.2f;maxLines=1 })
+            sectionRow.addView(View(this).apply { setBackgroundColor(Color.argb(30,0xFF,0xF4,0xEA)) },
+                LinearLayout.LayoutParams(0,dp(1).coerceAtLeast(1),1f).apply { marginStart=dp(10);marginEnd=dp(10) })
+            sectionRow.addView(text(tr("%s sự kiện",rest.size),10.5f,Color.rgb(122,122,134)).apply { maxLines=1 })
+            album.addView(sectionRow,LinearLayout.LayoutParams(-1,-2))
+
+            val grid=LinearLayout(this).apply {
+                orientation=LinearLayout.VERTICAL
+                tag="dawn_stamp_grid"
+                clipChildren=false;clipToPadding=false
+            }
+            val gap=dp(13)
+            rest.chunked(2).forEachIndexed { rowIdx,pair ->
+                val row=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL;clipChildren=false;clipToPadding=false }
+                val firstCard=DawnStampCard(this,pair[0],isHero=false,
+                    onTap={ editor(pair[0].id) },
+                    onLongPress={ anchor -> showStampMenu(anchor,pair[0],changed) }
+                ).apply { tag="dawn_grid_stamp_${pair[0].id}" }
+                row.addView(firstCard,LinearLayout.LayoutParams(0,-2,1f))
+                row.addView(View(this),LinearLayout.LayoutParams(gap,1))
+                if(pair.size>1) {
+                    val secondCard=DawnStampCard(this,pair[1],isHero=false,
+                        onTap={ editor(pair[1].id) },
+                        onLongPress={ anchor -> showStampMenu(anchor,pair[1],changed) }
+                    ).apply { tag="dawn_grid_stamp_${pair[1].id}" }
+                    row.addView(secondCard,LinearLayout.LayoutParams(0,-2,1f))
+                } else {
+                    row.addView(View(this),LinearLayout.LayoutParams(0,1,1f))
+                }
+                grid.addView(row,LinearLayout.LayoutParams(-1,-2).apply { if(rowIdx>0) topMargin=gap })
+            }
+            album.addView(grid,LinearLayout.LayoutParams(-1,-2))
+        }
+        parent.addView(album,LinearLayout.LayoutParams(-1,-2))
+    }
+    private fun showStampMenu(anchor:View,e:Event,changed:()->Unit) {
+        ReferenceUi.press(anchor);ReferenceUi.hideKeyboard(this)
+        ReferenceUi.menu(this,anchor,listOf(
+            ReferenceUi.Action(tr("Chia sẻ"),Color.WHITE) { EventShare.show(this,e) },
+            ReferenceUi.Action(tr("Lưu trữ"),Color.WHITE) { store.archive(e,true);eventsChanged("Lưu trữ");changed() },
+            ReferenceUi.Action(tr("Xóa"),ReferenceUi.RED) { confirmDelete(e,false,changed) }
+        ))
     }
     private fun divider(parent:LinearLayout) {
         parent.addView(View(this).apply { setBackgroundColor(ReferenceUi.SEPARATOR) },LinearLayout.LayoutParams(-1,(.5f*resources.displayMetrics.density).toInt().coerceAtLeast(1)).apply { marginStart=dp(16) })
@@ -241,8 +337,24 @@ class MainActivity:Screen() {
             labels.addView(text((e.time?.let { it.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))+" " } ?: "")+date,14f,muted))
         }
         row.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
-        val colors=WidgetRenderer.colors(e)
-        row.addView(View(this).apply { background=WidgetRenderer.gradientDrawable(colors.first,colors.second,e.gradientStyle,oval=true,mid=e.colorMid) },LinearLayout.LayoutParams(dp(17),dp(17)).apply { marginStart=dp(9);marginEnd=dp(12) })
+        val count=Countdown.counter(e,seconds=false)
+        val counterBox=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;gravity=Gravity.END }
+        val numberView=text(count.number,if(ReferenceUi.theme==AppTheme.DAWN) 24f else 21f,Color.WHITE,bold=ReferenceUi.theme!=AppTheme.DAWN).apply {
+            fontFeatureSettings="tnum";maxLines=1;gravity=Gravity.END
+            if(ReferenceUi.theme==AppTheme.DAWN) typeface=DawnArt.thinNumberTypeface
+            ReferenceUi.applyAccentGradient(this,Color.WHITE)
+        }
+        counterBox.addView(numberView)
+        val unitLabel=count.unit.substringBefore(" ·")
+        if(unitLabel.isNotBlank()) {
+            counterBox.addView(text(unitLabel,11.5f,muted).apply {
+                maxLines=1;ellipsize=TextUtils.TruncateAt.END;gravity=Gravity.END
+            },LinearLayout.LayoutParams(-2,-2).apply { topMargin=dp(2) })
+        }
+        row.addView(counterBox,LinearLayout.LayoutParams(-2,-2).apply { marginStart=dp(10) })
+        val dotDrawable=if(WidgetRenderer.isDawnPalette(e)) GradientDrawable().apply { shape=GradientDrawable.OVAL;setColor(DawnArt.ACCENT_SOLID) }
+            else { val colors=WidgetRenderer.colors(e);WidgetRenderer.gradientDrawable(colors.first,colors.second,e.gradientStyle,oval=true,mid=e.colorMid) }
+        row.addView(View(this).apply { background=dotDrawable },LinearLayout.LayoutParams(dp(14),dp(14)).apply { marginStart=dp(10);marginEnd=dp(10) })
         row.addView(ChevronView(this,Color.rgb(108,108,114)),LinearLayout.LayoutParams(dp(10),dp(14)))
         lateinit var swipe:SwipeEventRow
         val gone={ ReferenceUi.collapse(swipe,changed) }
@@ -339,7 +451,7 @@ class MainActivity:Screen() {
                 ReferenceUi.toggle(toggles,tr("Thông báo mặc định"),defaults.notify) { store.setDefaults(store.defaults().copy(notify=it)) }
                 ReferenceUi.help(body,tr("Các thay đổi này áp dụng cho sự kiện tạo mới."))
                 ReferenceUi.row(ReferenceUi.group(body),tr("Đặt lại mặc định"),color=accent) {
-                    ReferenceUi.confirm(this,tr("Đặt lại mặc định?"),tr("Sự kiện đang có được giữ nguyên."),tr("Đặt lại"),false) { store.setDefaults(Event(0,tr("Mặc định"),LocalDate.now().plusDays(14)));render() }
+                    ReferenceUi.confirm(this,tr("Đặt lại mặc định?"),tr("Sự kiện đang có được giữ nguyên."),tr("Đặt lại"),false) { store.setDefaults(Event(0,tr("Mặc định"),LocalDate.now().plusDays(14),palette=WidgetRenderer.DAWN_PALETTE_INDEX,gradientStyle=GradientStyle.STAMP,photoFrame=PhotoFrame.STAMP));render() }
                 }
             }
             render()
@@ -538,6 +650,28 @@ class MainActivity:Screen() {
             }
             ReferenceUi.section(body,tr("Giao diện"))
             val look=ReferenceUi.group(body)
+            ReferenceUi.row(look,tr("Bộ Bình minh"),tr("Tất cả tuỳ chọn Bình minh"),if(ReferenceUi.theme==AppTheme.DAWN) "✦" else "◐") {
+                store.applyDawnSet()
+                WidgetEngine.refreshAll(this,"Áp bộ Bình minh")
+                val stampIndex=AppAppearance.aliases.indexOf("LauncherStamp")
+                if(AppAppearance.selected(this)==stampIndex) {
+                    Toast.makeText(this,tr("Đã áp Bộ Bình minh."),Toast.LENGTH_SHORT).show()
+                    ReferenceUi.recreate(this)
+                } else {
+                    ReferenceUi.confirm(
+                        this,
+                        tr("Đổi biểu tượng sang Tem?"),
+                        tr("Đã áp Bộ Bình minh. Bạn có muốn đổi biểu tượng ứng dụng sang Tem không?"),
+                        tr("Đổi biểu tượng"),
+                        destructive=false
+                    ) {
+                        AppAppearance.applyAlias(this,"LauncherStamp")
+                        Toast.makeText(this,tr("Đã đổi biểu tượng. Launcher có thể cần một lúc để cập nhật."),Toast.LENGTH_SHORT).show()
+                    }.setOnDismissListener {
+                        if(!isDestroyed && !isFinishing) ReferenceUi.recreate(this)
+                    }
+                }
+            }
             ReferenceUi.row(look,tr("Giao diện app"),store.appTheme().label,"◐") {
                 val themes=AppTheme.entries
                 ReferenceUi.choices(this,tr("Giao diện app"),themes.map { it.label },store.appTheme().ordinal,
@@ -547,7 +681,12 @@ class MainActivity:Screen() {
             ReferenceUi.row(look,tr("Màu nhấn"),ReferenceUi.ACCENTS.getOrElse(store.accentIndex()) { ReferenceUi.ACCENTS[0] }.first,"★") {
                 val accents=ReferenceUi.ACCENTS
                 ReferenceUi.choices(this,tr("Màu nhấn"),accents.map { it.first },store.accentIndex(),
-                    preview={ index -> android.graphics.drawable.InsetDrawable(GradientDrawable().apply { shape=GradientDrawable.OVAL;setColor(accents[index].second) },dp(8)) },
+                    preview={ index ->
+                        val dot=if(index==ReferenceUi.DAWN_ACCENT_INDEX)
+                            GradientDrawable(GradientDrawable.Orientation.TL_BR,DawnArt.ACCENT_GRADIENT).apply { shape=GradientDrawable.OVAL }
+                        else GradientDrawable().apply { shape=GradientDrawable.OVAL;setColor(accents[index].second) }
+                        android.graphics.drawable.InsetDrawable(dot,dp(8))
+                    },
                     labelColor={ index -> accents[index].second }) { index -> store.setAccentIndex(index);WidgetEngine.refreshAll(this,"Đổi màu nhấn");ReferenceUi.recreate(this) }
             }
             // Language names stay in their own language, so either can be found.
@@ -613,4 +752,299 @@ class MainActivity:Screen() {
         }.onFailure { error(it) }
     }
     private fun error(e:Throwable) { ReferenceUi.showMessage(this,tr("Chưa thực hiện được"),e.localizedMessage ?: tr("Vui lòng thử lại.")) }
+}
+
+/** Perforated postage-stamp card for the DAWN album home screen (full-width hero or square grid tile). */
+private class DawnStampCard(
+    context:Context,
+    private val event:Event,
+    private val isHero:Boolean,
+    onTap:()->Unit,
+    onLongPress:(View)->Unit
+):FrameLayout(context) {
+    private val d=resources.displayMetrics.density
+    private fun dp(v:Float)=(v*d+.5f).toInt()
+    private val perfPath=android.graphics.Path()
+    private val isDawnDefault=WidgetRenderer.isDawnPalette(event)
+    private val tintColors=WidgetRenderer.colors(event)
+    private val dateText=Countdown.displayDate(event)
+    private val copy=DawnArt.stampCounter(event)
+    private val counterBox:LinearLayout
+    private val numText:TextView
+    private val unitText:TextView?
+    private val infoBox:LinearLayout
+    private val titleView:TextView
+    private var infoLeftPx=0
+    private var infoTopPx=0
+    private var creamTopPx=0
+
+    init {
+        setWillNotDraw(false)
+        isClickable=true;isFocusable=true
+        val descParts=listOfNotNull(
+            event.title,
+            listOf(copy.main,copy.unit,copy.pastBadge).filter { it.isNotBlank() }.joinToString(" ").ifBlank { null },
+            copy.todayNote.ifBlank { null }
+        )
+        contentDescription=descParts.joinToString(", ")
+        setOnClickListener { ReferenceUi.press(this);onTap() }
+        setOnLongClickListener { onLongPress(this);true }
+
+        val shadowColor=Color.argb(215,4,5,10)
+
+        // Top-right thin denomination counter (weight 200), stacked with optional "đã qua" badge.
+        counterBox=LinearLayout(context).apply {
+            orientation=LinearLayout.VERTICAL;gravity=Gravity.END
+            tag="dawn_stamp_counter"
+        }
+        val counterRow=LinearLayout(context).apply {
+            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.BOTTOM
+        }
+        numText=TextView(context).apply {
+            tag="dawn_stamp_num"
+            text=copy.main
+            textSize=if(isHero) 42f else 28f
+            setTextColor(Color.WHITE)
+            typeface=DawnArt.thinNumberTypeface
+            includeFontPadding=false;maxLines=1;ellipsize=TextUtils.TruncateAt.END
+            fontFeatureSettings="tnum";letterSpacing=if(isHero) -0.04f else -0.03f
+            setShadowLayer(5.5f*d,0f,1.2f*d,shadowColor)
+        }
+        counterRow.addView(numText)
+        unitText=if(copy.unit.isNotBlank()) {
+            TextView(context).apply {
+                text=copy.unit
+                textSize=if(isHero) 13.5f else 11.5f
+                setTextColor(Color.argb(248,255,248,240))
+                typeface=android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.NORMAL)
+                includeFontPadding=false;maxLines=1;ellipsize=TextUtils.TruncateAt.END
+                setShadowLayer(4.5f*d,0f,1f*d,shadowColor)
+            }.also { u ->
+                counterRow.addView(u,LinearLayout.LayoutParams(-2,-2).apply {
+                    marginStart=dp(if(isHero) 4f else 2.5f)
+                    bottomMargin=dp(if(isHero) 5f else 3.5f)
+                })
+            }
+        } else null
+        counterBox.addView(counterRow,LinearLayout.LayoutParams(-2,-2))
+        if(copy.pastBadge.isNotBlank()) {
+            counterBox.addView(TextView(context).apply {
+                text=copy.pastBadge
+                textSize=if(isHero) 10.5f else 9.5f
+                setTextColor(Color.argb(235,255,233,214))
+                typeface=android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.NORMAL)
+                includeFontPadding=false;maxLines=1;ellipsize=TextUtils.TruncateAt.END
+                setShadowLayer(4f*d,0f,1f*d,shadowColor)
+            },LinearLayout.LayoutParams(-2,-2).apply { topMargin=dp(1f) })
+        }
+        addView(counterBox)
+
+        // Event title, date, and optional today message kept inside the dark planet zone (never over cream).
+        infoBox=LinearLayout(context).apply {
+            orientation=LinearLayout.VERTICAL
+            tag="dawn_stamp_info"
+        }
+        if(isHero) {
+            val tagRow=LinearLayout(context).apply { orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL }
+            tagRow.addView(View(context).apply { setBackgroundColor(Color.argb(155,0xFF,0xF4,0xEA)) },
+                LinearLayout.LayoutParams(dp(12f),dp(1f).coerceAtLeast(1)).apply { marginEnd=dp(5f) })
+            tagRow.addView(StampRingDotView(context),LinearLayout.LayoutParams(dp(6f),dp(6f)).apply { marginEnd=dp(6f) })
+            tagRow.addView(TextView(context).apply {
+                text=tr("GẦN NHẤT");textSize=9f;setTextColor(Color.argb(190,0xFF,0xF4,0xEA))
+                typeface=android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.NORMAL)
+                letterSpacing=0.14f;includeFontPadding=false;maxLines=1
+            })
+            infoBox.addView(tagRow,LinearLayout.LayoutParams(-2,-2).apply { bottomMargin=dp(6f) })
+        } else if(!copy.isToday) {
+            val markRow=LinearLayout(context).apply { orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL }
+            markRow.addView(StampRingDotView(context),LinearLayout.LayoutParams(dp(5f),dp(5f)).apply { marginEnd=dp(4f) })
+            markRow.addView(View(context).apply { setBackgroundColor(Color.argb(115,0xFF,0xF4,0xEA)) },
+                LinearLayout.LayoutParams(dp(12f),dp(1f).coerceAtLeast(1)))
+            infoBox.addView(markRow,LinearLayout.LayoutParams(-2,-2).apply { bottomMargin=dp(4f) })
+        }
+        titleView=TextView(context).apply {
+            text=event.title
+            textSize=if(isHero) 17.5f else 13f
+            setTextColor(Color.WHITE)
+            typeface=if(Build.VERSION.SDK_INT>=28) android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF,600,false)
+                else android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL)
+            includeFontPadding=false;maxLines=if(copy.isToday) 1 else 2;ellipsize=TextUtils.TruncateAt.END
+            setLineSpacing(dp(1.5f).toFloat(),1f)
+        }
+        infoBox.addView(titleView)
+        if(event.showDate) {
+            val repeatSuffix=if(isHero && event.repeat!=RepeatUnit.NONE) " · ${Countdown.repeatLabel(event)}" else ""
+            val metaView=TextView(context).apply {
+                text=(event.time?.let { it.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))+" " } ?: "")+dateText+repeatSuffix
+                textSize=if(isHero) 11.5f else 10.5f
+                setTextColor(Color.rgb(212,212,222))
+                typeface=DawnArt.lightTypeface
+                includeFontPadding=false;maxLines=1;ellipsize=TextUtils.TruncateAt.END
+            }
+            infoBox.addView(metaView,LinearLayout.LayoutParams(-2,-2).apply { topMargin=dp(if(isHero) 4f else 3f) })
+        }
+        if(copy.isToday && copy.todayNote.isNotBlank()) {
+            val todayNoteView=TextView(context).apply {
+                tag="dawn_stamp_today_note"
+                text=copy.todayNote
+                textSize=if(isHero) 11f else 9.5f
+                setTextColor(Color.argb(215,0xFF,0xE9,0xD6))
+                typeface=DawnArt.lightTypeface
+                includeFontPadding=false;maxLines=1;ellipsize=TextUtils.TruncateAt.END
+            }
+            infoBox.addView(todayNoteView,LinearLayout.LayoutParams(-2,-2).apply { topMargin=dp(if(isHero) 4f else 2.5f) })
+        }
+        addView(infoBox)
+    }
+
+    override fun onMeasure(widthMeasureSpec:Int,heightMeasureSpec:Int) {
+        val w=MeasureSpec.getSize(widthMeasureSpec)
+        val h=if(!isHero) {
+            if(w>0) w.coerceIn(dp(148f),dp(198f)) else dp(164f)
+        } else {
+            val specH=MeasureSpec.getSize(heightMeasureSpec)
+            if(specH>0) specH else dp(194f)
+        }
+        val pad=dp(if(isHero) 7f else 6f)
+        val iw=(w-pad*2).coerceAtLeast(dp(48f))
+        val ih=(h-pad*2).coerceAtLeast(dp(48f))
+        // Keep all typography strictly above the bottom 30% luminous cream horizon.
+        creamTopPx=pad+(ih*0.69f).toInt()
+
+        val maxCounterW=(iw*(if(isHero) 0.43f else 0.84f)).toInt().coerceAtLeast(dp(44f))
+        val startSp=if(isHero) 42f else 28f
+        val minSp=if(isHero) 18f else 15f
+        val unitW=unitText?.let {
+            it.paint.measureText(it.text.toString())+dp(if(isHero) 4f else 2.5f)
+        } ?: 0f
+        var chosenSp=startSp
+        numText.textSize=chosenSp
+        while(chosenSp>minSp && numText.paint.measureText(copy.main)+unitW>maxCounterW) {
+            chosenSp-=1.5f
+            numText.textSize=chosenSp
+        }
+        val maxCounterH=(ih*(if(isHero) 0.45f else 0.34f)).toInt().coerceAtLeast(dp(24f))
+        counterBox.measure(
+            MeasureSpec.makeMeasureSpec(maxCounterW,MeasureSpec.AT_MOST),
+            MeasureSpec.makeMeasureSpec(maxCounterH,MeasureSpec.AT_MOST)
+        )
+
+        if(isHero) {
+            infoLeftPx=pad+dp(14f)
+            infoTopPx=pad+dp(14f)
+            val counterLeft=w-pad-dp(12f)-counterBox.measuredWidth
+            val planetLimit=pad+(iw*0.50f).toInt()
+            val infoRight=minOf(planetLimit,counterLeft-dp(8f))
+            val maxInfoW=(infoRight-infoLeftPx).coerceAtLeast(dp(56f))
+            val maxInfoH=(creamTopPx-infoTopPx).coerceAtLeast(dp(32f))
+            titleView.maxLines=if(copy.isToday) 1 else 2
+            infoBox.measure(
+                MeasureSpec.makeMeasureSpec(maxInfoW,MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(maxInfoH,MeasureSpec.AT_MOST)
+            )
+            if(infoBox.measuredHeight>maxInfoH && titleView.maxLines>1) {
+                titleView.maxLines=1
+                infoBox.measure(
+                    MeasureSpec.makeMeasureSpec(maxInfoW,MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(maxInfoH,MeasureSpec.AT_MOST)
+                )
+            }
+        } else {
+            val counterBottom=pad+dp(7f)+counterBox.measuredHeight
+            infoLeftPx=pad+dp(10f)
+            infoTopPx=maxOf(pad+(ih*0.31f).toInt(),counterBottom+dp(2f))
+            val infoRight=pad+(iw*0.64f).toInt()
+            val maxInfoW=(infoRight-infoLeftPx).coerceAtLeast(dp(44f))
+            val maxInfoH=(creamTopPx-infoTopPx).coerceAtLeast(dp(24f))
+            titleView.maxLines=if(copy.isToday) 1 else 2
+            infoBox.measure(
+                MeasureSpec.makeMeasureSpec(maxInfoW,MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(maxInfoH,MeasureSpec.AT_MOST)
+            )
+            if(infoBox.measuredHeight>maxInfoH && titleView.maxLines>1) {
+                titleView.maxLines=1
+                infoBox.measure(
+                    MeasureSpec.makeMeasureSpec(maxInfoW,MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(maxInfoH,MeasureSpec.AT_MOST)
+                )
+            }
+        }
+        setMeasuredDimension(w,h)
+    }
+
+    override fun onLayout(changed:Boolean,left:Int,top:Int,right:Int,bottom:Int) {
+        val w=right-left
+        val pad=dp(if(isHero) 7f else 6f)
+        val cRight=w-pad-dp(if(isHero) 12f else 9f)
+        val cTop=pad+dp(if(isHero) 10f else 7f)
+        counterBox.layout(
+            (cRight-counterBox.measuredWidth).coerceAtLeast(pad),
+            cTop,
+            cRight,
+            cTop+counterBox.measuredHeight
+        )
+        val iBottom=minOf(creamTopPx,infoTopPx+infoBox.measuredHeight)
+        infoBox.layout(infoLeftPx,infoTopPx,infoLeftPx+infoBox.measuredWidth,iBottom)
+    }
+
+    override fun dispatchDraw(canvas:android.graphics.Canvas) {
+        val w=width.toFloat();val h=height.toFloat()
+        if(w<=0f || h<=0f) { super.dispatchDraw(canvas);return }
+        val notchR=(if(isHero) 2.8f else 2.5f)*d
+        val pitch=(if(isHero) 11.4f else 10.8f)*d
+        val pad=(if(isHero) 7f else 6f)*d
+        perfPath.reset()
+        perfPath.set(DawnArt.stampPerforatedPath(w,h,notchR,pitch))
+
+        canvas.save()
+        canvas.clipPath(perfPath)
+        canvas.drawColor(DawnArt.PAPER_CREAM)
+
+        val iw=(w-pad*2).coerceAtLeast(1f)
+        val ih=(h-pad*2).coerceAtLeast(1f)
+        canvas.save()
+        canvas.translate(pad,pad)
+        canvas.clipRect(0f,0f,iw,ih)
+        DawnArt.drawStamp(
+            canvas,iw,ih,
+            lowTier=DeviceTier.low,
+            readabilityScrim=true,
+            startColor=if(isDawnDefault) null else tintColors.first,
+            endColor=if(isDawnDefault) null else tintColors.second,
+            midColor=if(isDawnDefault) null else event.colorMid,
+            dawnDefault=isDawnDefault
+        )
+        DawnArt.drawPostalHairlines(canvas,(if(isHero) 14f else 10f)*d,ih,minOf(iw,ih),darkInk=true)
+        if(isHero) {
+            // Subtle postmark tucked in lower-right over the warm cream horizon — clear of title & counter.
+            DawnArt.drawPostmark(
+                canvas,
+                cx=iw-32f*d,
+                cy=ih-28f*d,
+                outerR=22f*d,
+                dateText=dateText,
+                inkColor=0xFF22222C.toInt(),
+                alphaScale=0.50f,
+                waves=true,
+                rotationDeg=-14f
+            )
+        }
+        canvas.restore()
+
+        super.dispatchDraw(canvas)
+        canvas.restore()
+    }
+}
+
+private class StampRingDotView(context:Context):View(context) {
+    private val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style=android.graphics.Paint.Style.STROKE
+        color=Color.argb(200,0xFF,0xF4,0xEA)
+        strokeWidth=resources.displayMetrics.density*0.9f
+    }
+    init { importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_NO }
+    override fun onDraw(canvas:android.graphics.Canvas) {
+        val r=minOf(width,height)/2f-paint.strokeWidth
+        if(r>0f) canvas.drawCircle(width/2f,height/2f,r,paint)
+    }
 }

@@ -1,5 +1,7 @@
 **English** | [Tiếng Việt](README.vi.md)
 
+<img src="docs/icon.png" width="96" alt="Daybound app icon">
+
 # Daybound — countdown to the days that matter, on Android
 
 Daybound helps you track the dates that matter: birthdays, paydays, trips, holidays, and bill due dates. Each event has its own colour, icon, and pattern, shown right on your home screen with widgets in any size.
@@ -34,7 +36,7 @@ Runs on phones and tablets with **Android 8.0 or later**. No account, no ads, no
 | 13 palettes, 9 gradient styles (diagonal, vertical, horizontal, radial, solid, three-colour, mesh, aurora, sweep), colour harmony, text colour, RGB/HEX | Edit → Colour |
 | Built-in icons or **your own photo**, photo background, 18 patterns (including Lunar New Year, Christmas, birthday, Mid-Autumn) | Edit → Icon, Photo frame, Pattern |
 | OLED black, Gray, or Frosted glass app themes, 6 accent colours, glass blur slider, preview before applying | Settings → Appearance |
-| 12 app icons in a preview grid | Settings → App icon |
+| 14 app icons in a preview grid, including Stamp and Eclipse | Settings → App icon |
 | Vietnamese, English, or follow system language | Settings → Language |
 | Widget background: event colour, dark, gray, light, match system, frosted glass (3 glass styles), or custom colour; opacity, border, and 5 number fonts per widget | Widget settings |
 | Reminders when due and multiple advance reminders | Edit → Notifications, Remind me |
@@ -61,6 +63,7 @@ Runs on phones and tablets with **Android 8.0 or later**. No account, no ads, no
 
 | Version | Changes |
 | --- | --- |
+| 0.1.2 | Dawn set, the new default look inspired by a postage stamp: your events as an album of stamps, stamp widgets, thin numerals, and a Dawn option for every display setting (gradient, numerals, frame, border, progress bar, share image). New Stamp and Eclipse icons. Settings → Appearance → Dawn set applies it all in one tap. |
 | 0.1.1 | New app icon: the ring of days glows blue to red to cream on black. |
 | 0.1.0 | First public release: countdown widgets in 8 sizes and 7 layouts, 13 palettes, gradients and patterns, repeating events, reminders, QR sharing, backup and restore, English and Vietnamese. |
 

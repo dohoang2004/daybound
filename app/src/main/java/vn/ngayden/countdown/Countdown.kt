@@ -10,18 +10,23 @@ enum class RepeatUnit(val vi:String) { NONE("Không lặp"),HOURS("Giờ"),DAYS(
 enum class DisplayMode(val vi:String) { AUTO("Tự động"),WEEKS("Tuần + ngày"),MONTHS("Tháng + ngày"),YEARS("Năm + tháng + ngày"),LIVE("Ngày / giờ / phút / giây"),CUSTOM("Đơn vị tùy chọn");val label get()=tr(vi) }
 enum class CountUnit(val vi:String) { YEARS("năm"),MONTHS("tháng"),WEEKS("tuần"),DAYS("ngày"),HOURS("giờ"),MINUTES("phút"),SECONDS("giây");val label get()=tr(vi) }
 enum class DateStyle(val vi:String,val pattern:String) { SHORT("Ngắn","d/M/yy"),MEDIUM("Tên tháng","d MMM yyyy"),LONG("Đầy đủ","dd.MM.yyyy");val label get()=tr(vi) }
-data class CountComponent(val value:Long,val label:String,val text:String=value.toString())
+data class CountComponent(val value:Long,val label:String,val text:String=value.toString(),val unit:CountUnit?=null)
 
 enum class AfterPolicy(val vi:String) { COUNT_UP("Đếm số ngày đã qua"),ZERO("Giữ ở 0"),HIDE("Ẩn khỏi widget"),ARCHIVE("Chuyển vào lưu trữ"),DELETE("Xóa sau hạn");val label get()=tr(vi) }
 enum class WidgetStyle(val vi:String) {
     AUTO("Tự động"), SINGLE("Một thẻ"), LIST("Danh sách"), GRID("Lưới"), HERO("Nổi bật"), PAIR("Chia đôi"),
     RING("Vòng tiến độ"), MINIMAL("Tối giản");val label get()=tr(vi)
 }
-enum class AppTheme(val vi:String) { OLED("Đen OLED"),GRAY("Xám"),GLASS("Kính mờ");val label get()=tr(vi) }
-enum class WidgetTheme(val vi:String) { EVENT("Theo màu sự kiện"),DARK("Đen OLED"),LIGHT("Nền sáng"),AUTO("Theo hệ thống"),GRAY("Xám"),GLASS("Kính mờ"),CUSTOM("Màu tự chọn");val label get()=tr(vi) }
-enum class GlassStyle(val vi:String) { EVEN("Đều"),VIGNETTE("Vignette"),BOTTOM("Đáy");val label get()=tr(vi) }
-enum class GradientStyle(val vi:String) { DIAGONAL("Chéo"),VERTICAL("Dọc"),HORIZONTAL("Ngang"),RADIAL("Toả tròn"),SOLID("Màu đơn"),TRI("Ba màu"),MESH("Lưới màu"),AURORA("Cực quang"),SWEEP("Xoay vòng");val label get()=tr(vi) }
-enum class NumberFont(val vi:String) { DEFAULT("Mặc định"),LIGHT("Mảnh"),CONDENSED("Gọn"),SERIF("Có chân"),MONO("Đơn cách");val label get()=tr(vi) }
+enum class AppTheme(val vi:String) { OLED("Đen OLED"),GRAY("Xám"),GLASS("Kính mờ"),DAWN("Bình minh");val label get()=tr(vi) }
+enum class WidgetTheme(val vi:String) { EVENT("Theo màu sự kiện"),DARK("Đen OLED"),LIGHT("Nền sáng"),AUTO("Theo hệ thống"),GRAY("Xám"),GLASS("Kính mờ"),CUSTOM("Màu tự chọn"),DAWN("Bình minh");val label get()=tr(vi) }
+enum class GlassStyle(val vi:String) { EVEN("Đều"),VIGNETTE("Vignette"),BOTTOM("Đáy"),GRAIN("Hạt");val label get()=tr(vi) }
+enum class GlassSheen(val vi:String) { NONE("Không"),SOFT("Dịu"),RIM("Viền sáng");val label get()=tr(vi) }
+enum class GradientStyle(val vi:String) { DIAGONAL("Chéo"),VERTICAL("Dọc"),HORIZONTAL("Ngang"),RADIAL("Toả tròn"),SOLID("Màu đơn"),TRI("Ba màu"),MESH("Lưới màu"),AURORA("Cực quang"),SWEEP("Xoay vòng"),STAMP("Tem");val label get()=tr(vi) }
+enum class NumberFont(val vi:String) { DEFAULT("Mặc định"),LIGHT("Mảnh"),CONDENSED("Gọn"),SERIF("Có chân"),MONO("Đơn cách"),STAMP("Tem");val label get()=tr(vi) }
+enum class WidgetBorder(val vi:String) { NONE("Không"),THIN("Viền mảnh"),STAMP("Răng cưa");val label get()=tr(vi) }
+enum class ProgressStyle(val vi:String) { NONE("Không"),BAR("Thanh"),CONSTELLATION("Chòm sao");val label get()=tr(vi) }
+enum class PhotoFrame(val vi:String) { ROUNDED("Bo góc"),STAMP("Tem");val label get()=tr(vi) }
+enum class ShareStyle(val vi:String) { CARD("Thẻ vuông"),STAMP("Tem");val label get()=tr(vi) }
 data class WidgetConfig(
     val ids:List<Long> = emptyList(),
     val style:WidgetStyle=WidgetStyle.AUTO,
@@ -31,11 +36,11 @@ data class WidgetConfig(
     val expandToList:Boolean=style==WidgetStyle.SINGLE,
     val glass:Int=55,
     val glassStyle:GlassStyle=GlassStyle.EVEN,
-    val glassSheen:Boolean=true,
-    val progressBar:Boolean=false,
+    val glassSheen:GlassSheen=GlassSheen.SOFT,
+    val progressBar:ProgressStyle=ProgressStyle.NONE,
     val bgColor:Int=0xFF1C1C1E.toInt(),
     val bgOpacity:Int=100,
-    val border:Boolean=false,
+    val border:WidgetBorder=WidgetBorder.NONE,
     val numberFont:NumberFont=NumberFont.DEFAULT
 )
 
@@ -50,7 +55,8 @@ data class Event(
     val reminders:List<Long> = emptyList(),val notify:Boolean=false,val startDate:LocalDate=LocalDate.now(),
     val zoneId:String="",val photoAsBackground:Boolean=true,
     val units:Set<CountUnit> = emptySet(),val showDate:Boolean=true,val dateStyle:DateStyle=DateStyle.SHORT,val photoEnabled:Boolean=true,
-    val gradientStyle:GradientStyle=GradientStyle.DIAGONAL,val colorMid:Int?=null
+    val gradientStyle:GradientStyle=GradientStyle.DIAGONAL,val colorMid:Int?=null,
+    val photoFrame:PhotoFrame=PhotoFrame.ROUNDED
 ) {
     val iconText:String get()=if(icon.startsWith(ICON_IMAGE)) "" else icon
     val iconImage:String get()=if(icon.startsWith(ICON_IMAGE)) icon.removePrefix(ICON_IMAGE) else ""
@@ -161,7 +167,7 @@ object Countdown {
     /** Semantic components let small widgets measure values independently of their captions. */
     fun components(event:Event,clock:Clock=Clock.systemDefaultZone(),seconds:Boolean=true):List<CountComponent> {
         val c=eventClock(event,clock);val occ=occurrence(event,c)
-        if(occ.past && event.after==AfterPolicy.ZERO) return listOf(CountComponent(0,Lang.unit(CountUnit.DAYS,0)))
+        if(occ.past && event.after==AfterPolicy.ZERO) return listOf(CountComponent(0,Lang.unit(CountUnit.DAYS,0),unit=CountUnit.DAYS))
         val chosen=when(event.display) {
             DisplayMode.AUTO -> autoUnits(event,c,occ,seconds)
             DisplayMode.WEEKS -> setOf(CountUnit.WEEKS,CountUnit.DAYS)
@@ -172,9 +178,9 @@ object Countdown {
         }
         val hasClock=chosen.any { it in setOf(CountUnit.HOURS,CountUnit.MINUTES,CountUnit.SECONDS) }
         if(daysUntil(occ.date,c)==0L && !hasClock) return emptyList()
-        if(chosen==setOf(CountUnit.DAYS)) return abs(countedDays(event,c)).let { listOf(CountComponent(it,Lang.unit(CountUnit.DAYS,it))) }
+        if(chosen==setOf(CountUnit.DAYS)) return abs(countedDays(event,c)).let { listOf(CountComponent(it,Lang.unit(CountUnit.DAYS,it),unit=CountUnit.DAYS)) }
         if(chosen==setOf(CountUnit.WEEKS,CountUnit.DAYS)) {
-            val days=abs(countedDays(event,c));return listOf(CountComponent(days/7,Lang.unit(CountUnit.WEEKS,days/7)),CountComponent(days%7,Lang.unit(CountUnit.DAYS,days%7)))
+            val days=abs(countedDays(event,c));return listOf(CountComponent(days/7,Lang.unit(CountUnit.WEEKS,days/7),unit=CountUnit.WEEKS),CountComponent(days%7,Lang.unit(CountUnit.DAYS,days%7),unit=CountUnit.DAYS))
         }
         val now=ZonedDateTime.now(c);val target=occ.instant.atZone(c.zone)
         var cursor=if(target.isBefore(now)) target else now
@@ -203,7 +209,7 @@ object Countdown {
         return raw.mapIndexed { index,(unit,value) ->
             val formatted=if(liveClock && index>0 && (unit==CountUnit.MINUTES || unit==CountUnit.SECONDS))
                 String.format(Locale.ROOT,"%02d",value) else value.toString()
-            CountComponent(value,Lang.unit(unit,value),formatted)
+            CountComponent(value,Lang.unit(unit,value),formatted,unit)
         }
     }
     /** True when an AUTO event runs as an hours:minutes clock (within 24h of occurrence, except a date-only event on its own day). */

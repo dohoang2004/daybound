@@ -18,18 +18,30 @@ object AppAppearance {
     internal val aliases=listOf(
         "LauncherDefault","LauncherOcean","LauncherNight","LauncherRose",
         "LauncherRainbow","LauncherSunset","LauncherForest","LauncherSun",
-        "LauncherGraphite","LauncherGold","LauncherPaper","LauncherPurpleCheck"
+        "LauncherGraphite","LauncherGold","LauncherPaper","LauncherPurpleCheck",
+        "LauncherEclipse","LauncherStamp"
     )
     internal val mipmaps=listOf(
         R.mipmap.ic_launcher,R.mipmap.ic_launcher_ocean,R.mipmap.ic_launcher_night,R.mipmap.ic_launcher_rose,
         R.mipmap.ic_launcher_rainbow,R.mipmap.ic_launcher_sunset,R.mipmap.ic_launcher_forest,R.mipmap.ic_launcher_sun,
-        R.mipmap.ic_launcher_graphite,R.mipmap.ic_launcher_gold,R.mipmap.ic_launcher_paper,R.mipmap.ic_launcher_purple_check
+        R.mipmap.ic_launcher_graphite,R.mipmap.ic_launcher_gold,R.mipmap.ic_launcher_paper,R.mipmap.ic_launcher_purple_check,
+        R.mipmap.ic_launcher_eclipse,R.mipmap.ic_launcher_stamp
     )
     internal val labels get()=listOf(
         tr("Mặc định"),tr("Đại dương"),tr("Nửa đêm"),tr("Hồng san hô"),
         tr("Cầu vồng"),tr("Hoàng hôn"),tr("Rừng"),tr("Nắng"),
-        tr("Than chì"),tr("Vàng kim"),tr("Giấy trắng"),tr("Ca rô tím")
+        tr("Than chì"),tr("Vàng kim"),tr("Giấy trắng"),tr("Ca rô tím"),
+        tr("Nhật thực"),tr("Tem")
     )
+    fun applyAlias(activity:Activity,aliasName:String):Boolean {
+        val index=aliases.indexOf(aliasName)
+        if(index<0) return false
+        val manager=activity.packageManager
+        // The real MainActivity stays enabled; only launcher aliases change.
+        manager.setComponentEnabledSetting(ComponentName(activity,"${activity.packageName}.${aliases[index]}"),PackageManager.COMPONENT_ENABLED_STATE_ENABLED,PackageManager.DONT_KILL_APP)
+        aliases.filterIndexed { i,_ -> i!=index }.forEach { name -> manager.setComponentEnabledSetting(ComponentName(activity,"${activity.packageName}.$name"),PackageManager.COMPONENT_ENABLED_STATE_DISABLED,PackageManager.DONT_KILL_APP) }
+        return true
+    }
     fun selected(activity:Activity):Int=aliases.indexOfFirst { alias ->
         val state=activity.packageManager.getComponentEnabledSetting(ComponentName(activity,"${activity.packageName}.$alias"))
         state==PackageManager.COMPONENT_ENABLED_STATE_ENABLED || (state==PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && alias==aliases.first())
@@ -75,10 +87,7 @@ object AppAppearance {
                         ReferenceUi.press(cell)
                         current=index
                         syncSelection()
-                        val manager=activity.packageManager
-                        // The real MainActivity stays enabled; only launcher aliases change.
-                        manager.setComponentEnabledSetting(ComponentName(activity,"${activity.packageName}.${aliases[index]}"),PackageManager.COMPONENT_ENABLED_STATE_ENABLED,PackageManager.DONT_KILL_APP)
-                        aliases.filterIndexed { i,_ -> i!=index }.forEach { name -> manager.setComponentEnabledSetting(ComponentName(activity,"${activity.packageName}.$name"),PackageManager.COMPONENT_ENABLED_STATE_DISABLED,PackageManager.DONT_KILL_APP) }
+                        applyAlias(activity,aliases[index])
                         Toast.makeText(activity,tr("Đã đổi biểu tượng. Launcher có thể cần một lúc để cập nhật."),Toast.LENGTH_SHORT).show()
                     }
                     cells.add(Triple(cell,tile,caption))

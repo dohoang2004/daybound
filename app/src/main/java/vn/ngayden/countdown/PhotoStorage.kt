@@ -36,6 +36,12 @@ object PhotoStorage {
         output.outputStream().use { check(bitmap.compress(if(png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG,if(png) 100 else 88,it)) }
         bitmap.recycle();return name
     }
+    /** Stores a generated bitmap in photo storage just like a user-picked photo. */
+    fun saveBitmap(context:Context,bitmap:Bitmap):String {
+        val name="${UUID.randomUUID()}.jpg";val output=file(context,name)!!;output.parentFile!!.mkdirs()
+        output.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.JPEG,90,it)) }
+        bitmap.recycle();return name
+    }
     /** Uploaded event icon: centre-cropped square PNG (keeps transparency), small enough for widgets. */
     fun importIcon(context:Context,uri:Uri):String {
         val bytes=context.contentResolver.openInputStream(uri)?.use { readBounded(it,20*1024*1024) } ?: error(tr("Không mở được ảnh"))

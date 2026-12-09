@@ -9,11 +9,17 @@ object ColorHarmony {
         COMPLEMENTARY("Bổ sung"),
         MONOCHROME("Đơn sắc"),
         TRIADIC("Bộ ba"),
-        SPLIT("Tách bổ sung");
+        SPLIT("Tách bổ sung"),
+        DAWN("Bình minh");
         val label get()=tr(vi)
     }
 
+    const val DAWN_START=DawnArt.BLUE
+    const val DAWN_MID=DawnArt.ORANGE
+    const val DAWN_END=DawnArt.CREAM
+
     fun end(start:Int,kind:Kind):Int {
+        if(kind==Kind.DAWN) return DAWN_END
         val hsv=FloatArray(3)
         Color.colorToHSV(start,hsv)
         when(kind) {
@@ -22,9 +28,14 @@ object ColorHarmony {
             Kind.MONOCHROME -> hsv[2]=(hsv[2]*0.7f).coerceIn(0f,1f)
             Kind.TRIADIC -> hsv[0]=(hsv[0]+120f)%360f
             Kind.SPLIT -> hsv[0]=(hsv[0]+150f)%360f
+            Kind.DAWN -> return DAWN_END
         }
         return Color.HSVToColor(Color.alpha(start),hsv)
     }
+
+    /** Returns (start, mid?, end) for a harmony pick; Dawn uses its signature three-stop palette. */
+    fun triad(start:Int,kind:Kind):Triple<Int,Int?,Int> =
+        if(kind==Kind.DAWN) Triple(DAWN_START,DAWN_MID,DAWN_END) else Triple(start,null,end(start,kind))
 
     /** Midpoint colour shifted slightly in hue so complementary ends do not turn muddy. */
     fun blend(start:Int,end:Int,hueShift:Float=25f):Int {

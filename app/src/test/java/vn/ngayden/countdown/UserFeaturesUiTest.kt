@@ -164,10 +164,10 @@ class UserFeaturesUiTest {
         val flags=PackageManager.GET_ACTIVITIES or PackageManager.MATCH_DISABLED_COMPONENTS
         val info=pm.getPackageInfo(app.packageName,flags)
         val launcherAliases=info.activities.orEmpty().filter { it.name.startsWith("${app.packageName}.Launcher") }
-        assertEquals(12,AppAppearance.aliases.size)
-        assertEquals(12,AppAppearance.mipmaps.size)
-        assertEquals(12,AppAppearance.labels.size)
-        assertEquals(12,launcherAliases.size)
+        assertEquals(14,AppAppearance.aliases.size)
+        assertEquals(14,AppAppearance.mipmaps.size)
+        assertEquals(14,AppAppearance.labels.size)
+        assertEquals(14,launcherAliases.size)
         assertEquals(AppAppearance.aliases.map { "${app.packageName}.$it" }.toSet(),launcherAliases.map { it.name }.toSet())
         val enabledByDefault=launcherAliases.filter { it.enabled }
         assertEquals(listOf("${app.packageName}.LauncherDefault"),enabledByDefault.map { it.name })
@@ -217,11 +217,11 @@ class UserFeaturesUiTest {
             screenshot(widgetThemeSheet,"widget-theme-sheet.png",evidenceDir())
             latest().dismiss();settle()
 
-            // App icon grid sheet: 12 tiles in 3 columns, tap switches selection.
+            // App icon grid sheet: 14 tiles in 3 columns, tap switches selection.
             button(settings,"Biểu tượng ứng dụng").performClick()
             val iconSheet=dialogRoot()
             val tiles=AppAppearance.aliases.map { alias -> views(iconSheet).first { it.tag=="app_icon_$alias" } }
-            assertEquals(12,tiles.size)
+            assertEquals(14,tiles.size)
             assertTrue(tiles[0].isSelected)
             assertFalse(tiles[4].isSelected)
             screenshot(iconSheet,"app-icon-grid.png",evidenceDir())

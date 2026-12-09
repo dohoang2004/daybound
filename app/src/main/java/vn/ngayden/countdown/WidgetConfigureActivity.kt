@@ -75,7 +75,7 @@ class WidgetConfigureActivity:Screen() {
         glassOptions.addView(View(this).apply { setBackgroundColor(ReferenceUi.SEPARATOR) },0,
             LinearLayout.LayoutParams(-1,ReferenceUi.dp(this,.5f).coerceAtLeast(1)).apply { marginStart=dp(ReferenceUi.CARD_PAD_H.toInt()) })
         ReferenceUi.slider(glassOptions,tr("Độ đậm"),config.glass,live=true) { level -> config=config.copy(glass=level);update() }
-        ReferenceUi.toggle(glassOptions,tr("Ánh phản chiếu"),config.glassSheen) { enabled -> config=config.copy(glassSheen=enabled);update() }
+        val glassSheenRow=ReferenceUi.row(glassOptions,tr("Ánh phản chiếu"),config.glassSheen.label)
         layoutGroup.addView(glassOptions,LinearLayout.LayoutParams(-1,-2))
         val eventRows=mutableListOf<Pair<Long,ReferenceRow>>();var updating=false
         val orderGroup=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
@@ -177,12 +177,8 @@ class WidgetConfigureActivity:Screen() {
         val opacitySlider=ReferenceUi.slider(styleGroup,tr("Độ đậm nền"),config.bgOpacity,live=true) { level ->
             config=config.copy(bgOpacity=level);update()
         }
-        ReferenceUi.toggle(styleGroup,tr("Viền"),config.border) { enabled ->
-            config=config.copy(border=enabled);update()
-        }
-        ReferenceUi.toggle(styleGroup,tr("Thanh tiến độ"),config.progressBar) { enabled ->
-            config=config.copy(progressBar=enabled);update()
-        }
+        val borderRow=ReferenceUi.row(styleGroup,tr("Viền"),config.border.label)
+        val progressRow=ReferenceUi.row(styleGroup,tr("Thanh tiến độ"),config.progressBar.label)
         eventsGroup=ReferenceUi.group(body)
         fun setRowVisible(view:View,show:Boolean) {
             val state=if(show) View.VISIBLE else View.GONE
@@ -196,8 +192,11 @@ class WidgetConfigureActivity:Screen() {
             count.text=tr("%s · %s/%s sự kiện",plan.style.label,plan.count,chosen.size)
             layout.text=tr("Bố cục\n%s",config.style.label);theme.text=tr("Màu nền\n%s",config.theme.label)
             glassStyle.text=tr("Kiểu kính\n%s",config.glassStyle.label)
+            glassSheenRow.text=tr("Ánh phản chiếu\n%s",config.glassSheen.label)
             glassOptions.visibility=if(config.theme==WidgetTheme.GLASS) View.VISIBLE else View.GONE
             numberFontRow.text=tr("Phông số\n%s",config.numberFont.label)
+            borderRow.text=tr("Viền\n%s",config.border.label)
+            progressRow.text=tr("Thanh tiến độ\n%s",config.progressBar.label)
             val isCustom=config.theme==WidgetTheme.CUSTOM
             setRowVisible(customColorRow,isCustom)
             if(isCustom) {
@@ -251,10 +250,28 @@ class WidgetConfigureActivity:Screen() {
                 config=config.copy(glassStyle=GlassStyle.entries[index]);update()
             }
         }
+        glassSheenRow.setOnClickListener {
+            ReferenceUi.choices(this,tr("Ánh phản chiếu"),GlassSheen.entries.map { it.label },config.glassSheen.ordinal,
+                preview={ index -> ReferenceUi.glassSheenPreview(this,GlassSheen.entries[index]) }) { index ->
+                config=config.copy(glassSheen=GlassSheen.entries[index]);update()
+            }
+        }
         numberFontRow.setOnClickListener {
             ReferenceUi.choices(this,tr("Phông số"),NumberFont.entries.map { it.label },config.numberFont.ordinal,
                 preview={ index -> ReferenceUi.numberFontPreview(this,NumberFont.entries[index]) }) { index ->
                 config=config.copy(numberFont=NumberFont.entries[index]);update()
+            }
+        }
+        borderRow.setOnClickListener {
+            ReferenceUi.choices(this,tr("Viền"),WidgetBorder.entries.map { it.label },config.border.ordinal,
+                preview={ index -> ReferenceUi.widgetBorderPreview(this,WidgetBorder.entries[index]) }) { index ->
+                config=config.copy(border=WidgetBorder.entries[index]);update()
+            }
+        }
+        progressRow.setOnClickListener {
+            ReferenceUi.choices(this,tr("Thanh tiến độ"),ProgressStyle.entries.map { it.label },config.progressBar.ordinal,
+                preview={ index -> ReferenceUi.progressStylePreview(this,ProgressStyle.entries[index]) }) { index ->
+                config=config.copy(progressBar=ProgressStyle.entries[index]);update()
             }
         }
         customColorRow.setOnClickListener {
@@ -315,7 +332,7 @@ class WidgetConfigureActivity:Screen() {
                     val selected=style==choice.style
                     button.isSelected=selected
                     button.text=if(selected) "✓ ${style.label}" else style.label
-                    button.background=shape(if(selected) accent else ReferenceUi.GROUP,12)
+                    button.background=if(selected) ReferenceUi.accentGradientDrawable(this,12f) else shape(ReferenceUi.GROUP,12)
                     button.setTextColor(Color.WHITE)
                 }
             }

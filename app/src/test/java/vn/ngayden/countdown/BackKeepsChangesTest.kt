@@ -205,20 +205,26 @@ class BackKeepsChangesTest {
 
         Robolectric.buildActivity(WidgetConfigureActivity::class.java,Intent(context,WidgetConfigureActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id)).setup().use { controller ->
             val activity=controller.get()
-            views(activity.window.decorView).filterIsInstance<Switch>().first { it.text.toString()==tr("Viền") }.isChecked=true
+            views(activity.window.decorView).filterIsInstance<ReferenceRow>().first { it.text.toString().startsWith(tr("Viền")) }.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            views(ShadowDialog.getLatestDialog().window!!.decorView).filterIsInstance<ReferenceRow>().first { it.text.toString().startsWith(WidgetBorder.THIN.label) }.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
             @Suppress("DEPRECATION") activity.onBackPressed()
             assertTrue(activity.isFinishing)
             assertEquals(Activity.RESULT_OK,shadowOf(activity).resultCode)
-            assertTrue(store.config(id).border)
+            assertEquals(WidgetBorder.THIN,store.config(id).border)
         }
 
         Robolectric.buildActivity(WidgetConfigureActivity::class.java,Intent(context,WidgetConfigureActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id)).setup().use { controller ->
             val activity=controller.get()
-            views(activity.window.decorView).filterIsInstance<Switch>().first { it.text.toString()==tr("Viền") }.isChecked=false
+            views(activity.window.decorView).filterIsInstance<ReferenceRow>().first { it.text.toString().startsWith(tr("Viền")) }.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            views(ShadowDialog.getLatestDialog().window!!.decorView).filterIsInstance<ReferenceRow>().first { it.text.toString().startsWith(WidgetBorder.NONE.label) }.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
             click(activity.window.decorView,tr("Hủy"))
             assertTrue(activity.isFinishing)
             assertEquals(Activity.RESULT_CANCELED,shadowOf(activity).resultCode)
-            assertTrue(store.config(id).border)
+            assertEquals(WidgetBorder.THIN,store.config(id).border)
         }
     }
 

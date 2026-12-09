@@ -18,7 +18,7 @@ object EventCodec {
         put("icon",e.icon);put("pattern",e.pattern);put("photo",e.photo);put("todayMessage",e.todayMessage)
         put("after",e.after.name);put("archived",e.archived);put("weekdays",JSONArray(e.excludedWeekdays.toList()))
         put("excludedDates",JSONArray(e.excludedDates.map { it.toString() }));put("reminders",JSONArray(e.reminders))
-        put("notify",e.notify);put("startDate",e.startDate.toString());put("zoneId",e.zoneId);put("photoAsBackground",e.photoAsBackground);put("units",JSONArray(e.units.map { it.name }));put("showDate",e.showDate);put("dateStyle",e.dateStyle.name);put("photoEnabled",e.photoEnabled);put("gradientStyle",e.gradientStyle.name)
+        put("notify",e.notify);put("startDate",e.startDate.toString());put("zoneId",e.zoneId);put("photoAsBackground",e.photoAsBackground);put("units",JSONArray(e.units.map { it.name }));put("showDate",e.showDate);put("dateStyle",e.dateStyle.name);put("photoEnabled",e.photoEnabled);put("gradientStyle",e.gradientStyle.name);put("photoFrame",e.photoFrame.name)
     }
     fun decode(j:JSONObject):Event=Event(
         id=j.optLong("id",0),title=Event.normalizeTitle(j.getString("title")),date=LocalDate.parse(j.getString("date")),palette=j.optInt("palette",0).coerceIn(0,WidgetRenderer.palettes.lastIndex),
@@ -36,14 +36,42 @@ object EventCodec {
         units=j.optJSONArray("units")?.strings()?.mapNotNull { name -> CountUnit.entries.find { it.name==name } }?.toSet() ?: emptySet(),
         showDate=j.optBoolean("showDate",true),dateStyle=value(j.optString("dateStyle"),DateStyle.SHORT),photoEnabled=j.optBoolean("photoEnabled",true),
         gradientStyle=value(j.optString("gradientStyle"),GradientStyle.DIAGONAL),
-        colorMid=if(j.has("colorMid") && !j.isNull("colorMid")) j.getInt("colorMid") else null
+        colorMid=if(j.has("colorMid") && !j.isNull("colorMid")) j.getInt("colorMid") else null,
+        photoFrame=value(j.optString("photoFrame"),PhotoFrame.ROUNDED)
     )
+    private fun decodeSheen(j:JSONObject):GlassSheen = when(val raw=j.opt("glassSheen")) {
+        is Boolean -> if(raw) GlassSheen.SOFT else GlassSheen.NONE
+        is String -> GlassSheen.entries.find { it.name==raw } ?: when(raw.lowercase()) {
+            "true" -> GlassSheen.SOFT
+            "false" -> GlassSheen.NONE
+            else -> GlassSheen.SOFT
+        }
+        else -> GlassSheen.SOFT
+    }
+    private fun decodeBorder(j:JSONObject):WidgetBorder = when(val raw=j.opt("border")) {
+        is Boolean -> if(raw) WidgetBorder.THIN else WidgetBorder.NONE
+        is String -> WidgetBorder.entries.find { it.name==raw } ?: when(raw.lowercase()) {
+            "true" -> WidgetBorder.THIN
+            "false" -> WidgetBorder.NONE
+            else -> WidgetBorder.NONE
+        }
+        else -> WidgetBorder.NONE
+    }
+    private fun decodeProgress(j:JSONObject):ProgressStyle = when(val raw=j.opt("progressBar")) {
+        is Boolean -> if(raw) ProgressStyle.BAR else ProgressStyle.NONE
+        is String -> ProgressStyle.entries.find { it.name==raw } ?: when(raw.lowercase()) {
+            "true" -> ProgressStyle.BAR
+            "false" -> ProgressStyle.NONE
+            else -> ProgressStyle.NONE
+        }
+        else -> ProgressStyle.NONE
+    }
     fun widget(c:WidgetConfig)=JSONObject().put("ids",JSONArray(c.ids)).put("style",c.style.name)
         .put("theme",c.theme.name).put("chronological",c.chronological).put("tapToConfigure",c.tapToConfigure)
         .put("expandToList",c.expandToList).put("glass",c.glass)
-        .put("glassStyle",c.glassStyle.name).put("glassSheen",c.glassSheen)
-        .put("progressBar",c.progressBar).put("bgColor",c.bgColor)
-        .put("bgOpacity",c.bgOpacity).put("border",c.border)
+        .put("glassStyle",c.glassStyle.name).put("glassSheen",c.glassSheen.name)
+        .put("progressBar",c.progressBar.name).put("bgColor",c.bgColor)
+        .put("bgOpacity",c.bgOpacity).put("border",c.border.name)
         .put("numberFont",c.numberFont.name)
     fun widget(j:JSONObject):WidgetConfig {
         val style=value(j.optString("style"),WidgetStyle.AUTO)
@@ -52,11 +80,11 @@ object EventCodec {
             j.optBoolean("tapToConfigure",false),j.optBoolean("expandToList",style==WidgetStyle.SINGLE),
             j.optInt("glass",55).coerceIn(0,100),
             value(j.optString("glassStyle"),GlassStyle.EVEN),
-            j.optBoolean("glassSheen",true),
-            j.optBoolean("progressBar",false),
+            decodeSheen(j),
+            decodeProgress(j),
             j.optInt("bgColor",0xFF1C1C1E.toInt()),
             j.optInt("bgOpacity",100).coerceIn(0,100),
-            j.optBoolean("border",false),
+            decodeBorder(j),
             value(j.optString("numberFont"),NumberFont.DEFAULT))
     }
 }
@@ -65,7 +93,8 @@ class EventStore(context:Context) {
     private val prefs=context.applicationContext.getSharedPreferences("ngayden_v1",Context.MODE_PRIVATE)
     @Synchronized fun events():List<Event> {
         if(!prefs.contains("events")) {
-            val e=Event(1,"Ngày đặc biệt",LocalDate.now().plusDays(14));writeEvents(listOf(e));return listOf(e)
+            val e=Event(1,"Ngày đặc biệt",LocalDate.now().plusDays(14),palette=WidgetRenderer.DAWN_PALETTE_INDEX,gradientStyle=GradientStyle.STAMP,photoFrame=PhotoFrame.STAMP)
+            writeEvents(listOf(e));return listOf(e)
         }
         return runCatching {
             val json=JSONArray(prefs.getString("events","[]"))
@@ -82,14 +111,50 @@ class EventStore(context:Context) {
         val retained=current.filterNot { it.after==AfterPolicy.DELETE && Countdown.occurrence(it,clock).past }
         if(retained.size!=current.size) writeEvents(retained)
     }
-    fun defaultWidgetTheme():WidgetTheme=WidgetTheme.entries.find { it.name==prefs.getString("widget_theme",WidgetTheme.AUTO.name) } ?: WidgetTheme.AUTO
+    fun defaultWidgetTheme():WidgetTheme=WidgetTheme.entries.find { it.name==prefs.getString("widget_theme",WidgetTheme.DAWN.name) } ?: WidgetTheme.DAWN
     fun setDefaultWidgetTheme(theme:WidgetTheme) { prefs.edit().putString("widget_theme",theme.name).apply() }
-    fun appTheme():AppTheme=AppTheme.entries.find { it.name==prefs.getString("app_theme",null) } ?: AppTheme.OLED
+    fun shareStyle():ShareStyle=ShareStyle.entries.find { it.name==prefs.getString("share_style",null) } ?: ShareStyle.STAMP
+    fun setShareStyle(style:ShareStyle) { prefs.edit().putString("share_style",style.name).apply() }
+    fun defaultWidgetConfig():WidgetConfig = runCatching {
+        prefs.getString("widget_defaults",null)?.let { EventCodec.widget(JSONObject(it)) }
+    }.getOrNull()?.copy(theme=defaultWidgetTheme(),glass=legacyGlassLevel()) ?: WidgetConfig(
+        theme=defaultWidgetTheme(),
+        glass=legacyGlassLevel(),
+        glassStyle=GlassStyle.GRAIN,
+        glassSheen=GlassSheen.RIM,
+        progressBar=ProgressStyle.CONSTELLATION,
+        border=WidgetBorder.STAMP,
+        numberFont=NumberFont.STAMP
+    )
+    fun setDefaultWidgetConfig(config:WidgetConfig) { prefs.edit().putString("widget_defaults",EventCodec.widget(config).toString()).apply() }
+    /** One-tap Dawn bundle: applies every Dawn display option for app, new event defaults, new widgets, and share style. */
+    fun applyDawnSet() {
+        setAppTheme(AppTheme.DAWN)
+        setAccentIndex(ReferenceUi.DAWN_ACCENT_INDEX)
+        setDefaultWidgetTheme(WidgetTheme.DAWN)
+        setShareStyle(ShareStyle.STAMP)
+        setDefaultWidgetConfig(WidgetConfig(
+            theme=WidgetTheme.DAWN,
+            glass=glassLevel(),
+            glassStyle=GlassStyle.GRAIN,
+            glassSheen=GlassSheen.RIM,
+            progressBar=ProgressStyle.CONSTELLATION,
+            border=WidgetBorder.STAMP,
+            numberFont=NumberFont.STAMP
+        ))
+        setDefaults(defaults().copy(
+            palette=WidgetRenderer.DAWN_PALETTE_INDEX,
+            colorStart=null,colorEnd=null,colorMid=null,
+            gradientStyle=GradientStyle.STAMP,
+            photoFrame=PhotoFrame.STAMP
+        ))
+    }
+    fun appTheme():AppTheme=AppTheme.entries.find { it.name==prefs.getString("app_theme",null) } ?: AppTheme.DAWN
     fun setAppTheme(theme:AppTheme) { prefs.edit().putString("app_theme",theme.name).apply() }
     /** "vi" or "en"; Vietnamese until the user picks English. */
     fun language():String=prefs.getString("language","vi") ?: "vi"
     fun setLanguage(code:String) { prefs.edit().putString("language",code).apply() }
-    fun accentIndex()=prefs.getInt("app_accent",0)
+    fun accentIndex()=prefs.getInt("app_accent",ReferenceUi.DAWN_ACCENT_INDEX)
     fun setAccentIndex(index:Int) { prefs.edit().putInt("app_accent",index).apply() }
     fun glassLevel()=prefs.getInt("glass_level",55).coerceIn(0,100)
     fun setGlassLevel(level:Int) { prefs.edit().putInt("glass_level",level.coerceIn(0,100)).apply() }
@@ -114,7 +179,7 @@ class EventStore(context:Context) {
     fun config(id:Int):WidgetConfig = runCatching {
         // Widgets saved before glass became per-widget keep the level they were shown with.
         prefs.getString("widget_${id}_config",null)?.let { JSONObject(it) }?.let { j -> EventCodec.widget(j).let { if(j.has("glass")) it else it.copy(glass=legacyGlassLevel()) } }
-    }.getOrNull() ?: WidgetConfig(ids=prefs.getLong("widget_${id}_event",0).let { if(it==0L) emptyList() else listOf(it) },theme=defaultWidgetTheme(),glass=legacyGlassLevel())
+    }.getOrNull() ?: defaultWidgetConfig().copy(ids=prefs.getLong("widget_${id}_event",0).let { if(it==0L) emptyList() else listOf(it) })
     fun setConfig(id:Int,c:WidgetConfig) { prefs.edit().putString("widget_${id}_config",EventCodec.widget(c).toString()).apply() }
     fun setWidget(id:Int,eventId:Long) { setConfig(id,config(id).copy(ids=if(eventId==0L) emptyList() else listOf(eventId))) }
     fun deleteWidget(id:Int) { prefs.edit().remove("widget_${id}_config").remove("widget_${id}_event").remove("widget_${id}_diag").remove("widget_${id}_sizes").apply() }
@@ -145,7 +210,7 @@ class EventStore(context:Context) {
     fun preciseReminders()=prefs.getBoolean("precise_reminders",false)
     fun setPreciseReminders(value:Boolean) { prefs.edit().putBoolean("precise_reminders",value).apply() }
     fun inheritedDisplay():DisplayMode=defaults().display
-    fun defaults():Event=runCatching { prefs.getString("event_defaults",null)?.let { EventCodec.decode(JSONObject(it)) } }.getOrNull() ?: Event(0,"",LocalDate.now().plusDays(14))
+    fun defaults():Event=runCatching { prefs.getString("event_defaults",null)?.let { EventCodec.decode(JSONObject(it)) } }.getOrNull() ?: Event(0,"",LocalDate.now().plusDays(14),palette=WidgetRenderer.DAWN_PALETTE_INDEX,gradientStyle=GradientStyle.STAMP,photoFrame=PhotoFrame.STAMP)
     fun setDefaults(e:Event) { prefs.edit().putString("event_defaults",EventCodec.encode(e.copy(id=0,title="Mặc định")).toString()).apply() }
     fun newEvent():Event=defaults().copy(id=0,title="",date=LocalDate.now().plusDays(14),startDate=LocalDate.now(),extraDates=emptyList(),notes="",photo="",archived=false)
 }

@@ -26,6 +26,11 @@ object ReminderScheduler {
             else alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pending(context))
         } catch(_:SecurityException) { alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pending(context)) }
     }
+    /** Returns Dawn coral-orange (#FF6A3D) for notifications when Dawn theme or Dawn accent is active. */
+    internal fun notificationColor(context:Context):Int? {
+        val store=EventStore(context)
+        return if(store.appTheme()==AppTheme.DAWN || store.accentIndex()==ReferenceUi.DAWN_ACCENT_INDEX) DawnArt.ACCENT_SOLID else null
+    }
     fun dispatch(context:Context) {
         val prefs=context.getSharedPreferences("reminder_delivery",Context.MODE_PRIVATE)
         val now=System.currentTimeMillis();val from=maxOf(prefs.getLong("checked",now),now-6*60*60*1000L)
@@ -34,6 +39,7 @@ object ReminderScheduler {
         val manager=context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL,tr("Nhắc sự kiện"),NotificationManager.IMPORTANCE_DEFAULT))
         val allowed=Build.VERSION.SDK_INT<33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED
+        val tint=notificationColor(context)
         if(allowed && manager.areNotificationsEnabled()) notices.forEach { n ->
             if(n.key !in delivered) {
                 val intent=Intent(context,EventEditorActivity::class.java).putExtra("event_id",n.event.id).setData(android.net.Uri.parse("ngayden://reminder/${n.event.id}"))
@@ -41,7 +47,7 @@ object ReminderScheduler {
                 val date=n.target.atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm",Locale.ROOT))
                 val text=if(n.offset==0L) tr("Đã đến ngày hẹn · %s",date) else tr("Sắp đến ngày hẹn · %s",date)
                 val notification=Notification.Builder(context,CHANNEL).setSmallIcon(R.drawable.ic_notification).setContentTitle((n.event.iconText+" "+n.event.title).trim())
-                    .apply { PhotoStorage.bitmap(context,n.event.iconImage)?.let { setLargeIcon(it) } }
+                    .apply { tint?.let { setColor(it) };PhotoStorage.bitmap(context,n.event.iconImage)?.let { setLargeIcon(it) } }
                     .setContentText(text).setStyle(Notification.BigTextStyle().bigText(text+if(n.event.notes.isNotBlank()) "\n"+n.event.notes else ""))
                     .setContentIntent(tap).setAutoCancel(true).build()
                 try { manager.notify(n.key.hashCode(),notification);delivered.add(n.key) } catch(_:SecurityException) { /* Permission may be revoked during delivery. */ }
