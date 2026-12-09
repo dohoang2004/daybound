@@ -980,7 +980,7 @@ object WidgetRenderer {
         val showBar=e!=null && progressBar && h>=100f && (style==WidgetStyle.SINGLE || style==WidgetStyle.RING || (style==WidgetStyle.HERO && featured))
         if(e==null) {
             val m=outerMargin(w,h)
-            drawRegion(c,TextRegion(tr("Ngày Đến"),RectF(m,m,w-m,m+textHeight(max(14f,minText),true)),max(14f,minText),true),titleInk)
+            drawRegion(c,TextRegion(tr("Daybound"),RectF(m,m,w-m,m+textHeight(max(14f,minText),true)),max(14f,minText),true),titleInk)
             if(h>65) drawRegion(c,TextRegion(tr("Chạm để chọn sự kiện"),RectF(m,m+24f,w-m,m+24f+textHeight(minText)),minText),secondary)
         } else if(style==WidgetStyle.RING) {
             val ring=ringLayout(e,w,h,liveSeconds,minText,clock,numberFont,progressBar=showBar)

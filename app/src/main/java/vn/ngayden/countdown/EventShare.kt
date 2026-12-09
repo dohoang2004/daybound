@@ -37,7 +37,7 @@ object EventShare {
     private inline fun <T> parsing(block:()->T):T = try { block() }
         catch(e:org.json.JSONException) { damaged(e) } catch(e:java.io.IOException) { damaged(e) } catch(e:java.time.DateTimeException) { damaged(e) }
     fun decodePayload(value:String):Event {
-        require(value.startsWith(PREFIX)) { tr("Đây không phải mã QR sự kiện Ngày Đến") }
+        require(value.startsWith(PREFIX)) { tr("Đây không phải mã QR sự kiện Daybound") }
         require(value.length<=2400) { tr("Mã QR quá dài") }
         val zipped=runCatching { Base64.decode(value.removePrefix(PREFIX),Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING) }.getOrElse { damaged(it) }
         val raw=parsing { InflaterInputStream(ByteArrayInputStream(zipped)).use { input ->
@@ -59,7 +59,7 @@ object EventShare {
                         val bitmap=qr(event)
                         ReferenceUi.sheet(activity,tr("Mã QR sự kiện")) { body,_ ->
                             body.addView(ImageView(activity).apply { setImageBitmap(bitmap);scaleType=ImageView.ScaleType.FIT_CENTER;contentDescription=tr("Mã QR của %s",event.title) },LinearLayout.LayoutParams(-1,ReferenceUi.dp(activity,300f)))
-                            ReferenceUi.help(body,tr("Mở bằng Ngày Đến để nhập sự kiện. Ảnh nền được chuyển qua tệp sao lưu."))
+                            ReferenceUi.help(body,tr("Mở bằng Daybound để nhập sự kiện. Ảnh nền được chuyển qua tệp sao lưu."))
                             ReferenceUi.row(ReferenceUi.group(body),tr("Chia sẻ mã QR"),color=ReferenceUi.ACCENT) { shareBitmap(activity,bitmap,event.title) }
                         }
                     }

@@ -167,7 +167,7 @@ class MainActivity:Screen() {
                 ))
             }
         },LinearLayout.LayoutParams(dp(44),dp(44)))
-        top.addView(View(this).apply { contentDescription=tr("Ngày Đến") },LinearLayout.LayoutParams(0,1,1f))
+        top.addView(View(this).apply { contentDescription=tr("Daybound") },LinearLayout.LayoutParams(0,1,1f))
         top.addView(CircleAction(this,"⚙",circleBg,gearTint,circleBorder).apply { text=tr("Cài đặt");setOnClickListener { showSettings() } },LinearLayout.LayoutParams(dp(44),dp(44)))
         root.addView(top);root.space(18)
         root.addView(text(tr("Sự kiện của bạn"),32f,bold=true).apply { maxLines=1;ellipsize=TextUtils.TruncateAt.END;setPadding(dp(4),0,0,0) });root.space(18)
@@ -411,7 +411,7 @@ class MainActivity:Screen() {
                 ReferenceUi.row(range,tr("Ngày kết thúc"),Countdown.formatDate(importEnd),"▦",accent) {
                     ReferenceUi.date(this,tr("Ngày kết thúc"),importEnd) { date -> importEnd=date;if(importStart>date) importStart=date;runCatching { render(true) }.onFailure { error(it) } }
                 }
-                ReferenceUi.help(body,tr("Các mốc trùng hoặc đã có trong Ngày Đến được bỏ qua. Mỗi lần lặp được nhập thành một sự kiện riêng."))
+                ReferenceUi.help(body,tr("Các mốc trùng hoặc đã có trong Daybound được bỏ qua. Mỗi lần lặp được nhập thành một sự kiện riêng."))
                 if(candidates.isEmpty()) ReferenceUi.note(body,if(sources.isEmpty()) tr("Không tìm thấy lịch có thể đọc trên thiết bị.") else tr("Không có mốc mới trong khoảng ngày này. Hãy chọn lịch hoặc thay đổi ngày."))
                 else {
                     val chooseAll=ReferenceUi.group(body)
@@ -450,7 +450,7 @@ class MainActivity:Screen() {
                     }
                 }
                 val widgets=WidgetEngine.active(this)
-                if(widgets.isEmpty()) ReferenceUi.note(body,tr("Chưa có widget. Thêm widget hoặc chọn Ngày Đến trong bộ chọn Tiện ích trên màn hình chính."))
+                if(widgets.isEmpty()) ReferenceUi.note(body,tr("Chưa có widget. Thêm widget hoặc chọn Daybound trong bộ chọn Tiện ích trên màn hình chính."))
                 else {
                     ReferenceUi.section(body,tr("Widget đang dùng"))
                     val group=ReferenceUi.group(body)
@@ -514,9 +514,9 @@ class MainActivity:Screen() {
     }
     private fun help() {
         ReferenceUi.showMessage(this,tr("Widget trên OPPO"),
-            tr("Để thêm widget, chụm hai ngón trên màn hình chính, mở Tiện ích rồi chọn Ngày Đến.\n\n")+
+            tr("Để thêm widget, chụm hai ngón trên màn hình chính, mở Tiện ích rồi chọn Daybound.\n\n")+
                 tr("Để chỉnh widget đã thêm, nhấn giữ widget rồi chọn Sửa tiện ích nếu launcher có mục này. ")+
-                tr("Bạn cũng có thể mở Ngày Đến → Menu → Widget hoặc bật Chạm để mở cài đặt widget."))
+                tr("Bạn cũng có thể mở Daybound → Menu → Widget hoặc bật Chạm để mở cài đặt widget."))
     }
     private fun showSettings() {
         themedSheet("settings",tr("Cài đặt")) { body,_,_ ->
@@ -563,7 +563,7 @@ class MainActivity:Screen() {
             ReferenceUi.section(body,tr("Nhập và sao lưu"))
             val data=ReferenceUi.group(body)
             ReferenceUi.row(data,tr("Chọn các mốc trong lịch máy"),icon="▦",color=accent) { requestCalendarImport() }
-            ReferenceUi.row(data,tr("Nhập bản sao lưu Ngày Đến"),icon="↓",color=accent) {
+            ReferenceUi.row(data,tr("Nhập bản sao lưu Daybound"),icon="↓",color=accent) {
                 ReferenceUi.confirm(this,tr("Nhập bản sao lưu"),tr("Các sự kiện nhập được thêm thành bản mới; dữ liệu đang có được giữ lại."),tr("Chọn file"),false) {
                     startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { type="application/json";addCategory(Intent.CATEGORY_OPENABLE) },62)
                 }

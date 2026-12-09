@@ -34,6 +34,8 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("official") ?: signingConfigs.getByName("debug")
         }
+        // -PofficialDebug: debug build with the official key, to move app data onto a release install.
+        if (project.hasProperty("officialDebug")) getByName("debug") { signingConfig = signingConfigs.findByName("official") }
     }
     testOptions { unitTests { isIncludeAndroidResources = true } }
     lint { abortOnError = true }

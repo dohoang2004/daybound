@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Ngày Đến</string>
+    <string name="app_name">Daybound</string>
     <string name="configure_widget">Chọn sự kiện</string>
     <string name="widget_description">Ngày bạn mong chờ, ngay trên màn hình chính.</string>
     <string name="widget_2x2">Một ngày đáng nhớ</string>

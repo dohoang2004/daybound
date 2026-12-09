@@ -1,6 +1,6 @@
 [English](README.md) | **Tiếng Việt**
 
-# Ngày Đến (Daybound) — đếm ngược ngày quan trọng cho Android
+# Daybound (Ngày Đến) — đếm ngược ngày quan trọng cho Android
 
 Ngày Đến giúp bạn theo dõi những ngày đáng nhớ: sinh nhật, ngày lương, chuyến đi, lễ Tết, hạn thanh toán. Mỗi sự kiện có màu, biểu tượng và họa tiết riêng, hiện ngay trên màn hình chính bằng widget đủ mọi cỡ.
 
