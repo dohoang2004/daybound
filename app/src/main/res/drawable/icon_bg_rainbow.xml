@@ -1,0 +1,9 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- 6 equal 12-unit bands across the 18..90 safe zone; top and bottom extend into the bleed. -->
+    <path android:fillColor="#FF3B30" android:pathData="M0,0h108v30h-108z" />
+    <path android:fillColor="#FF9500" android:pathData="M0,30h108v12h-108z" />
+    <path android:fillColor="#FFCC00" android:pathData="M0,42h108v12h-108z" />
+    <path android:fillColor="#34C759" android:pathData="M0,54h108v12h-108z" />
+    <path android:fillColor="#007AFF" android:pathData="M0,66h108v12h-108z" />
+    <path android:fillColor="#AF52DE" android:pathData="M0,78h108v30h-108z" />
+</vector>

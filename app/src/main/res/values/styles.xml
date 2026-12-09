@@ -1,0 +1,24 @@
+<resources>
+    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#0A84FF</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+    <style name="EditorTheme" parent="AppTheme">
+        <item name="android:windowIsTranslucent">true</item><item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@style/ReferenceActivityAnimation</item>
+    </style>
+    <style name="ReferenceActivityAnimation">
+        <item name="android:activityOpenEnterAnimation">@anim/reference_sheet_enter</item><item name="android:activityOpenExitAnimation">@anim/reference_stay</item>
+        <item name="android:activityCloseEnterAnimation">@anim/reference_stay</item><item name="android:activityCloseExitAnimation">@anim/reference_sheet_exit</item>
+    </style>
+    <!-- Brand: one blue; the alternate launcher icons only change the plate. -->
+    <color name="icon_background">#1468F0</color>
+    <color name="icon_ocean">#0F7C8C</color>
+    <color name="icon_night">#0B0B0D</color>
+    <color name="icon_rose">#E0365C</color>
+</resources>

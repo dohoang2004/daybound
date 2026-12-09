@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">Daybound</string>
+    <string name="configure_widget">Choose events</string>
+    <string name="widget_description">The days you look forward to, right on your home screen.</string>
+    <string name="widget_2x2">One special day</string>
+    <string name="widget_2x1">Compact bar</string>
+    <string name="widget_2x4">Tall card</string>
+    <string name="widget_3x2">Wide card</string>
+    <string name="widget_3x1">Wide bar</string>
+    <string name="widget_3x3">Coming up</string>
+    <string name="widget_3x4">Vertical list</string>
+    <string name="widget_4x4">Overview board</string>
+    <string name="widget_loading">Preparing events…</string>
+    <string name="shortcut_widget_settings">Widget settings</string>
+</resources>

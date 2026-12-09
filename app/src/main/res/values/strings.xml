@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">Daybound</string>
+    <string name="configure_widget">Chọn sự kiện</string>
+    <string name="widget_description">Ngày bạn mong chờ, ngay trên màn hình chính.</string>
+    <string name="widget_2x2">Một ngày đáng nhớ</string>
+    <string name="widget_2x1">Thanh gọn</string>
+    <string name="widget_2x4">Thẻ dọc</string>
+    <string name="widget_3x2">Thẻ ngang</string>
+    <string name="widget_3x1">Thanh ngang</string>
+    <string name="widget_3x3">Những ngày sắp tới</string>
+    <string name="widget_3x4">Danh sách dọc</string>
+    <string name="widget_4x4">Bảng tổng hợp</string>
+    <string name="widget_loading">Đang chuẩn bị sự kiện…</string>
+    <string name="shortcut_widget_settings">Cài đặt widget</string>
+</resources>

@@ -1,0 +1,234 @@
+package vn.ngayden.countdown
+
+import android.app.Dialog
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.os.Bundle
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.*
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
+import java.io.File
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[35],qualifiers="w393dp-h852dp-xxhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class UserFeaturesUiTest {
+    private val app get()=RuntimeEnvironment.getApplication()
+    private fun views(root:View):List<View> = listOf(root)+if(root is ViewGroup) (0 until root.childCount).flatMap { views(root.getChildAt(it)) } else emptyList()
+    private fun rowText(view:View)=when(view) { is Button -> view.text.toString();is ReferenceRow -> view.text.toString();else -> "" }
+    private fun button(root:View,prefix:String)=views(root).first { (it is Button || it is ReferenceRow) && rowText(it).startsWith(prefix) }
+    private fun settle() { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400)) }
+    private fun latest():Dialog { settle();return ShadowDialog.getLatestDialog() }
+    private fun dialogRoot()=latest().window!!.decorView
+    private fun screenshot(root:View,name:String,extraDir:File?=null) {
+        settle();root.measure(View.MeasureSpec.makeMeasureSpec(1179,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(2556,View.MeasureSpec.EXACTLY));root.layout(0,0,1179,2556)
+        val bitmap=Bitmap.createBitmap(1179,2556,Bitmap.Config.ARGB_8888);root.draw(Canvas(bitmap))
+        val dir=File("build/test-evidence").apply { mkdirs() };File(dir,name).outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) }
+        extraDir?.apply { mkdirs() }?.let { File(it,name).outputStream().use { out -> bitmap.compress(Bitmap.CompressFormat.PNG,100,out) } }
+    }
+    private fun evidenceDir()=File(System.getenv("TEMP") ?: System.getProperty("java.io.tmpdir"),"ngayden-0.8.0-I2")
+    @Before fun clear() { app.getSharedPreferences("ngayden_v1",Context.MODE_PRIVATE).edit().clear().commit() }
+
+    @Test fun userCanChooseCustomHexRepeatAndWeeksThenSaveThem() {
+        Robolectric.buildActivity(EventEditorActivity::class.java).setup().use { controller ->
+            val activity=controller.get();val root=activity.window.decorView
+            views(root).filterIsInstance<EditText>().first().setText("Lịch lặp tùy chỉnh")
+            button(root,"Định dạng").performClick();val format=dialogRoot()
+            views(format).filterIsInstance<Switch>().first { it.text.toString()=="Đơn vị tùy chỉnh" }.isChecked=true
+            views(format).filterIsInstance<Switch>().first { it.text.toString()=="Tuần" }.isChecked=true
+            button(format,"Xong").performClick();settle()
+            button(root,"Lặp lại").performClick();button(dialogRoot(),"Tùy chỉnh").performClick()
+            val repeat=dialogRoot();val pickers=views(repeat).filterIsInstance<NumberPicker>();pickers[0].value=2;pickers[1].value=3
+            button(repeat,"Xong").performClick();settle()
+            button(root,"Màu đầu").performClick();val color=dialogRoot()
+            views(color).filterIsInstance<EditText>().first().setText("#11AA66");button(color,"Áp dụng").performClick();settle()
+            button(root,"Màu cuối").performClick();val end=dialogRoot()
+            views(end).filterIsInstance<EditText>().first().setText("#2255DD");button(end,"Áp dụng").performClick();settle()
+            controller.recreate();val recreated=controller.get().window.decorView
+            assertTrue(rowText(button(recreated,"Lặp lại")).contains("2 tháng"))
+            assertTrue(rowText(button(recreated,"Định dạng")).contains("Tùy chỉnh"))
+            button(recreated,"Lưu sự kiện").performClick()
+            val saved=EventStore(app).events().first { it.title=="Lịch lặp tùy chỉnh" }
+            assertEquals(RepeatUnit.MONTHS,saved.repeat);assertEquals(2,saved.interval);assertEquals(DisplayMode.CUSTOM,saved.display);assertEquals(setOf(CountUnit.WEEKS),saved.units)
+            assertEquals(Color.parseColor("#11AA66"),saved.colorStart);assertEquals(Color.parseColor("#2255DD"),saved.colorEnd)
+            val bitmap=WidgetRenderer.render(listOf(saved),280f,180f,context=app)
+            val dir=File("build/test-evidence").apply { mkdirs() };File(dir,"custom-color-weeks.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) }
+        }
+    }
+    @Test fun userCanAddAnotherDateFromTheDateList() {
+        Robolectric.buildActivity(EventEditorActivity::class.java).setup().use { controller ->
+            val root=controller.get().window.decorView
+            views(root).filterIsInstance<EditText>().first().setText("Nhiều ngày hẹn")
+            button(root,"Nhiều mốc ngày").performClick();val dates=dialogRoot()
+            val target=LocalDate.now().plusDays(14).withDayOfMonth(25)
+            views(dates).first { it.tag=="calendar_$target" }.performClick()
+            button(dates,"Áp dụng").performClick();settle();button(root,"Lưu sự kiện").performClick()
+            assertEquals(listOf(target),EventStore(app).events().first { it.title=="Nhiều ngày hẹn" }.extraDates)
+        }
+    }
+    @Test fun widgetConfiguratorLetsUserSelectManyEventsAndGridLayout() {
+        val store=EventStore(app)
+        val a=store.save(Event(0,"Nhận lương",LocalDate.now().plusDays(2)));val b=store.save(Event(0,"Chuyến đi",LocalDate.now().plusDays(8)))
+        val manager=AppWidgetManager.getInstance(app);val shadow=shadowOf(manager)
+        val id=shadow.createWidget(Widget4x4::class.java,R.layout.widget_countdown)
+        shadow.putWidgetInfo(id,AppWidgetProviderInfo().apply { provider=ComponentName(app,Widget4x4::class.java) })
+        manager.updateAppWidgetOptions(id,Bundle().apply { putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,396);putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,124) })
+        Robolectric.buildActivity(WidgetConfigureActivity::class.java,Intent(app,WidgetConfigureActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id)).setup().use { controller ->
+            val root=controller.get().window.decorView
+            assertTrue("Widget configurator must not contain any CheckBox",views(root).filterIsInstance<CheckBox>().isEmpty())
+            val picker=views(root).first { it.tag=="widget_event_picker" }
+            assertEquals(View.GONE,picker.visibility)
+            val autoSwitch=views(root).filterIsInstance<Switch>().first { it.text.toString()=="Tự lấy tất cả sự kiện" }
+            autoSwitch.isChecked=false;settle()
+            assertEquals(View.VISIBLE,picker.visibility)
+            val rows=views(picker).filterIsInstance<ReferenceRow>()
+            val rowA=rows.first { it.titleView.text.toString().contains("Nhận lương") }
+            val rowB=rows.first { it.titleView.text.toString().contains("Chuyến đi") }
+            // Keep only a and b selected (preselection may include all visible slots).
+            rows.forEach { row ->
+                val want=row===rowA || row===rowB
+                if(row.isSelected!=want) row.performClick()
+            }
+            assertTrue(rowA.isSelected);assertEquals(View.VISIBLE,rowA.checkView.visibility)
+            assertTrue(rowB.isSelected);assertEquals(View.VISIBLE,rowB.checkView.visibility)
+            // Tapping a row toggles selected and checkmark.
+            rowB.performClick()
+            assertFalse(rowB.isSelected);assertEquals(View.GONE,rowB.checkView.visibility)
+            rowB.performClick()
+            assertTrue(rowB.isSelected);assertEquals(View.VISIBLE,rowB.checkView.visibility)
+            screenshot(root,"widget-event-picker.png",evidenceDir())
+            button(root,"Bố cục").performClick()
+            val chooser=dialogRoot()
+            button(chooser,WidgetStyle.GRID.label).performClick()
+            screenshot(chooser,"widget-layout-chooser.png")
+            button(chooser,"Áp dụng").performClick();settle()
+            screenshot(root,"widget-configurator.png")
+            val image=views(root).filterIsInstance<ImageView>().first { it.tag=="widget_config_preview" }
+            assertEquals(396f/124f,image.width.toFloat()/image.height,.03f)
+            button(root,"Lưu widget").performClick()
+            assertEquals(listOf(a.id,b.id),store.config(id).ids);assertEquals(WidgetStyle.GRID,store.config(id).style)
+        }
+    }
+
+    @Test fun widgetEventPickerHidesWhenAutoEnabledAndFormatsReadableSubtitle() {
+        val zone=ZoneId.of("Asia/Ho_Chi_Minh")
+        val clock=Clock.fixed(Instant.parse("2026-12-09T00:00:00Z"),zone) // 07:00 local
+        val soon=Event(1,"Gặp mặt",LocalDate.of(2026,12,10),time=LocalTime.of(0,13))
+        assertEquals("10.12.2026 · 00:13 · còn 17 giờ 13 phút",WidgetConfigureActivity.eventPickerSubtitle(soon,clock))
+
+        val store=EventStore(app)
+        store.save(Event(0,"Hạn chót",LocalDate.now().plusDays(3)))
+        val manager=AppWidgetManager.getInstance(app);val shadow=shadowOf(manager)
+        val id=shadow.createWidget(Widget2x2::class.java,R.layout.widget_countdown)
+        shadow.putWidgetInfo(id,AppWidgetProviderInfo().apply { provider=ComponentName(app,Widget2x2::class.java) })
+        Robolectric.buildActivity(WidgetConfigureActivity::class.java,Intent(app,WidgetConfigureActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id)).setup().use { controller ->
+            val root=controller.get().window.decorView
+            val picker=views(root).first { it.tag=="widget_event_picker" }
+            val autoSwitch=views(root).filterIsInstance<Switch>().first { it.text.toString()=="Tự lấy tất cả sự kiện" }
+            assertEquals(View.GONE,picker.visibility)
+            autoSwitch.isChecked=false;settle()
+            assertEquals(View.VISIBLE,picker.visibility)
+            assertTrue("Turning off auto should preselect visible widget events",views(picker).filterIsInstance<ReferenceRow>().any { it.isSelected })
+            autoSwitch.isChecked=true;settle()
+            assertEquals(View.GONE,picker.visibility)
+        }
+    }
+
+    @Test fun appearanceSettingsShowPreviewsAndAppIconGridMatchesManifest() {
+        val pm=app.packageManager
+        val flags=PackageManager.GET_ACTIVITIES or PackageManager.MATCH_DISABLED_COMPONENTS
+        val info=pm.getPackageInfo(app.packageName,flags)
+        val launcherAliases=info.activities.orEmpty().filter { it.name.startsWith("${app.packageName}.Launcher") }
+        assertEquals(12,AppAppearance.aliases.size)
+        assertEquals(12,AppAppearance.mipmaps.size)
+        assertEquals(12,AppAppearance.labels.size)
+        assertEquals(12,launcherAliases.size)
+        assertEquals(AppAppearance.aliases.map { "${app.packageName}.$it" }.toSet(),launcherAliases.map { it.name }.toSet())
+        val enabledByDefault=launcherAliases.filter { it.enabled }
+        assertEquals(listOf("${app.packageName}.LauncherDefault"),enabledByDefault.map { it.name })
+        launcherAliases.forEach { alias ->
+            assertTrue("Missing mipmap icon for ${alias.name}",alias.icon!=0)
+            assertNotNull("Drawable must load for ${alias.name}",app.getDrawable(alias.icon))
+        }
+        AppAppearance.mipmaps.forEach { res ->
+            assertNotNull("AppAppearance mipmap must load",app.getDrawable(res))
+        }
+
+        val store=EventStore(app)
+        store.save(Event(0,"Du lịch Đà Lạt",LocalDate.now().plusDays(12),palette=2,icon="✈️"))
+        Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
+            val root=controller.get().window.decorView
+            button(root,"Cài đặt").performClick()
+            val settings=dialogRoot()
+
+            // Accent colour sheet: coloured labels, preview dots, coloured check.
+            button(settings,"Màu nhấn").performClick()
+            val accentSheet=dialogRoot()
+            val accentRows=views(accentSheet).filterIsInstance<ReferenceRow>()
+            assertEquals(ReferenceUi.ACCENTS.size,accentRows.size)
+            accentRows.forEachIndexed { idx,row ->
+                assertEquals(ReferenceUi.ACCENTS[idx].second,row.titleView.currentTextColor)
+                assertTrue(views(row).filterIsInstance<ImageView>().isNotEmpty())
+            }
+            assertEquals(ReferenceUi.ACCENTS[0].second,accentRows[0].checkView.currentTextColor)
+            screenshot(accentSheet,"accent-color-sheet.png",evidenceDir())
+            latest().dismiss();settle()
+
+            // App theme sheet: 3 preview tiles.
+            button(settings,"Giao diện app").performClick()
+            val appThemeSheet=dialogRoot()
+            val appThemeRows=views(appThemeSheet).filterIsInstance<ReferenceRow>()
+            assertEquals(AppTheme.entries.size,appThemeRows.size)
+            assertTrue(appThemeRows.all { views(it).filterIsInstance<ImageView>().isNotEmpty() })
+            screenshot(appThemeSheet,"app-theme-sheet.png",evidenceDir())
+            latest().dismiss();settle()
+
+            // New widget background sheet: preview tiles for all WidgetThemes.
+            button(settings,"Nền widget mới").performClick()
+            val widgetThemeSheet=dialogRoot()
+            val widgetThemeRows=views(widgetThemeSheet).filterIsInstance<ReferenceRow>()
+            assertEquals(WidgetTheme.entries.size,widgetThemeRows.size)
+            assertTrue(widgetThemeRows.all { views(it).filterIsInstance<ImageView>().isNotEmpty() })
+            screenshot(widgetThemeSheet,"widget-theme-sheet.png",evidenceDir())
+            latest().dismiss();settle()
+
+            // App icon grid sheet: 12 tiles in 3 columns, tap switches selection.
+            button(settings,"Biểu tượng ứng dụng").performClick()
+            val iconSheet=dialogRoot()
+            val tiles=AppAppearance.aliases.map { alias -> views(iconSheet).first { it.tag=="app_icon_$alias" } }
+            assertEquals(12,tiles.size)
+            assertTrue(tiles[0].isSelected)
+            assertFalse(tiles[4].isSelected)
+            screenshot(iconSheet,"app-icon-grid.png",evidenceDir())
+            tiles[4].performClick()
+            assertTrue(tiles[4].isSelected)
+            assertFalse(tiles[0].isSelected)
+            assertEquals(4,AppAppearance.selected(controller.get()))
+        }
+    }
+}
