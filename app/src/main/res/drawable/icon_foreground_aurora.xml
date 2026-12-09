@@ -1,0 +1,49 @@
+<!-- Daybound aurora mark: the ring of days warms from blue through red-orange to cream as it meets the glowing day dot. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Ring arc with sweep gradient along the 280-degree path (blue -> orange-red -> cream) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M72.93,52.34A19,19 0 1,1 55.66,35.07"
+        android:strokeLineCap="round"
+        android:strokeWidth="6.5">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="sweep"
+                android:centerX="54"
+                android:centerY="54">
+                <item android:offset="0.0" android:color="#2F6BFF" />
+                <item android:offset="0.16" android:color="#2F6BFF" />
+                <item android:offset="0.40" android:color="#FF4A2A" />
+                <item android:offset="0.60" android:color="#FF9663" />
+                <item android:offset="0.76" android:color="#FFE9D6" />
+                <item android:offset="0.82" android:color="#FFE9D6" />
+                <item android:offset="0.88" android:color="#2F6BFF" />
+                <item android:offset="0.95" android:color="#2F6BFF" />
+                <item android:offset="1.0" android:color="#2F6BFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Soft radial cream halo behind the dot (r=9.5) -->
+    <path android:pathData="M57.94,40.56a9.5,9.5 0 1,0 19,0a9.5,9.5 0 1,0 -19,0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="67.44"
+                android:centerY="40.56"
+                android:gradientRadius="9.5">
+                <item android:offset="0.0" android:color="#D9FFE9D6" />
+                <item android:offset="0.48" android:color="#66FFE9D6" />
+                <item android:offset="1.0" android:color="#00FFE9D6" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Glowing day dot -->
+    <path
+        android:fillColor="#FFF4EA"
+        android:pathData="M62.94,40.56a4.5,4.5 0 1,0 9,0a4.5,4.5 0 1,0 -9,0Z" />
+</vector>

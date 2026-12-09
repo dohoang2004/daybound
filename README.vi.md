@@ -61,6 +61,7 @@ Chạy trên mọi điện thoại và máy tính bảng **Android 8.0 trở lê
 
 | Bản | Thay đổi |
 | --- | --- |
+| 0.1.1 | Icon mới: vòng các ngày phát sáng xanh, đỏ, kem trên nền đen. |
 | 0.1.0 | Bản công khai đầu tiên: widget đếm ngược 8 cỡ, 7 bố cục, 13 bảng màu, gradient và hoa văn, sự kiện lặp lại, nhắc nhở, chia sẻ bằng mã QR, sao lưu và khôi phục, tiếng Anh và tiếng Việt. |
 
 ## Dành cho nhà phát triển

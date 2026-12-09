@@ -61,6 +61,7 @@ Runs on phones and tablets with **Android 8.0 or later**. No account, no ads, no
 
 | Version | Changes |
 | --- | --- |
+| 0.1.1 | New app icon: the ring of days glows blue to red to cream on black. |
 | 0.1.0 | First public release: countdown widgets in 8 sizes and 7 layouts, 13 palettes, gradients and patterns, repeating events, reminders, QR sharing, backup and restore, English and Vietnamese. |
 
 ## Building from source
