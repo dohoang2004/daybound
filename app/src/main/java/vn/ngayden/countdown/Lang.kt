@@ -186,7 +186,7 @@ object Lang {
         "Giao diện widget" to "Widget appearance","Màu nền tự chọn" to "Custom background","Màu nền tự chọn\n%s" to "Custom background\n%s",
         "Độ đậm nền" to "Background opacity","Viền" to "Border","Viền\n%s" to "Border\n%s","Phông số" to "Number font","Phông số\n%s" to "Number font\n%s","Thanh tiến độ" to "Progress bar","Thanh tiến độ\n%s" to "Progress bar\n%s",
         // Patterns
-        "Sọc chéo" to "Stripes","Chấm bi" to "Dots","Vòng tròn" to "Circles","Sóng" to "Waves","Răng cưa" to "Zigzag","Dấu cộng" to "Plus signs",
+        "Sọc chéo" to "Stripes","Chấm bi" to "Dots","Vòng tròn" to "Circles","Sóng" to "Waves","Răng cưa" to "Zigzag","Mép tem" to "Stamp edge","Dấu cộng" to "Plus signs",
         "Lấp lánh" to "Sparkles","Tổ ong" to "Honeycomb","Tết" to "Lunar New Year","Giáng sinh" to "Christmas","Sinh nhật" to "Birthday",
         "Trung thu" to "Mid-Autumn","Năm mới" to "New Year","Tuyết" to "Snow","Sao" to "Stars","Hoa" to "Flowers",
     )

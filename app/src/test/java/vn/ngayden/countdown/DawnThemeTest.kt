@@ -97,8 +97,8 @@ class DawnThemeTest {
             val bmp=WidgetRenderer.render(events,size.width,size.height,config,context)
             assertTrue("Widget ${preset.name} must render non-empty",bmp.width>0 && bmp.height>0)
             if(plan.slots.size<=1) {
-                // Single-event Dawn widget has cream perforated paper border and dark eclipse interior.
-                assertTrue("Single Dawn widget ${preset.name} should have cream stamp frame",Color.luminance(bmp.getPixel(2,2))>.7f)
+                // Single-event Dawn widget has smooth cream paper border (holes punched inside) and dark eclipse interior.
+                assertTrue("Single Dawn widget ${preset.name} should have cream stamp frame",(bmp.width/3 until bmp.width*2/3).any { Color.luminance(bmp.getPixel(it,1))>.7f })
                 var darkPixels=0;var totalSampled=0
                 val x0=bmp.width/6;val x1=bmp.width*5/6;val y0=bmp.height/6;val y1=bmp.height*5/6
                 var y=y0
@@ -522,7 +522,7 @@ class DawnThemeTest {
             context
         )
         assertTrue(dawnWidget.width>0 && dawnWidget.height>0)
-        assertTrue("Stamp widget border should be cream paper",Color.luminance(dawnWidget.getPixel(2,2))>0.7f)
+        assertTrue("Stamp widget border should be cream paper",(dawnWidget.width/3 until dawnWidget.width*2/3).any { Color.luminance(dawnWidget.getPixel(it,1))>0.7f })
         dawnWidget.recycle()
     }
 }

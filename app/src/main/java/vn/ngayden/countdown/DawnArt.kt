@@ -747,51 +747,28 @@ object DawnArt {
         canvas.drawPath(path, paint)
     }
 
-    /** Builds a postage-stamp outline with semicircular perforations along all four edges. */
+    /**
+     * Postage-stamp outline: smooth rounded paper with a row of small round holes punched just inside
+     * each edge. The silhouette stays clean (no notches cut into the edge); holes are CCW circles, so
+     * clipping with this path (non-zero winding) leaves them see-through like real perforations.
+     */
     fun stampPerforatedPath(w: Float, h: Float, notchR: Float, pitch: Float): Path {
         val p = Path()
-        if (w <= notchR * 4 || h <= notchR * 4) {
-            p.addRect(0f, 0f, w, h, Path.Direction.CW)
-            return p
-        }
+        val radius = (notchR * 4.5f).coerceAtMost(minOf(w, h) * 0.12f)
+        p.addRoundRect(RectF(0f, 0f, w, h), radius, radius, Path.Direction.CW)
+        val inset = notchR * 1.15f
+        val holeR = notchR * 0.5f
+        if (w <= radius * 2 + pitch || h <= radius * 2 + pitch) return p
         val step = pitch.coerceAtLeast(notchR * 2.4f)
-        val countX = ((w - step) / step).toInt().coerceAtLeast(2)
-        val spacingX = (w - step) / countX
-        val startX = step / 2f
-        val countY = ((h - step) / step).toInt().coerceAtLeast(2)
-        val spacingY = (h - step) / countY
-        val startY = step / 2f
-        val arc = RectF()
-
-        p.moveTo(0f, 0f)
-        for (i in 0..countX) {
-            val cx = startX + i * spacingX
-            p.lineTo(cx - notchR, 0f)
-            arc.set(cx - notchR, -notchR, cx + notchR, notchR)
-            p.arcTo(arc, 180f, -180f, false)
+        // Holes run between the rounded corners so the row never touches the curve.
+        fun row(length: Float, place: (Float) -> Unit) {
+            val span = length - radius * 2
+            val count = (span / step).toInt().coerceAtLeast(1)
+            val gap = span / count
+            for (i in 0..count) place(radius + i * gap)
         }
-        p.lineTo(w, 0f)
-        for (i in 0..countY) {
-            val cy = startY + i * spacingY
-            p.lineTo(w, cy - notchR)
-            arc.set(w - notchR, cy - notchR, w + notchR, cy + notchR)
-            p.arcTo(arc, 270f, -180f, false)
-        }
-        p.lineTo(w, h)
-        for (i in countX downTo 0) {
-            val cx = startX + i * spacingX
-            p.lineTo(cx + notchR, h)
-            arc.set(cx - notchR, h - notchR, cx + notchR, h + notchR)
-            p.arcTo(arc, 0f, -180f, false)
-        }
-        p.lineTo(0f, h)
-        for (i in countY downTo 0) {
-            val cy = startY + i * spacingY
-            p.lineTo(0f, cy + notchR)
-            arc.set(-notchR, cy - notchR, notchR, cy + notchR)
-            p.arcTo(arc, 90f, -180f, false)
-        }
-        p.close()
+        row(w) { x -> p.addCircle(x, inset, holeR, Path.Direction.CCW); p.addCircle(x, h - inset, holeR, Path.Direction.CCW) }
+        row(h) { y -> p.addCircle(inset, y, holeR, Path.Direction.CCW); p.addCircle(w - inset, y, holeR, Path.Direction.CCW) }
         return p
     }
 

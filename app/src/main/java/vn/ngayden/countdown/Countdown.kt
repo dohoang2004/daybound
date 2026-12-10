@@ -23,7 +23,7 @@ enum class GlassStyle(val vi:String) { EVEN("Đều"),VIGNETTE("Vignette"),BOTTO
 enum class GlassSheen(val vi:String) { NONE("Không"),SOFT("Dịu"),RIM("Viền sáng");val label get()=tr(vi) }
 enum class GradientStyle(val vi:String) { DIAGONAL("Chéo"),VERTICAL("Dọc"),HORIZONTAL("Ngang"),RADIAL("Toả tròn"),SOLID("Màu đơn"),TRI("Ba màu"),MESH("Lưới màu"),AURORA("Cực quang"),SWEEP("Xoay vòng"),STAMP("Tem");val label get()=tr(vi) }
 enum class NumberFont(val vi:String) { DEFAULT("Mặc định"),LIGHT("Mảnh"),CONDENSED("Gọn"),SERIF("Có chân"),MONO("Đơn cách"),STAMP("Tem");val label get()=tr(vi) }
-enum class WidgetBorder(val vi:String) { NONE("Không"),THIN("Viền mảnh"),STAMP("Răng cưa");val label get()=tr(vi) }
+enum class WidgetBorder(val vi:String) { NONE("Không"),THIN("Viền mảnh"),STAMP("Mép tem");val label get()=tr(vi) }
 enum class ProgressStyle(val vi:String) { NONE("Không"),BAR("Thanh"),CONSTELLATION("Chòm sao");val label get()=tr(vi) }
 enum class PhotoFrame(val vi:String) { ROUNDED("Bo góc"),STAMP("Tem");val label get()=tr(vi) }
 enum class ShareStyle(val vi:String) { CARD("Thẻ vuông"),STAMP("Tem");val label get()=tr(vi) }
