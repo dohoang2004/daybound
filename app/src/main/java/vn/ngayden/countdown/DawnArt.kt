@@ -1,21 +1,26 @@
 package vn.ngayden.countdown
 
 import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.*
 import android.graphics.drawable.Drawable
 import android.os.Build
+import android.os.SystemClock
 import android.view.View
 import java.time.Clock
 import java.time.LocalDate
+import java.util.Collections
+import java.util.WeakHashMap
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 
-/** Shared procedural renderer and visual motifs for the Dawn ("Bình minh") theme. */
+/** Shared procedural renderer and visual motifs for the Dawn ("Bình minh — Đĩa lệch") theme. */
 object DawnArt {
     const val BG = 0xFF050507.toInt()
     const val BLUE = 0xFF2F6BFF.toInt()
@@ -29,9 +34,39 @@ object DawnArt {
     val ACCENT_GRADIENT = intArrayOf(BLUE, ORANGE, 0xFFFFB38A.toInt())
     val CARD_BG = Color.argb(235, 0x12, 0x12, 0x16)
     val CARD_ELEVATED = Color.argb(238, 0x14, 0x14, 0x1A)
-    val CARD_STROKE = Color.argb(22, 255, 255, 255)
+    val CARD_STROKE = Color.argb(26, 255, 255, 255)
     val SURFACE = Color.rgb(0x09, 0x09, 0x0D)
     val CONTROL = Color.argb(228, 0x16, 0x16, 0x1C)
+
+    // v4-B2 "Đĩa lệch" approved palette.
+    const val DISC_BLUE = 0xFF3D7BFF.toInt()
+    const val DISC_RED = 0xFFFF5A36.toInt()
+    const val DISC_CREAM = 0xFFFFE9D6.toInt()
+    const val SKY_A = 0xFF05070C.toInt()
+    const val SKY_B = 0xFF080D18.toInt()
+    const val SKY_C = 0xFF070A12.toInt()
+    const val SKY_D = 0xFF0A0F1C.toInt()
+
+    /** Resolved hue set for a Dawn disc card (either iconic Dawn or an event's custom colours). */
+    data class Palette(
+        val blue: Int,
+        val red: Int,
+        val kem: Int,
+        val hot: Int,
+        val skyA: Int,
+        val skyB: Int,
+        val skyC: Int
+    )
+
+    val DAWN_PALETTE = Palette(
+        blue = DISC_BLUE,
+        red = DISC_RED,
+        kem = DISC_CREAM,
+        hot = Color.WHITE,
+        skyA = SKY_A,
+        skyB = SKY_B,
+        skyC = SKY_C
+    )
 
     /** Ultra-light display typeface (weight 200) for DAWN countdown numerals. */
     val thinNumberTypeface: Typeface by lazy {
@@ -43,6 +78,12 @@ object DawnArt {
     val lightTypeface: Typeface by lazy {
         if (Build.VERSION.SDK_INT >= 28) Typeface.create(Typeface.SANS_SERIF, 300, false)
         else Typeface.create("sans-serif-light", Typeface.NORMAL)
+    }
+
+    /** Semibold typeface (weight 600) for DAWN card titles and kickers. */
+    val semiboldTypeface: Typeface by lazy {
+        if (Build.VERSION.SDK_INT >= 28) Typeface.create(Typeface.SANS_SERIF, 600, false)
+        else Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
 
     private const val GRAIN_SIZE = 128
@@ -62,10 +103,10 @@ object DawnArt {
         }
     }
 
-    private fun alpha(color: Int, a: Int) =
+    internal fun alpha(color: Int, a: Int) =
         Color.argb(a.coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
 
-    private fun blend(a: Int, b: Int, t: Float): Int {
+    internal fun blend(a: Int, b: Int, t: Float): Int {
         val f = t.coerceIn(0f, 1f)
         return Color.rgb(
             (Color.red(a) * (1f - f) + Color.red(b) * f).roundToInt().coerceIn(0, 255),
@@ -75,18 +116,44 @@ object DawnArt {
     }
 
     /** Keeps event hues vivid while lifting near-black palettes (Đêm, Than chì) so the eclipse still glows. */
-    private fun refineStampTone(color: Int, fallback: Int): Int {
+    private fun refineTone(color: Int, fallback: Int): Int {
         val hsv = FloatArray(3)
         Color.colorToHSV(color, hsv)
         if (hsv[2] < 0.24f) {
             return blend(fallback, 0xFF9EB4D4.toInt(), 0.55f)
         }
-        hsv[1] = hsv[1].coerceIn(0.30f, 0.96f)
-        hsv[2] = hsv[2].coerceIn(0.56f, 0.98f)
+        hsv[1] = hsv[1].coerceIn(0.36f, 0.96f)
+        hsv[2] = hsv[2].coerceIn(0.62f, 0.99f)
         return Color.HSVToColor(hsv)
     }
 
-    /** Normalized stamp counter copy shared by home album (hero & grid) and detail stamp across all states. */
+    /** Resolves rim/glow/stripe/sky colours from an event palette (or Dawn's signature set). */
+    fun palette(
+        startColor: Int? = null,
+        endColor: Int? = null,
+        midColor: Int? = null,
+        dawnDefault: Boolean = (startColor == null && endColor == null && midColor == null)
+    ): Palette {
+        if (dawnDefault || (startColor == null && endColor == null && midColor == null)) {
+            return DAWN_PALETTE
+        }
+        val blue = refineTone(startColor ?: endColor ?: DISC_BLUE, DISC_BLUE)
+        val rawRed = midColor ?: endColor ?: startColor ?: DISC_RED
+        val red = refineTone(rawRed, DISC_RED)
+        val kem = blend(0xFFFFF4EA.toInt(), red, 0.16f)
+        val skyA = blend(0xFF05070C.toInt(), blue, 0.05f)
+        val skyB = blend(0xFF080D18.toInt(), blue, 0.07f)
+        val skyC = blend(0xFF070A12.toInt(), red, 0.05f)
+        return Palette(blue = blue, red = red, kem = kem, hot = Color.WHITE, skyA = skyA, skyB = skyB, skyC = skyC)
+    }
+
+    fun paletteFor(event: Event): Palette {
+        if (WidgetRenderer.isDawnPalette(event)) return DAWN_PALETTE
+        val (s, e) = WidgetRenderer.colors(event)
+        return palette(s, e, event.colorMid, dawnDefault = false)
+    }
+
+    /** Normalized counter copy shared by Dawn widgets, home album cards, detail card, and share poster. */
     data class StampCounter(
         val main: String,
         val unit: String,
@@ -95,15 +162,14 @@ object DawnArt {
         val isToday: Boolean
     )
 
-    fun stampCounter(event: Event, clock: Clock = Clock.systemDefaultZone()): StampCounter {
+    fun stampCounter(event: Event, clock: Clock = Clock.systemDefaultZone(), seconds: Boolean = false): StampCounter {
         val c = Countdown.eventClock(event, clock)
         val occ = Countdown.occurrence(event, c)
-        val parts = Countdown.components(event, c, seconds = false)
+        val parts = Countdown.components(event, c, seconds = seconds)
         if (occ.past && event.after == AfterPolicy.ZERO) {
             return StampCounter("0", Lang.unit(CountUnit.DAYS, 0), "", "", false)
         }
         if (parts.isEmpty()) {
-            // Event is TODAY (date-only): place "Hôm nay"/"Today" in the counter slot and the message on its own line.
             val customMsg = event.todayMessage.trim()
             val todayLabel = tr("Hôm nay")
             val note = if (customMsg.isNotBlank() && customMsg != "Hôm nay" && tr(customMsg) != todayLabel) {
@@ -119,7 +185,12 @@ object DawnArt {
                 event.units.any { it in setOf(CountUnit.HOURS, CountUnit.MINUTES, CountUnit.SECONDS) })
         val pastBadge = if (occ.past) tr("đã qua") else ""
         if (isClock && parts.size >= 2) {
-            val formatted = parts.take(3).mapIndexed { index, part ->
+            val clockParts = if (parts.size >= 4 && parts.first().unit == CountUnit.DAYS && parts.first().text == "0") {
+                parts.drop(1).take(3)
+            } else {
+                parts.take(3)
+            }
+            val formatted = clockParts.mapIndexed { index, part ->
                 if (index > 0) part.text.padStart(2, '0') else part.text
             }.joinToString(":")
             return StampCounter(formatted, "", pastBadge, "", false)
@@ -128,13 +199,212 @@ object DawnArt {
         return StampCounter(primary.text, primary.label, pastBadge, "", false)
     }
 
-    /** True when the upper-right stamp glow is bright enough that white counter text benefits from a soft dark shadow. */
-    fun needsCounterShadow(startColor: Int?, endColor: Int?, midColor: Int?, dawnDefault: Boolean): Boolean {
-        if (dawnDefault || (startColor == null && endColor == null && midColor == null)) return true
-        val s = refineStampTone(startColor ?: endColor ?: BLUE, BLUE)
-        val e = refineStampTone(endColor ?: startColor ?: ORANGE, ORANGE)
-        val m = midColor?.let { refineStampTone(it, e) } ?: e
-        return maxOf(Color.luminance(s), Color.luminance(e), Color.luminance(m)) > 0.20f
+    /** Geometry of counter text guaranteed to fit strictly inside the black eclipse disc and visible card. */
+    data class DiscTextLayout(
+        val discCx: Float,
+        val discCy: Float,
+        val discR: Float,
+        val tx: Float,
+        val mainText: String,
+        val unitText: String,
+        val badgeText: String,
+        val numSize: Float,
+        val unitSize: Float,
+        val badgeSize: Float,
+        val numBaseline: Float,
+        val unitBaseline: Float,
+        val badgeBaseline: Float,
+        val numRect: RectF,
+        val unitRect: RectF?,
+        val badgeRect: RectF?,
+        val useLightWeight: Boolean
+    )
+
+    private fun rectInsideCircle(rect: RectF, cx: Float, cy: Float, maxR: Float): Boolean {
+        val r2 = maxR * maxR
+        val xs = floatArrayOf(rect.left, rect.right)
+        val ys = floatArrayOf(rect.top, rect.bottom)
+        for (x in xs) {
+            for (y in ys) {
+                val dx = x - cx
+                val dy = y - cy
+                if (dx * dx + dy * dy > r2) return false
+            }
+        }
+        return true
+    }
+
+    /**
+     * Sizes and centres the counter numeral, optional unit, and optional past badge strictly inside
+     * the eclipse circle (cx, cy, r) and within [0..cardW, 0..cardH], without ever truncating with "…".
+     */
+    fun fitDiscCounter(
+        cx: Float,
+        cy: Float,
+        r: Float,
+        cardW: Float,
+        cardH: Float,
+        mainText: String,
+        unitText: String = "",
+        badgeText: String = "",
+        preferredNumSize: Float = r * 0.82f,
+        preferredUnitSize: Float = max(9.5f, preferredNumSize * 0.30f),
+        dx: Float = 0f,
+        dy: Float = 0f,
+        forceLight: Boolean = false
+    ): DiscTextLayout {
+        // Fill the ring: start big and let the fit loop shrink; callers' caps were tuned for the old thin disc.
+        val wantNum = max(preferredNumSize, r * (if (mainText.length >= 3) 0.9f else 1.08f))
+        val wantUnit = max(preferredUnitSize, wantNum * 0.22f).coerceAtMost(max(preferredUnitSize, 20f))
+        val marginFrac = if (':' in mainText || mainText.length >= 5) 0.14f else 0.105f
+        val safeR = (r - max(2.4f, r * marginFrac)).coerceAtLeast(4f)
+        val pad = min(4f, r * 0.14f)
+        val cardLeft = pad
+        val cardRight = (cardW - pad).coerceAtLeast(cardLeft + 2f)
+        val cardTop = pad
+        val cardBottom = (cardH - pad).coerceAtLeast(cardTop + 2f)
+
+        val visLeft = max(cardLeft, cx - safeR)
+        val visRight = min(cardRight, cx + safeR)
+        val defaultTx = if (dx != 0f) cx + dx else (visLeft + visRight) / 2f
+        val tx = defaultTx.coerceIn(visLeft + 2f, (visRight - 2f).coerceAtLeast(visLeft + 2f))
+        val ty = (cy + dy).coerceIn(max(cardTop, cy - safeR) + 2f, min(cardBottom, cy + safeR) - 2f)
+
+        val hasUnit = unitText.isNotBlank()
+        val hasBadge = badgeText.isNotBlank()
+        val numPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val unitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+            letterSpacing = 0.02f
+        }
+        val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        }
+        val bounds = Rect()
+
+        fun build(scale: Float): DiscTextLayout {
+            val ns = (wantNum * scale).coerceAtLeast(6.5f)
+            val useLight = true
+            numPaint.typeface = if (useLight) lightTypeface else thinNumberTypeface
+            numPaint.textSize = ns
+            numPaint.fontFeatureSettings = "tnum"
+            numPaint.letterSpacing = if (mainText.any { it.isLetter() }) -0.01f else -0.035f
+            numPaint.getTextBounds(mainText, 0, mainText.length, bounds)
+            val numW = max(numPaint.measureText(mainText), bounds.width().toFloat())
+            val numInkH = max(bounds.height().toFloat(), ns * 0.72f)
+            val numOffset = -(bounds.top + bounds.bottom) / 2f
+
+            val us = if (hasUnit) (wantUnit * scale.coerceAtLeast(0.62f)).coerceAtLeast(7f) else 0f
+            val bs = if (hasBadge) (wantUnit * 0.82f * scale.coerceAtLeast(0.62f)).coerceAtLeast(6.5f) else 0f
+
+            var unitW = 0f
+            var unitH = 0f
+            var uAscent = 0f
+            if (hasUnit) {
+                unitPaint.textSize = us
+                unitPaint.getTextBounds(unitText, 0, unitText.length, bounds)
+                val fm = unitPaint.fontMetrics
+                unitW = max(unitPaint.measureText(unitText), bounds.width().toFloat())
+                unitH = max(bounds.height().toFloat(), fm.descent - fm.ascent)
+                uAscent = fm.ascent
+            }
+            var badgeW = 0f
+            var badgeH = 0f
+            var bAscent = 0f
+            if (hasBadge) {
+                badgePaint.textSize = bs
+                badgePaint.getTextBounds(badgeText, 0, badgeText.length, bounds)
+                val fm = badgePaint.fontMetrics
+                badgeW = max(badgePaint.measureText(badgeText), bounds.width().toFloat())
+                badgeH = max(bounds.height().toFloat(), fm.descent - fm.ascent)
+                bAscent = fm.ascent
+            }
+
+            val gap1 = if (hasUnit) (us * 0.24f).coerceIn(1.5f, 5f) else 0f
+            val gap2 = if (hasBadge) (bs * 0.16f).coerceIn(1f, 3.5f) else 0f
+            val totalH = numInkH + (if (hasUnit) gap1 + unitH else 0f) + (if (hasBadge) gap2 + badgeH else 0f)
+            val blockTop = ty - totalH / 2f
+
+            val numRect = RectF(tx - numW / 2f, blockTop, tx + numW / 2f, blockTop + numInkH)
+            val numBaseline = numRect.centerY() + numOffset
+
+            val unitRect = if (hasUnit) {
+                RectF(tx - unitW / 2f, numRect.bottom + gap1, tx + unitW / 2f, numRect.bottom + gap1 + unitH)
+            } else null
+            val unitBaseline = unitRect?.let { it.top - uAscent } ?: 0f
+
+            val badgeTop = (unitRect?.bottom ?: numRect.bottom) + gap2
+            val badgeRect = if (hasBadge) {
+                RectF(tx - badgeW / 2f, badgeTop, tx + badgeW / 2f, badgeTop + badgeH)
+            } else null
+            val badgeBaseline = badgeRect?.let { it.top - bAscent } ?: 0f
+
+            return DiscTextLayout(
+                discCx = cx, discCy = cy, discR = r, tx = tx,
+                mainText = mainText, unitText = unitText, badgeText = badgeText,
+                numSize = ns, unitSize = us, badgeSize = bs,
+                numBaseline = numBaseline, unitBaseline = unitBaseline, badgeBaseline = badgeBaseline,
+                numRect = numRect, unitRect = unitRect, badgeRect = badgeRect,
+                useLightWeight = useLight
+            )
+        }
+
+        fun fits(layout: DiscTextLayout): Boolean {
+            fun ok(rect: RectF): Boolean =
+                rect.left >= cardLeft && rect.right <= cardRight &&
+                    rect.top >= cardTop && rect.bottom <= cardBottom &&
+                    rectInsideCircle(rect, cx, cy, safeR)
+            if (!ok(layout.numRect)) return false
+            if (layout.unitRect != null && !ok(layout.unitRect)) return false
+            if (layout.badgeRect != null && !ok(layout.badgeRect)) return false
+            return true
+        }
+
+        var scale = 1.0f
+        var best = build(scale)
+        while (scale > 0.15f && !fits(best)) {
+            scale *= 0.92f
+            best = build(scale)
+        }
+        return best
+    }
+
+    fun drawDiscCounter(
+        canvas: Canvas,
+        layout: DiscTextLayout,
+        numColor: Int = Color.WHITE,
+        unitColor: Int = Color.argb(214, 255, 255, 255)
+    ) {
+        val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = numColor
+            textSize = layout.numSize
+            textAlign = Paint.Align.CENTER
+            typeface = if (layout.useLightWeight) lightTypeface else thinNumberTypeface
+            fontFeatureSettings = "tnum"
+            letterSpacing = if (layout.mainText.any { it.isLetter() }) -0.01f else -0.035f
+        }
+        canvas.drawText(layout.mainText, layout.tx, layout.numBaseline, numPaint)
+
+        if (layout.unitRect != null && layout.unitText.isNotBlank()) {
+            val unitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = unitColor
+                textSize = layout.unitSize
+                textAlign = Paint.Align.CENTER
+                typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+                letterSpacing = 0.02f
+            }
+            canvas.drawText(layout.unitText, layout.tx, layout.unitBaseline, unitPaint)
+        }
+
+        if (layout.badgeRect != null && layout.badgeText.isNotBlank()) {
+            val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = alpha(DISC_CREAM, 210)
+                textSize = layout.badgeSize
+                textAlign = Paint.Align.CENTER
+                typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+            }
+            canvas.drawText(layout.badgeText, layout.tx, layout.badgeBaseline, badgePaint)
+        }
     }
 
     fun drawGrain(canvas: Canvas, w: Float, h: Float, alphaValue: Int = 22) {
@@ -146,9 +416,430 @@ object DawnArt {
         canvas.drawRect(0f, 0f, w, h, grainPaint)
     }
 
+    /** Near-black sky with a faint blue cast (#05070C -> #080D18 -> #070A12) with warm radial glow, faint dust & 4-point stars. */
+    fun drawCardSky(
+        canvas: Canvas,
+        w: Float,
+        h: Float,
+        pal: Palette = DAWN_PALETTE,
+        lowTier: Boolean = DeviceTier.low,
+        warmCxFrac: Float = 0.68f,
+        warmCyFrac: Float = 0.50f,
+        stars: Boolean = true,
+        bottomFade: Boolean = false,
+        seed: Int = 15
+    ) {
+        if (w <= 0f || h <= 0f) return
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        val skyEnd = blend(pal.skyB, pal.skyA, 0.35f)
+        p.shader = LinearGradient(
+            0f, h * 0.08f, w, h * 0.72f,
+            intArrayOf(pal.skyA, pal.skyB, pal.skyC, skyEnd),
+            floatArrayOf(0f, 0.48f, 0.80f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, w, h, p)
+
+        val aspect = w / h
+        val warmR = (if (aspect > 1.35f) min(h * 0.85f, w * 0.34f) else min(w, h) * 0.56f).coerceAtLeast(1f)
+        val warmRedA = if (aspect > 1.35f) 34 else 40
+        p.shader = RadialGradient(
+            w * warmCxFrac, h * warmCyFrac, warmR,
+            intArrayOf(alpha(pal.red, warmRedA), alpha(pal.blue, 18), 0),
+            floatArrayOf(0f, 0.44f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, w, h, p)
+        p.shader = null
+
+        val unit = min(w, h)
+        if (stars && unit >= 76f) {
+            if (!lowTier) drawDust(canvas, w * 0.62f, h, if (unit >= 150f) 16 else 10, seed)
+            if (unit >= 115f) {
+                val sx = w * 0.44f
+                val sy = h * 0.14f
+                val sr = (unit * 0.022f).coerceIn(3.2f, 5.2f)
+                drawStarWithHalo(canvas, sx, sy, sr, pal.kem, 0.62f)
+            }
+        }
+
+        if (bottomFade) {
+            p.shader = LinearGradient(
+                0f, h * 0.62f, 0f, h,
+                intArrayOf(0, alpha(0xFF0D142C.toInt(), 118), alpha(0xFF0D142C.toInt(), 174)),
+                floatArrayOf(0f, 0.55f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(0f, h * 0.62f, w, h, p)
+            p.shader = null
+        }
+    }
+
+    /** Delicate fluted vertical colour pinstripes behind/left of the eclipse disc (from v4-B2). */
+    fun drawFlutedStripes(
+        canvas: Canvas,
+        x0: Float,
+        x1: Float,
+        y0: Float,
+        y1: Float,
+        pal: Palette = DAWN_PALETTE,
+        step: Float = 3.2f,
+        strokeW: Float = 0.92f,
+        opacity: Float = 0.86f
+    ) {
+        return // v5 orb look: stripes read as cheap next to the soft orb; kept as a no-op for callers.
+
+        val span = x1 - x0
+        if (span <= 2f || y1 <= y0 + 4f) return
+        val effStep = step.coerceAtLeast(1.8f)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
+        val gradA = LinearGradient(
+            0f, y0, 0f, y1,
+            intArrayOf(
+                alpha(pal.blue, 0),
+                alpha(pal.blue, 235),
+                alpha(pal.red, 255),
+                alpha(pal.kem, 220),
+                alpha(pal.kem, 0)
+            ),
+            floatArrayOf(0f, 0.20f, 0.54f, 0.84f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        val gradB = LinearGradient(
+            0f, y0, 0f, y1,
+            intArrayOf(
+                alpha(pal.kem, 0),
+                alpha(pal.kem, 174),
+                alpha(pal.red, 184),
+                alpha(pal.blue, 0)
+            ),
+            floatArrayOf(0f, 0.28f, 0.66f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        var x = x0
+        var i = 0
+        while (x <= x1) {
+            val t = ((x - x0) / span).coerceIn(0f, 1f)
+            val env = sin(t * PI).toFloat().coerceIn(0f, 1f).pow(1.45f)
+            val lineOp = (env * (if (i % 2 == 0) 1f else 0.64f) * opacity).coerceIn(0f, 1f)
+            val topOff = ((i * 7) % 5) * 2.0f
+            val botOff = ((i * 11) % 4) * 1.6f
+            val top = y0 + topOff
+            val bot = (y1 - botOff).coerceAtLeast(top + 4f)
+            p.shader = if (i % 3 == 0) gradB else gradA
+            p.alpha = (lineOp * 255f).roundToInt().coerceIn(0, 255)
+            canvas.drawRect(x, top, x + strokeW, bot, p)
+            x += effStep
+            i++
+        }
+        p.shader = null
+    }
+
+    /** List-row mini ring: near-black centre, violet light on the rim, a touch of icy light at the bottom. No halo. */
+    fun drawQuietDisc(canvas: Canvas, cx: Float, cy: Float, r: Float, pal: Palette = DAWN_PALETTE, lowTier: Boolean = DeviceTier.low) {
+        if (r <= 2f) return
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = 0xFF030409.toInt() }
+        canvas.drawCircle(cx, cy, r, p)
+        val violet = blend(pal.blue, 0xFF9C8CFF.toInt(), 0.45f)
+        p.shader = RadialGradient(cx, cy, r, intArrayOf(0, 0, alpha(violet, 200)), floatArrayOf(0f, 0.72f, 1f), Shader.TileMode.CLAMP)
+        canvas.drawCircle(cx, cy, r, p)
+        canvas.save()
+        canvas.clipPath(Path().apply { addCircle(cx, cy, r, Path.Direction.CW) })
+        val light = blend(pal.kem, Color.WHITE, 0.5f)
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 1.2f
+        p.shader = SweepGradient(cx, cy, intArrayOf(alpha(light, 0), alpha(light, 190), alpha(light, 0)), floatArrayOf(40f / 360f, 90f / 360f, 140f / 360f))
+        canvas.drawArc(RectF(cx - r + 1.2f, cy - r + 1.2f, cx + r - 1.2f, cy + r - 1.2f), 40f, 100f, false, p)
+        p.style = Paint.Style.FILL
+        canvas.restore()
+        p.shader = null
+    }
+
     /**
-     * Pure-black sky with a SMALL eclipse tucked into the upper-right corner and a tight,
-     * razor-sharp crescent rim (no oversized blurred colour wash), plus subtle grain & stars.
+     * Eclipse horizon for list widgets: a huge black planet whose lower rim glows across the header,
+     * replacing the divider line. Only the header sits on the planet; rows stay on plain sky.
+     */
+    fun drawHorizonArc(canvas: Canvas, w: Float, rimY: Float, pal: Palette = DAWN_PALETTE, lowTier: Boolean = DeviceTier.low) {
+        if (w <= 0f || rimY <= 4f) return
+        val bigR = w * 1.1f
+        val cx = w * 0.70f
+        val cy = rimY - bigR
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = 0xFF020305.toInt() }
+        canvas.drawCircle(cx, cy, bigR, p)
+        // Visible rim runs ~74° (right) to ~130° (left): cream peak right, red middle, blue fading left.
+        val sweep = SweepGradient(cx, cy, intArrayOf(pal.kem, pal.red, pal.blue, alpha(pal.blue, 0)), floatArrayOf(76f / 360f, 92f / 360f, 112f / 360f, 132f / 360f))
+        p.style = Paint.Style.STROKE
+        p.strokeCap = Paint.Cap.BUTT
+        p.shader = sweep
+        val oval = RectF(cx - bigR, cy - bigR, cx + bigR, cy + bigR)
+        if (!lowTier) {
+            p.maskFilter = BlurMaskFilter(6f, BlurMaskFilter.Blur.NORMAL)
+            for ((width, a) in listOf(14f to 60, 6f to 110)) {
+                p.strokeWidth = width
+                p.alpha = a
+                canvas.drawArc(oval, 60f, 80f, false, p)
+            }
+            p.maskFilter = null
+        }
+        p.alpha = 255
+        p.strokeWidth = 1.6f
+        canvas.drawArc(oval, 60f, 80f, false, p)
+        p.shader = null
+        val a = Math.toRadians(78.0)
+        val dx = cx + bigR * cos(a).toFloat(); val dy = cy + bigR * sin(a).toFloat()
+        p.style = Paint.Style.FILL
+        if (!lowTier) {
+            p.shader = RadialGradient(dx, dy, 16f, intArrayOf(alpha(pal.kem, 150), alpha(pal.kem, 0)), null, Shader.TileMode.CLAMP)
+            canvas.drawCircle(dx, dy, 16f, p)
+            p.shader = null
+        }
+    }
+
+    /**
+     * Luminous orb (Bình minh v6): hollow glowing ring with violet/red-orange outer halo,
+     * near-black centre, inner violet rim, thin icy bottom light and thin red upper-left crescent.
+     */
+    fun drawEclipseDisc(
+        canvas: Canvas,
+        cx: Float,
+        cy: Float,
+        r: Float,
+        pal: Palette = DAWN_PALETTE,
+        peakDeg: Float = 156f,
+        arcSpan: Float = 138f,
+        glowScale: Float = 1.15f,
+        compactGlow: Boolean = false,
+        lowTier: Boolean = DeviceTier.low
+    ) {
+        if (r <= 2f) return
+
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        val body = pal.blue
+        val warm = pal.red
+        val light = blend(pal.kem, Color.WHITE, 0.55f)
+        val violet = blend(body, 0xFF9C8CFF.toInt(), 0.45f)
+
+        // 1. Outer halo: violet hugging the rim, then red-orange, fading into the sky.
+        val auraR = r * (if (compactGlow) 1.28f else (1.36f + (glowScale - 1f) * 0.6f).coerceIn(1.3f, 1.6f))
+        val e = r / auraR
+        val hx = cx
+        val hy = cy + r * 0.04f
+        p.shader = RadialGradient(hx, hy, auraR,
+            intArrayOf(alpha(violet, 210), alpha(violet, 210), alpha(blend(violet, warm, 0.55f), 175), alpha(warm, 150), alpha(warm, 55), alpha(warm, 0)),
+            floatArrayOf(0f, e * 0.98f, e * 1.06f, e * 1.13f, e * 1.22f + (1f - e * 1.22f) * 0.45f, 1f),
+            Shader.TileMode.CLAMP)
+        if (!lowTier) p.maskFilter = BlurMaskFilter((r * 0.06f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
+        canvas.drawCircle(hx, hy, auraR, p)
+        p.maskFilter = null
+
+        // 2. Hollow centre: the orb's glow lives only on the rim, the inside stays near-black.
+        p.shader = null
+        p.color = 0xFF030409.toInt()
+        if (!lowTier) p.maskFilter = BlurMaskFilter((r * 0.03f).coerceAtLeast(0.8f), BlurMaskFilter.Blur.NORMAL)
+        canvas.drawCircle(cx, cy, r, p)
+        p.maskFilter = null
+        canvas.save()
+        canvas.clipPath(Path().apply { addCircle(cx, cy, r, Path.Direction.CW) })
+        // 3. Violet light bleeding inward from the rim.
+        p.shader = RadialGradient(cx, cy, r, intArrayOf(alpha(violet, 0), alpha(violet, 0), alpha(violet, 120), alpha(violet, 215)), floatArrayOf(0f, 0.74f, 0.93f, 1f), Shader.TileMode.CLAMP)
+        canvas.drawCircle(cx, cy, r, p)
+        // 4. Thin icy light along the bottom inner edge (the reference is lit from below).
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = (r * 0.035f).coerceIn(0.8f, 3f)
+        p.shader = SweepGradient(cx, cy, intArrayOf(alpha(light, 0), alpha(light, 200), alpha(light, 0)), floatArrayOf(40f / 360f, 90f / 360f, 140f / 360f))
+        if (!lowTier) p.maskFilter = BlurMaskFilter((r * 0.025f).coerceAtLeast(0.6f), BlurMaskFilter.Blur.NORMAL)
+        val ii = p.strokeWidth
+        canvas.drawArc(RectF(cx - r + ii, cy - r + ii, cx + r - ii, cy + r - ii), 40f, 100f, false, p)
+        p.maskFilter = null
+        p.style = Paint.Style.FILL
+        canvas.restore()
+        p.shader = null
+
+        // 5. Thin red crescent on the upper-left rim, fading at both ends.
+        val sw = (r * 0.05f).coerceIn(1f, 5f)
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = sw
+        p.strokeCap = Paint.Cap.ROUND
+        p.shader = SweepGradient(cx, cy, intArrayOf(alpha(warm, 0), alpha(warm, 235), alpha(warm, 235), alpha(warm, 0)),
+            floatArrayOf(170f / 360f, 205f / 360f, 250f / 360f, 300f / 360f))
+        if (!lowTier) p.maskFilter = BlurMaskFilter((sw * 0.6f).coerceAtLeast(0.6f), BlurMaskFilter.Blur.NORMAL)
+        val inset = sw * 0.9f
+        canvas.drawArc(RectF(cx - r + inset, cy - r + inset, cx + r - inset, cy + r - inset), 170f, 130f, false, p)
+        p.maskFilter = null
+        p.shader = null
+    }
+
+    /** Smooth 1dp inner rounded border (~10-26% white/cream tinted with event glow). */
+    fun drawCardBorder(canvas: Canvas, w: Float, h: Float, rx: Float, pal: Palette = DAWN_PALETTE, strokeWidth: Float = 1f) {
+        if (w <= 2f || h <= 2f) return
+        val inset = strokeWidth * 0.5f
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            this.strokeWidth = strokeWidth
+            shader = LinearGradient(
+                0f, 0f, w, h,
+                intArrayOf(alpha(STAR_CREAM, 66), alpha(Color.WHITE, 26), alpha(pal.red, 70)),
+                floatArrayOf(0f, 0.52f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        val rr = (rx - inset).coerceAtLeast(0f)
+        canvas.drawRoundRect(inset, inset, w - inset, h - inset, rr, rr, p)
+    }
+
+    /** Draws the delicate "○— LABEL" kicker used on album hero and wide cards. */
+    fun drawKicker(canvas: Canvas, left: Float, centerY: Float, label: String, textSize: Float = 9.5f) {
+        val circleR = (textSize * 0.23f).coerceIn(1.8f, 3.2f)
+        val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = alpha(DISC_CREAM, 232)
+            strokeWidth = (textSize * 0.10f).coerceIn(0.8f, 1.4f)
+        }
+        val cx = left + circleR + 1f
+        canvas.drawCircle(cx, centerY, circleR, linePaint)
+        val lineStart = cx + circleR + textSize * 0.38f
+        val lineEnd = lineStart + textSize * 1.55f
+        linePaint.color = alpha(DISC_CREAM, 155)
+        canvas.drawLine(lineStart, centerY, lineEnd, centerY, linePaint)
+        val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(204, 255, 255, 255)
+            this.textSize = textSize
+            typeface = semiboldTypeface
+            letterSpacing = 0.14f
+        }
+        val fm = tp.fontMetrics
+        canvas.drawText(label, lineEnd + textSize * 0.65f, centerY - (fm.ascent + fm.descent) / 2f, tp)
+    }
+
+    /** Draws a glowing 4-point cream star with soft radial halo. */
+    fun drawStarWithHalo(canvas: Canvas, cx: Float, cy: Float, r: Float, color: Int = DISC_CREAM, haloAlpha: Float = 0.62f) {
+        val haloR = (r * 2.2f).coerceAtLeast(1f)
+        val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                cx, cy, haloR,
+                intArrayOf(alpha(color, (255 * haloAlpha).roundToInt()), alpha(color, (72 * haloAlpha).roundToInt()), 0),
+                floatArrayOf(0f, 0.45f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawCircle(cx, cy, haloR, halo)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; this.color = color }
+        drawFourPointStar(canvas, cx, cy, r, p)
+    }
+
+    private fun drawDust(canvas: Canvas, w: Float, h: Float, count: Int, seed: Int) {
+        val rng = Random(seed * 9301 + 17)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        val scale = (min(w, h) / 160f).coerceIn(0.65f, 1.45f)
+        for (i in 0 until count) {
+            val sx = rng.nextFloat() * w
+            val sy = rng.nextFloat() * h
+            val r = (0.45f + rng.nextFloat() * 0.55f) * scale
+            val a = (44 + rng.nextInt(76)).coerceIn(0, 255)
+            p.color = alpha(STAR_CREAM, a)
+            canvas.drawCircle(sx, sy, r, p)
+        }
+    }
+
+    /**
+     * Shared artwork renderer for every single-event Dawn "Đĩa lệch" card:
+     * single-event widgets (2×2, 4×2, 2×4…), home album hero & 2-col grid cards,
+     * and the event detail preview card. Expects [canvas] in DP coordinates (0..w, 0..h).
+     */
+    fun drawDiscCardArtwork(
+        canvas: Canvas,
+        w: Float,
+        h: Float,
+        pal: Palette,
+        discCx: Float,
+        discCy: Float,
+        discR: Float,
+        peakDeg: Float,
+        glowScale: Float = 1.15f,
+        photo: Bitmap? = null,
+        photoAsBackground: Boolean = false,
+        stars: Boolean = (w / h) > 1.35f,
+        bottomFade: Boolean = false,
+        postmarkCenter: PointF? = null,
+        postmarkR: Float = 0f,
+        postmarkDate: String = "",
+        postmarkWavesRight: Boolean = false,
+        stripeX0: Float? = null,
+        stripeX1: Float? = null,
+        stripeY0: Float = h * 0.025f,
+        stripeY1: Float = h * 0.975f,
+        seed: Int = 17,
+        lowTier: Boolean = DeviceTier.low,
+        drawDisc: Boolean = true
+    ) {
+        if (w <= 0f || h <= 0f) return
+        val aspect = w / h
+        val hasPhotoBg = photo != null && photoAsBackground
+        if (hasPhotoBg && photo != null) {
+            val ratio = max(w / photo.width, h / photo.height)
+            val pw = photo.width * ratio
+            val ph = photo.height * ratio
+            canvas.drawBitmap(photo, null, RectF((w - pw) / 2f, (h - ph) / 2f, (w + pw) / 2f, (h + ph) / 2f), null)
+            canvas.drawRect(0f, 0f, w, h, Paint().apply { color = Color.argb(148, 8, 12, 24) })
+        } else {
+            drawCardSky(
+                canvas, w, h, pal, lowTier = lowTier,
+                warmCxFrac = (discCx / w).coerceIn(0.15f, 0.85f),
+                warmCyFrac = (discCy / h).coerceIn(0.15f, 0.85f),
+                stars = stars, bottomFade = false, seed = seed
+            )
+            val defaultSx0 = if (aspect > 1.35f) (discCx - discR * 1.34f).coerceAtLeast(w * 0.48f)
+                else (discCx - discR * 1.38f).coerceAtLeast(w * 0.30f)
+            val sx0 = stripeX0 ?: defaultSx0
+            val defaultSx1 = if (aspect > 1.35f) (discCx - discR * 0.28f).coerceAtLeast(sx0 + 18f)
+                else (discCx + discR * 0.65f).coerceAtMost(w * 0.96f)
+            val sx1 = stripeX1 ?: defaultSx1
+            drawFlutedStripes(
+                canvas, sx0, sx1, stripeY0, stripeY1, pal,
+                step = (min(w, h) * 0.020f).coerceIn(2.8f, 3.6f),
+                strokeW = if (aspect > 1.35f) 0.95f else 0.9f,
+                opacity = if (aspect > 1.35f) 0.88f else 0.84f
+            )
+        }
+
+        if (postmarkCenter != null && postmarkR > 6f) {
+            drawPostmark(
+                canvas, postmarkCenter.x, postmarkCenter.y, postmarkR, postmarkDate,
+                inkColor = STAR_CREAM, alphaScale = 0.25f,
+                waves = postmarkWavesRight,
+                rotationDeg = if (postmarkWavesRight) -12f else -14f,
+                wavesRight = postmarkWavesRight
+            )
+        }
+
+        if (!lowTier && !hasPhotoBg) drawGrain(canvas, w, h, 10)
+
+        if (drawDisc) {
+            drawEclipseDisc(
+                canvas, discCx, discCy, discR, pal,
+                peakDeg = peakDeg, arcSpan = 138f, glowScale = glowScale,
+                compactGlow = discR < 24f, lowTier = lowTier
+            )
+        }
+
+        if (bottomFade && !hasPhotoBg) {
+            val fadePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f, h * 0.64f, 0f, h,
+                    intArrayOf(0, alpha(0xFF0D142C.toInt(), 118), alpha(0xFF0D142C.toInt(), 174)),
+                    floatArrayOf(0f, 0.55f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+            canvas.drawRect(0f, h * 0.64f, w, h, fadePaint)
+        }
+    }
+
+    /**
+     * Window background for AppTheme.DAWN: clean near-black night sky with subtle blue cast
+     * and very light grain (no corner eclipse arc overlapping top-right buttons).
      */
     fun drawBackground(
         canvas: Canvas,
@@ -159,91 +850,23 @@ object DawnArt {
         quiet: Boolean = false
     ) {
         if (w <= 0f || h <= 0f) return
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        paint.style = Paint.Style.FILL
-        paint.color = BG
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            shader = LinearGradient(
+                0f, 0f, w * 0.35f, h,
+                intArrayOf(SKY_A, SKY_B, SKY_C),
+                floatArrayOf(0f, 0.52f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
         canvas.drawRect(0f, 0f, w, h, paint)
-
-        val unit = min(w, h)
-        // Small planet tucked neatly past the upper-right corner so its thin rim stays clear of UI text.
-        val planetR = if (widget) (unit * 0.22f).coerceIn(20f, 58f) else (unit * 0.155f).coerceIn(44f, 145f)
-        val cx = w + planetR * 0.20f
-        val cy = planetR * 0.14f
-        val intensity = if (quiet) 0.30f else if (widget) 0.52f else 1f
-
-        // 1. Tight outer cobalt-blue halo closely hugging the lower-left limb (no big wash).
-        val blueR = planetR * 1.24f
-        paint.shader = RadialGradient(
-            cx - planetR * 0.04f, cy + planetR * 0.05f, blueR.coerceAtLeast(1f),
-            intArrayOf(0, alpha(BLUE, (145 * intensity).toInt()), alpha(BLUE, (46 * intensity).toInt()), 0),
-            floatArrayOf(0.76f, 0.84f, 0.92f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawCircle(cx - planetR * 0.04f, cy + planetR * 0.05f, blueR, paint)
-
-        // 2. Tight coral-orange + crisp cream inner crescent seamlessly hugging the planet limb.
-        val orangeR = planetR * 1.12f
-        paint.shader = RadialGradient(
-            cx - planetR * 0.025f, cy + planetR * 0.032f, orangeR.coerceAtLeast(1f),
-            intArrayOf(
-                0xFF040406.toInt(),
-                alpha(0xFFFFF4DF.toInt(), (242 * intensity).toInt()),
-                alpha(ORANGE, (212 * intensity).toInt()),
-                alpha(ORANGE, (68 * intensity).toInt()),
-                0
-            ),
-            floatArrayOf(0.84f, 0.885f, 0.92f, 0.96f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawCircle(cx - planetR * 0.025f, cy + planetR * 0.032f, orangeR, paint)
-        paint.shader = null
-
-        // 3. Solid dark eclipse sphere cutting the inner edge razor-clean.
-        paint.color = 0xFF040406.toInt()
-        canvas.drawCircle(cx, cy, planetR * 0.99f, paint)
-
-        if (!lowTier) {
-            drawStars(canvas, w, h, if (widget) 8 else if (quiet) 10 else 16, includeFourPoint = !widget && !quiet)
-            drawGrain(canvas, w, h, if (widget) 16 else 22)
-        }
-    }
-
-    private fun drawStars(canvas: Canvas, w: Float, h: Float, count: Int, includeFourPoint: Boolean) {
-        val rng = Random(0x57A42026)
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-        val unit = min(w, h)
-        for (i in 0 until count) {
-            val sx = rng.nextFloat() * w
-            val sy = rng.nextFloat() * h
-            val r = (0.45f + rng.nextFloat() * 0.55f) * (unit / 380f).coerceIn(0.6f, 1.8f)
-            val a = 50 + rng.nextInt(95)
-            p.color = alpha(STAR_CREAM, a)
-            canvas.drawCircle(sx, sy, r, p)
-        }
-        if (includeFourPoint) {
-            val starSize = (unit * 0.015f).coerceIn(3.5f, 12f)
-            val sx = w * 0.69f
-            val sy = min(h * 0.11f, unit * 0.24f)
-            val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = RadialGradient(
-                    sx, sy, (starSize * 2.2f).coerceAtLeast(1f),
-                    intArrayOf(alpha(STAR_CREAM, 115), alpha(STAR_CREAM, 28), 0),
-                    floatArrayOf(0f, 0.5f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-            }
-            canvas.drawCircle(sx, sy, starSize * 2.2f, halo)
-            p.color = alpha(STAR_CREAM, 225)
-            drawFourPointStar(canvas, sx, sy, starSize, p)
-        }
+        drawGrain(canvas, w, h, if (lowTier || quiet || widget) 10 else 12)
     }
 
     /**
-     * Unified interior stamp renderer shared across the home album (hero & grid), detail screen,
-     * and widgets: black eclipse planet (~0.55× width, offset upper-left over title/date),
-     * razor-sharp crescent rim along the right-bottom limb, vivid event-coloured aurora glow,
-     * coloured vertical reed pinstripes (event end colour; #FF4A2A for Dawn), and a luminous
-     * bottom 30% warm cream horizon lightly tinted with the event's start colour.
+     * Unified Dawn ("Đĩa lệch") background artwork shared across GradientStyle.STAMP,
+     * Bình minh swatches, editor wallpaper export, and previews: deep night sky gradient,
+     * vertical fluted stripes, and a right-offset black eclipse planet with glowing corona rim.
      */
     fun drawStamp(
         canvas: Canvas,
@@ -258,257 +881,72 @@ object DawnArt {
         mini: Boolean = false
     ) {
         if (w <= 0f || h <= 0f) return
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val pal = palette(startColor, endColor, midColor, dawnDefault)
         val unit = min(w, h)
         val isMini = mini || unit < 56f
-
-        val isDawn = dawnDefault || (startColor == null && endColor == null && midColor == null)
-        val outerGlow: Int
-        val outerBright: Int
-        val rimWarm: Int
-        val rimCore: Int
-        val horizonMid: Int
-        val horizonBot: Int
-        val stripeHue: Int
-
-        if (isDawn) {
-            // Iconic Dawn poster palette: cobalt blue #2F6BFF / red-orange #FF4A2A / luminous warm cream.
-            outerGlow = BLUE
-            outerBright = 0xFF3C96FF.toInt()
-            rimWarm = ORANGE
-            rimCore = 0xFFFFF4DF.toInt()
-            horizonMid = 0xFFF2D4CA.toInt()
-            horizonBot = 0xFFF7ECE3.toInt()
-            stripeHue = ORANGE
-        } else {
-            val s = refineStampTone(startColor ?: endColor ?: BLUE, BLUE)
-            val e = refineStampTone(endColor ?: startColor ?: ORANGE, ORANGE)
-            val m = midColor?.let { refineStampTone(it, e) }
-            outerGlow = s
-            outerBright = blend(s, Color.WHITE, 0.20f)
-            rimWarm = m ?: e
-            rimCore = blend(0xFFFFF6E8.toInt(), rimWarm, 0.12f)
-            // Bottom 30% cream horizon lightly tinted with the event's start colour.
-            horizonMid = blend(0xFFF2E2D8.toInt(), s, 0.22f)
-            horizonBot = blend(0xFFF8F1EA.toInt(), s, 0.11f)
-            // Vertical pinstripes carry the event's end colour.
-            stripeHue = e
-        }
-
-        // Unified planet placement: ~0.55× width, offset upper-left so title & date rest on pure black
-        // while the right flank and bottom 30% stay open for glow, stripes, and cream horizon.
         val aspect = w / h
-        val wide = aspect > 1.28f
-        val tall = aspect < 0.78f
-        val planetCx: Float
-        val planetCy: Float
-        val planetR: Float
+
+        val discCx: Float
+        val discCy: Float
+        val discR: Float
+        val peakDeg: Float
         when {
-            wide -> {
-                planetR = min(w * 0.55f, h * 0.66f)
-                planetCx = w * 0.20f
-                planetCy = h * 0.14f
+            aspect > 1.35f -> {
+                discR = min(h * 0.36f, w * 0.21f)
+                discCx = w - h * 0.50f
+                discCy = h * 0.50f
+                peakDeg = 156f
             }
-            tall -> {
-                planetR = w * 0.58f
-                planetCx = w * 0.08f
-                planetCy = h * 0.18f
+            aspect < 0.78f -> {
+                discR = min(w * 0.36f, h * 0.23f)
+                discCx = w * 0.50f
+                discCy = h * 0.40f
+                peakDeg = 148f
             }
             else -> {
-                planetR = w * 0.55f
-                planetCx = w * 0.14f
-                planetCy = h * 0.24f
+                discR = unit * 0.30f
+                discCx = w * 0.50f
+                discCy = if (isMini) h * 0.50f else h * 0.42f
+                peakDeg = 148f
             }
         }
 
-        // 1. Deep night sky transitioning smoothly into event midtone and luminous warm cream bottom.
-        val deepTint = blend(BG, outerGlow, 0.42f)
-        val midBridge = blend(horizonMid, rimWarm, 0.24f)
-        p.shader = LinearGradient(
-            0f, 0f, w * 0.28f, h,
-            intArrayOf(0xFF040507.toInt(), 0xFF070B14.toInt(), deepTint, midBridge, horizonMid, horizonBot),
-            floatArrayOf(0f, 0.36f, 0.60f, 0.75f, 0.88f, 1f),
-            Shader.TileMode.CLAMP
+        drawCardSky(
+            canvas, w, h, pal,
+            lowTier = lowTier || isMini,
+            warmCxFrac = (discCx / w).coerceIn(0.15f, 0.85f),
+            warmCyFrac = (discCy / h).coerceIn(0.15f, 0.85f),
+            stars = !isMini, bottomFade = readabilityScrim && aspect <= 1.35f, seed = 17
         )
-        canvas.drawRect(0f, 0f, w, h, p)
 
-        // 2. Vivid event-coloured aurora filling the LOWER-right region outside the black planet,
-        // keeping the top-right sky dark so the white counter numeral + unit always read crisply.
-        val lowerAuraCx = w * (if (wide) 0.84f else 0.86f)
-        val lowerAuraCy = h * (if (tall) 0.56f else 0.56f)
-        val lowerAuraR = (max(w, h) * (if (tall) 0.42f else 0.48f)).coerceAtLeast(1f)
-        p.shader = RadialGradient(
-            lowerAuraCx, lowerAuraCy, lowerAuraR,
-            intArrayOf(alpha(outerBright, if (isMini) 245 else 225), alpha(outerGlow, 185), alpha(outerGlow, 60), 0),
-            floatArrayOf(0f, 0.44f, 0.78f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawRect(0f, 0f, w, h, p)
-
-        // Lower-right incandescent flare hugging the planet's lower-right limb (below the counter).
-        val flareCx = planetCx + planetR * (if (wide) 0.86f else 0.84f)
-        val flareCy = planetCy + planetR * (if (tall) 0.90f else 0.78f)
-        val flareR = (planetR * (if (tall) 1.08f else 0.82f)).coerceAtLeast(1f)
-        val flareCore = blend(rimCore, rimWarm, 0.42f)
-        p.shader = RadialGradient(
-            flareCx, flareCy, flareR,
-            intArrayOf(alpha(flareCore, if (isMini) 235 else 215), alpha(rimWarm, 235), alpha(rimWarm, 110), 0),
-            floatArrayOf(0f, 0.32f, 0.68f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawRect(0f, 0f, w, h, p)
-
-        // Lower-left plume peeking beneath the planet curve before melting into the cream horizon.
-        val lowPlumeCx = planetCx + planetR * (if (wide) 0.32f else 0.18f)
-        val lowPlumeCy = planetCy + planetR * (if (tall) 1.18f else 1.06f)
-        val lowPlumeR = (planetR * (if (wide) 1.02f else 0.90f)).coerceAtLeast(1f)
-        p.shader = RadialGradient(
-            lowPlumeCx, lowPlumeCy, lowPlumeR,
-            intArrayOf(alpha(outerBright, 220), alpha(outerGlow, 130), 0),
-            floatArrayOf(0f, 0.54f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawRect(0f, 0f, w, h, p)
-
-        // 3. Luminous bottom 30% warm cream horizon (never covered by a dark scrim).
-        val creamTop = h * 0.68f
-        p.shader = LinearGradient(
-            0f, creamTop, 0f, h,
-            intArrayOf(0, alpha(horizonMid, 168), alpha(horizonBot, 238), alpha(horizonBot, 255)),
-            floatArrayOf(0f, 0.40f, 0.78f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawRect(0f, creamTop, w, h, p)
-
-        // 4. Fine coloured vertical reed pinstripes across the glowing lower-right flank
-        // (start below the top-right counter zone so digits stay unobstructed).
         if (!isMini) {
-            val stripeStartX = w * (if (wide) 0.48f else 0.52f)
-            val stripeEndX = w * 0.96f
-            val step = (w * 0.022f).coerceIn(2.6f, 10f)
-            val stripePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = (step * 0.32f).coerceIn(0.8f, 2.4f)
-            }
-            val stripeHighlight = blend(stripeHue, CREAM, 0.28f)
-            val stripeDark = blend(0xFF050914.toInt(), stripeHue, 0.22f)
-            var sx = stripeStartX
-            var idx = 0
-            while (sx <= stripeEndX) {
-                val t = ((sx - stripeStartX) / (stripeEndX - stripeStartX).coerceAtLeast(1f)).coerceIn(0f, 1f)
-                val envelope = (0.30f + 0.70f * sin(t * PI).toFloat()).coerceIn(0f, 1f)
-                val topY = h * (if (tall) 0.28f else 0.34f) + h * (idx % 3) * 0.025f
-                val botY = h * (0.90f + (idx % 2) * 0.04f)
-                if (idx % 2 == 0) {
-                    val hiA = (176f * envelope).toInt().coerceIn(0, 198)
-                    val colorA = (195f * envelope).toInt().coerceIn(0, 215)
-                    stripePaint.shader = LinearGradient(
-                        sx, topY, sx, botY,
-                        intArrayOf(0, alpha(stripeHighlight, hiA), alpha(stripeHue, colorA), alpha(stripeHue, (colorA * 0.35f).toInt()), 0),
-                        floatArrayOf(0f, 0.30f, 0.64f, 0.86f, 1f),
-                        Shader.TileMode.CLAMP
-                    )
-                } else {
-                    val darkA = (92f * envelope).toInt().coerceIn(0, 108)
-                    stripePaint.shader = LinearGradient(
-                        sx, topY, sx, botY,
-                        intArrayOf(0, alpha(stripeDark, darkA), alpha(stripeDark, (darkA * 0.42f).toInt()), 0),
-                        floatArrayOf(0f, 0.34f, 0.78f, 1f),
-                        Shader.TileMode.CLAMP
-                    )
-                }
-                canvas.drawLine(sx, topY, sx, botY, stripePaint)
-                sx += step
-                idx++
-            }
-        }
-
-        // 5. Razor-sharp crescent rim light hugging the right-bottom limb of the planet (below top-right counter).
-        val rimOuterR = (planetR * 1.15f).coerceAtLeast(1f)
-        val rimCx = planetCx + planetR * 0.028f
-        val rimCy = planetCy + planetR * 0.042f
-        p.shader = RadialGradient(
-            rimCx, rimCy, rimOuterR,
-            intArrayOf(
-                alpha(rimCore, 255),
-                alpha(rimCore, 245),
-                alpha(rimWarm, 228),
-                alpha(outerGlow, 122),
-                0
-            ),
-            floatArrayOf(0.81f, 0.848f, 0.892f, 0.948f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawCircle(rimCx, rimCy, rimOuterR, p)
-        p.shader = null
-
-        val arcStroke = (planetR * 0.030f).coerceIn(1.2f, 4.2f)
-        val arcR = planetR + arcStroke * 0.35f
-        val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeCap = Paint.Cap.ROUND
-            strokeWidth = arcStroke
-            color = alpha(rimCore, 240)
-        }
-        canvas.drawArc(
-            RectF(planetCx - arcR, planetCy - arcR, planetCx + arcR, planetCy + arcR),
-            -8f, 122f, false, arcPaint
-        )
-
-        // 6. Solid deep-black eclipse planet disc carving the inner crescent edge razor-clean.
-        p.shader = RadialGradient(
-            planetCx - planetR * 0.22f, planetCy - planetR * 0.22f, (planetR * 1.12f).coerceAtLeast(1f),
-            intArrayOf(0xFF0A0A10.toInt(), 0xFF040406.toInt()),
-            floatArrayOf(0f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawCircle(planetCx, planetCy, planetR, p)
-        p.shader = null
-
-        // 7. Keep top-right sky dark behind the counter (smooth elliptical falloff; zero hard edge, cream untouched).
-        if (!isMini) {
-            val topAlpha = if (readabilityScrim) 232 else 175
-            val midAlpha = if (readabilityScrim) 160 else 102
-            val scrim = RadialGradient(
-                0f, 0f, 1f,
-                intArrayOf(alpha(0xFF04050A.toInt(), topAlpha), alpha(0xFF04050A.toInt(), midAlpha), alpha(0xFF04050A.toInt(), 32), 0),
-                floatArrayOf(0f, 0.45f, 0.78f, 1f),
-                Shader.TileMode.CLAMP
+            val stripeX0 = if (aspect > 1.35f) (discCx - discR * 1.34f).coerceAtLeast(w * 0.48f)
+                else (discCx - discR * 1.38f).coerceAtLeast(w * 0.30f)
+            val stripeX1 = (discCx - discR * 0.15f).coerceAtMost(w * 0.96f)
+            drawFlutedStripes(
+                canvas, stripeX0, stripeX1, h * 0.03f, h * 0.97f, pal,
+                step = (unit * 0.020f).coerceIn(2.6f, 6.5f),
+                strokeW = (unit * 0.006f).coerceIn(0.8f, 2.2f),
+                opacity = 0.86f
             )
-            scrim.setLocalMatrix(Matrix().apply {
-                setScale((w * 0.62f).coerceAtLeast(1f), (h * 0.52f).coerceAtLeast(1f))
-                postTranslate(w * 0.88f, h * 0.10f)
-            })
-            p.shader = scrim
-            canvas.drawRect(0f, 0f, w, h, p)
-            p.shader = null
         }
 
         if (!lowTier && !isMini) {
-            // Subtle micro specks & fine film grain across the stamp.
-            drawStars(canvas, w, h, if (unit < 180f) 10 else 20, includeFourPoint = false)
-            drawGrain(canvas, w, h, 18)
+            drawGrain(canvas, w, h, 10)
         }
-    }
 
-    /** Draws tiny dark postal hairlines in the bottom-left of a stamp over the light cream horizon. */
-    fun drawPostalHairlines(canvas: Canvas, left: Float, bottom: Float, unit: Float, darkInk: Boolean = true) {
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = (unit * 0.006f).coerceIn(0.8f, 1.8f)
-            color = if (darkInk) alpha(0xFF24242C.toInt(), 125) else alpha(STAR_CREAM, 110)
-        }
-        val y1 = bottom - (unit * 0.105f).coerceIn(10f, 22f)
-        val y2 = y1 + (unit * 0.036f).coerceIn(3.5f, 7f)
-        val l1 = (unit * 0.11f).coerceIn(12f, 24f)
-        val l2 = l1 * 1.75f
-        canvas.drawLine(left, y1, left + l1, y1, p)
-        canvas.drawLine(left, y2, left + l2, y2, p)
+        drawEclipseDisc(
+            canvas, discCx, discCy, discR, pal,
+            peakDeg = peakDeg, arcSpan = 138f,
+            glowScale = if (isMini) 1.0f else 1.15f,
+            compactGlow = isMini,
+            lowTier = lowTier
+        )
     }
 
     /**
      * Draws a circular postal cancellation stamp with upright top & bottom text arcs,
-     * centered date between hairlines, and 3 wavy lines to the left.
+     * centered date between hairlines, and optional wavy lines to the left or right.
      */
     fun drawPostmark(
         canvas: Canvas,
@@ -519,18 +957,19 @@ object DawnArt {
         inkColor: Int = STAR_CREAM,
         alphaScale: Float = 0.85f,
         waves: Boolean = true,
-        rotationDeg: Float = -13f
+        rotationDeg: Float = -13f,
+        wavesRight: Boolean = false
     ) {
         if (outerR <= 6f) return
-        val innerR = outerR * 0.62f
-        val ringAlpha = (210 * alphaScale).toInt().coerceIn(0, 255)
-        val textAlpha = (235 * alphaScale).toInt().coerceIn(0, 255)
-        val waveAlpha = (165 * alphaScale).toInt().coerceIn(0, 255)
+        val innerR = outerR * 0.60f
+        val ringAlpha = (225 * alphaScale).toInt().coerceIn(0, 255)
+        val textAlpha = (240 * alphaScale).toInt().coerceIn(0, 255)
+        val waveAlpha = (190 * alphaScale).toInt().coerceIn(0, 255)
 
         val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             color = alpha(inkColor, ringAlpha)
-            strokeWidth = (outerR * 0.032f).coerceIn(0.85f, 2.2f)
+            strokeWidth = (outerR * 0.032f).coerceIn(0.75f, 2.2f)
         }
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = alpha(inkColor, textAlpha)
@@ -552,29 +991,34 @@ object DawnArt {
             val wavePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
                 strokeCap = Paint.Cap.ROUND
-                strokeWidth = (outerR * 0.026f).coerceIn(0.75f, 1.8f)
+                strokeWidth = (outerR * 0.028f).coerceIn(0.7f, 1.8f)
                 color = alpha(inkColor, waveAlpha)
             }
-            val waveStart = cx - outerR * 1.92f
-            val waveEnd = cx - outerR * 1.08f
+            val dir = if (wavesRight) 1f else -1f
             val amp = outerR * 0.085f
-            val seg = (waveEnd - waveStart) / 3f
+            val hSeg = outerR * 0.24f
             val wp = Path()
-            for (row in -1..1) {
-                val wy = cy + row * outerR * 0.23f
+            for (k in floatArrayOf(-0.36f, -0.12f, 0.12f, 0.36f)) {
+                val wy = cy + k * outerR
+                val sx = cx + dir * (outerR * 1.08f)
                 wp.reset()
-                wp.moveTo(waveStart, wy)
-                wp.cubicTo(waveStart + seg * 0.5f, wy - amp, waveStart + seg, wy + amp, waveStart + seg * 1.5f, wy)
-                wp.cubicTo(waveStart + seg * 2f, wy - amp, waveStart + seg * 2.5f, wy + amp, waveEnd, wy)
+                wp.moveTo(sx, wy)
+                for (step in 0 until 4) {
+                    val x0 = sx + dir * hSeg * step
+                    val xMid = sx + dir * hSeg * (step + 0.5f)
+                    val x1 = sx + dir * hSeg * (step + 1)
+                    val sign = if (step % 2 == 0) -1f else 1f
+                    wp.quadTo(xMid, wy + sign * amp, x1, wy)
+                }
                 canvas.drawPath(wp, wavePaint)
             }
         }
 
         canvas.drawCircle(cx, cy, outerR, ringPaint)
-        ringPaint.strokeWidth *= 0.78f
+        ringPaint.strokeWidth *= 0.80f
         canvas.drawCircle(cx, cy, innerR, ringPaint)
 
-        // Two upright arcs: top arc clockwise (-160°..+140°), bottom arc counter-clockwise so text stays upright!
+        // Two upright arcs: top arc clockwise, bottom arc counter-clockwise so text stays upright.
         val textR = (outerR + innerR) / 2f
         textPaint.textSize = (outerR - innerR) * 0.56f
         val fm = textPaint.fontMetrics
@@ -590,7 +1034,7 @@ object DawnArt {
         canvas.drawTextOnPath(tr("GỬI TỚI NGÀY ẤY"), bottomArc, 0f, vOffTop, textPaint)
 
         // Center date framed by two hairlines.
-        datePaint.textSize = innerR * 0.32f
+        datePaint.textSize = innerR * 0.34f
         val dfm = datePaint.fontMetrics
         canvas.drawText(dateText, cx, cy - (dfm.ascent + dfm.descent) / 2f, datePaint)
         val lineHalf = innerR * 0.72f
@@ -601,7 +1045,7 @@ object DawnArt {
         canvas.restore()
     }
 
-    /** Draws the delicate gradient constellation curve & glowing 4-point stars around the detail stamp. */
+    /** Draws the delicate gradient constellation curve & glowing 4-point stars around detail/share cards. */
     fun drawConstellation(canvas: Canvas, w: Float, h: Float) {
         if (w <= 0f || h <= 0f) return
         val d = min(w, h) / 360f
@@ -620,7 +1064,7 @@ object DawnArt {
 
         val grad = LinearGradient(
             sx(0.08f), sy(0.88f), sx(0.90f), sy(0.18f),
-            intArrayOf(alpha(BLUE, 20), alpha(BLUE, 185), alpha(ORANGE, 205), alpha(CREAM, 235)),
+            intArrayOf(alpha(DISC_BLUE, 20), alpha(DISC_BLUE, 185), alpha(DISC_RED, 205), alpha(DISC_CREAM, 235)),
             floatArrayOf(0f, 0.24f, 0.62f, 1f),
             Shader.TileMode.CLAMP
         )
@@ -642,50 +1086,22 @@ object DawnArt {
         }
         canvas.drawPath(curve, linePaint)
 
-        // Four glowing 4-point stars along the constellation curve.
         val starPts = listOf(
             Triple(0.15f, 0.39f, 5.5f),
             Triple(0.20f, 0.66f, 4.4f),
             Triple(0.85f, 0.30f, 5.5f),
             Triple(0.81f, 0.62f, 4.2f)
         )
-        val starPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = STAR_CREAM }
-        val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         for ((fx, fy, size) in starPts) {
-            val px = sx(fx)
-            val py = sy(fy)
-            val r = (size * d).coerceAtLeast(3.5f)
-            haloPaint.shader = RadialGradient(
-                px, py, (r * 2.1f).coerceAtLeast(1f),
-                intArrayOf(alpha(STAR_CREAM, 145), alpha(STAR_CREAM, 36), 0),
-                floatArrayOf(0f, 0.45f, 1f),
-                Shader.TileMode.CLAMP
-            )
-            canvas.drawCircle(px, py, r * 2.1f, haloPaint)
-            drawFourPointStar(canvas, px, py, r, starPaint)
+            drawStarWithHalo(canvas, sx(fx), sy(fy), (size * d).coerceAtLeast(3.5f), STAR_CREAM, 0.56f)
         }
 
-        // Tiny dust specks + subtle HUD crosshair reticle.
         val dustPts = listOf(0.12f to 0.53f, 0.16f to 0.82f, 0.89f to 0.48f, 0.87f to 0.82f)
-        starPaint.color = alpha(STAR_CREAM, 135)
-        for ((fx, fy) in dustPts) canvas.drawCircle(sx(fx), sy(fy), (1.0f * d).coerceAtLeast(0.8f), starPaint)
-
-        val hudPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = (0.85f * d).coerceAtLeast(0.8f)
-            color = alpha(Color.WHITE, 55)
-        }
-        val rx = sx(0.90f)
-        val ry = sy(0.14f)
-        val rr = (7.2f * d).coerceAtLeast(5f)
-        canvas.drawCircle(rx, ry, rr, hudPaint)
-        canvas.drawLine(rx, ry - rr * 1.55f, rx, ry - rr * 0.7f, hudPaint)
-        canvas.drawLine(rx, ry + rr * 0.7f, rx, ry + rr * 1.55f, hudPaint)
-        canvas.drawLine(rx - rr * 1.55f, ry, rx - rr * 0.7f, ry, hudPaint)
-        canvas.drawLine(rx + rr * 0.7f, ry, rx + rr * 1.55f, ry, hudPaint)
+        val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = alpha(STAR_CREAM, 135) }
+        for ((fx, fy) in dustPts) canvas.drawCircle(sx(fx), sy(fy), (1.0f * d).coerceAtLeast(0.8f), dotPaint)
     }
 
-    /** Renders the exclusive full-frame Dawn artwork (e.g. 1080×1920) inspired by poster-daybound-v7. */
+    /** Renders the exclusive full-frame Dawn artwork (e.g. 1080×1920). */
     fun render(w: Int, h: Int): Bitmap {
         val bw = w.coerceAtLeast(1)
         val bh = h.coerceAtLeast(1)
@@ -694,7 +1110,7 @@ object DawnArt {
         return out
     }
 
-    /** Rounded or oval stamp-inner drawable for swatches and editor gradient bars. */
+    /** Rounded or oval Dawn artwork drawable for swatches and editor gradient bars. */
     fun stampDrawable(radius: Float = 0f, oval: Boolean = false): Drawable = object : Drawable() {
         private val clip = Path()
         override fun draw(canvas: Canvas) {
@@ -748,9 +1164,8 @@ object DawnArt {
     }
 
     /**
-     * Postage-stamp outline: smooth rounded paper with a row of small round holes punched just inside
-     * each edge. The silhouette stays clean (no notches cut into the edge); holes are CCW circles, so
-     * clipping with this path (non-zero winding) leaves them see-through like real perforations.
+     * Postage-stamp outline kept exclusively for manual WidgetBorder.STAMP ("Mép tem")
+     * and PhotoFrame.STAMP ("Tem") options; never used by the Dawn theme itself.
      */
     fun stampPerforatedPath(w: Float, h: Float, notchR: Float, pitch: Float): Path {
         val p = Path()
@@ -760,7 +1175,6 @@ object DawnArt {
         val holeR = notchR * 0.5f
         if (w <= radius * 2 + pitch || h <= radius * 2 + pitch) return p
         val step = pitch.coerceAtLeast(notchR * 2.4f)
-        // Holes run between the rounded corners so the row never touches the curve.
         fun row(length: Float, place: (Float) -> Unit) {
             val span = length - radius * 2
             val count = (span / step).toInt().coerceAtLeast(1)

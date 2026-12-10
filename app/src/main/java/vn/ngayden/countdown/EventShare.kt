@@ -50,15 +50,110 @@ object EventShare {
         val pixels=IntArray(size*size) { i -> if(matrix[i%size,i/size]) Color.BLACK else Color.WHITE }
         return Bitmap.createBitmap(pixels,size,size,Bitmap.Config.ARGB_8888)
     }
-    /** Renders the 4:5 (1080×1350) Dawn postage-stamp share poster with large stamp & postmark 'GỬI TỚI NGÀY ẤY'. */
+    /** Renders the 4:5 (1080×1350) Dawn "Đĩa lệch" share poster via the shared Dawn card renderer. */
+    fun renderDawnPoster(context:Context,event:Event,width:Int=1080,height:Int=1350,clock:java.time.Clock=java.time.Clock.systemDefaultZone()):Bitmap {
+        val bw=width.coerceAtLeast(1);val bh=height.coerceAtLeast(1)
+        val out=Bitmap.createBitmap(bw,bh,Bitmap.Config.ARGB_8888)
+        val c=Canvas(out)
+        val vW=360f
+        val vH=vW*bh.toFloat()/bw.toFloat()
+        c.scale(bw/vW,bh/vH)
+        val low=DeviceTier.low
+        val pal=DawnArt.paletteFor(event)
+        DawnArt.drawBackground(c,vW,vH,lowTier=low,widget=false,quiet=true)
+
+        val cardW=vW*0.845f
+        val cardH=vH*0.775f
+        val sx=(vW-cardW)/2f
+        val sy=vH*0.085f
+        val rx=26f
+        val dateText=Countdown.displayDate(event,clock)
+        val copy=DawnArt.stampCounter(event,clock)
+        val photo=if(event.photoEnabled && event.photo.isNotBlank()) PhotoStorage.bitmap(context,event.photo) else null
+
+        c.save()
+        c.translate(sx,sy)
+        c.clipPath(Path().apply { addRoundRect(0f,0f,cardW,cardH,rx,rx,Path.Direction.CW) })
+        val discR=minOf(cardW*0.34f,cardH*0.25f)
+        val discCx=cardW*0.50f
+        val discCy=cardH*0.40f
+        val discLayout=DawnArt.fitDiscCounter(
+            discCx,discCy,discR,cardW,cardH,
+            copy.main,copy.unit,copy.pastBadge,
+            preferredNumSize=discR*0.72f,preferredUnitSize=discR*0.20f,dx=0f,dy=0f
+        )
+        val sx0=(discCx-discR*1.30f).coerceAtLeast(cardW*0.24f)
+        val sx1=(discCx-discR*0.12f).coerceAtLeast(sx0+24f)
+        DawnArt.drawDiscCardArtwork(
+            c,cardW,cardH,pal,
+            discCx=discCx,discCy=discCy,discR=discR,
+            peakDeg=148f,glowScale=1.15f,
+            photo=photo,photoAsBackground=event.photoAsBackground,
+            stars=false,bottomFade=true,
+            postmarkCenter=null,postmarkR=0f,
+            stripeX0=sx0,stripeX1=sx1,
+            seed=41,lowTier=low
+        )
+        DawnArt.drawDiscCounter(c,discLayout)
+
+        // Event title + date centred below the ring.
+        val pad=22f
+        val textW=(cardW-pad*2).coerceAtLeast(60f)
+        val datePaint=android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color=Color.argb(204,255,255,255);textSize=13f;typeface=Typeface.create("sans-serif",Typeface.NORMAL)
+            textAlign=Paint.Align.CENTER
+        }
+        val titlePaint=android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color=Color.WHITE;textSize=22f;typeface=DawnArt.semiboldTypeface
+        }
+        val titleLayout=WidgetRenderer.titleStaticLayout(event.title,22f,textW,2,paintOverride=titlePaint,alignment=android.text.Layout.Alignment.ALIGN_CENTER)
+        val dateH=if(event.showDate) datePaint.fontMetrics.let { it.descent-it.ascent } else 0f
+        val dateGap=if(event.showDate) 6f else 0f
+        val blockH=titleLayout.height+dateGap+dateH
+        val spaceTop=discCy+discR+14f
+        val spaceBottom=cardH-pad
+        val titleTop=(spaceTop+((spaceBottom-spaceTop-blockH)*0.45f).coerceAtLeast(0f)).coerceAtMost((spaceBottom-blockH).coerceAtLeast(spaceTop))
+        c.save();c.translate(pad,titleTop);titleLayout.draw(c);c.restore()
+        if(event.showDate) {
+            val rep=if(event.repeat!=RepeatUnit.NONE) " · ${Countdown.repeatLabel(event)}" else ""
+            val meta=android.text.TextUtils.ellipsize(dateText+rep,datePaint,textW,android.text.TextUtils.TruncateAt.END).toString()
+            c.drawText(meta,cardW/2f,titleTop+titleLayout.height+dateGap-datePaint.fontMetrics.ascent,datePaint)
+        }
+        if(photo!=null && !event.photoAsBackground) {
+            val side=52f
+            WidgetRenderer.drawFramedPhoto(c,photo,RectF(pad,cardH*0.14f,pad+side,cardH*0.14f+side),event,clock)
+        }
+        DawnArt.drawCardBorder(c,cardW,cardH,rx,pal,strokeWidth=1f)
+        c.restore()
+
+        // Small minimalist "✦ Daybound" signature below the card.
+        val sigY=sy+cardH+(vH-(sy+cardH))*0.52f
+        val brandPaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color=Color.argb(185,0xFF,0xF4,0xEA);textSize=11.5f
+            letterSpacing=0.14f;typeface=DawnArt.lightTypeface
+        }
+        val sigText=tr("Daybound")
+        val textW2=brandPaint.measureText(sigText)
+        val starR=4.2f
+        val gap=7f
+        val totalW=starR*2+gap+textW2
+        val startX=(vW-totalW)/2f
+        val starPaint=Paint(Paint.ANTI_ALIAS_FLAG).apply { style=Paint.Style.FILL;color=DawnArt.DISC_CREAM;alpha=205 }
+        DawnArt.drawFourPointStar(c,startX+starR,sigY,starR,starPaint)
+        val fm=brandPaint.fontMetrics
+        c.drawText(sigText,startX+starR*2+gap,sigY-(fm.ascent+fm.descent)/2f,brandPaint)
+        return out
+    }
+
+    /** Renders the manual "Tem" cream-paper perforated postage-stamp share poster. */
     fun renderStampPoster(context:Context,event:Event,width:Int=1080,height:Int=1350):Bitmap {
         val bw=width.coerceAtLeast(1);val bh=height.coerceAtLeast(1)
         val out=Bitmap.createBitmap(bw,bh,Bitmap.Config.ARGB_8888)
         val c=Canvas(out)
         val w=bw.toFloat();val h=bh.toFloat()
         val unit=minOf(w,h)
-        DawnArt.drawBackground(c,w,h,lowTier=DeviceTier.low,widget=false,quiet=true)
-        if(!DeviceTier.low) DawnArt.drawConstellation(c,w,h)
+        val low=DeviceTier.low
+        DawnArt.drawBackground(c,w,h,lowTier=low,widget=false,quiet=true)
 
         val stampW=w*0.68f
         val stampH=h*0.66f
@@ -87,7 +182,7 @@ object EventShare {
             c.drawBitmap(photo,null,RectF((iw-pw)/2f,(ih-ph)/2f,(iw+pw)/2f,(ih+ph)/2f),null)
             c.drawRect(0f,0f,iw,ih,Paint().apply { color=Color.argb(128,5,5,7) })
         } else {
-            DawnArt.drawStamp(c,iw,ih,lowTier=DeviceTier.low,readabilityScrim=true,
+            DawnArt.drawStamp(c,iw,ih,lowTier=low,readabilityScrim=true,
                 startColor=if(isDefault) null else start,
                 endColor=if(isDefault) null else end,
                 midColor=if(isDefault) null else event.colorMid,
@@ -97,8 +192,6 @@ object EventShare {
                 WidgetRenderer.drawFramedPhoto(c,photo,RectF(iw-side-iw*0.06f,ih*0.64f-side,iw-iw*0.06f,ih*0.64f),event)
             }
         }
-
-        // Top-right counter (thin numeral + crisp unit) on dark sky zone.
         val copy=DawnArt.stampCounter(event)
         val shadowColor=Color.argb(215,4,5,10)
         val unitPaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -127,36 +220,15 @@ object EventShare {
             }
             c.drawText(copy.pastBadge,right,baseY+iw*0.072f,pastPaint)
         }
-
-        // Serial code & postal hairlines on the stamp.
-        val seq=if(event.id>0L) (event.id%1000L).toInt().coerceAtLeast(1) else 1
-        val serial=String.format(java.util.Locale.ROOT,"Nº %d-%03d",event.date.year,seq)
-        val serialPaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color=Color.argb(215,255,244,234);textSize=iw*0.052f;typeface=DawnArt.lightTypeface
-            letterSpacing=0.12f;fontFeatureSettings="tnum"
-        }
-        c.save();c.translate(iw*0.085f,ih*0.28f);c.rotate(90f)
-        c.drawText(serial,0f,serialPaint.textSize*0.35f,serialPaint)
-        c.restore()
-        DawnArt.drawPostalHairlines(c,iw*0.065f,ih,iw,darkInk=true)
         c.restore()
         c.restore()
 
-        // Circular postmark 'DAYBOUND / date / GỬI TỚI NGÀY ẤY' overlapping top-left of the stamp.
         val dateText=Countdown.displayDate(event)
         DawnArt.drawPostmark(
-            c,
-            cx=sx+stampW*0.06f,
-            cy=sy+stampH*0.10f,
-            outerR=unit*0.135f,
-            dateText=dateText,
-            inkColor=DawnArt.STAR_CREAM,
-            alphaScale=0.90f,
-            waves=true,
-            rotationDeg=-14f
+            c,cx=sx+stampW*0.06f,cy=sy+stampH*0.10f,outerR=unit*0.135f,dateText=dateText,
+            inkColor=DawnArt.STAR_CREAM,alphaScale=0.90f,waves=true,rotationDeg=-14f
         )
 
-        // Title, date, and brand footer below the stamp.
         val titlePaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color=Color.WHITE;textSize=unit*0.056f;textAlign=Paint.Align.CENTER
             typeface=Typeface.create("sans-serif",Typeface.BOLD)
@@ -166,8 +238,7 @@ object EventShare {
         c.drawText(titleStr,w/2f,titleY,titlePaint)
 
         val metaPaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color=DawnArt.MUTED;textSize=unit*0.032f;textAlign=Paint.Align.CENTER
-            typeface=DawnArt.lightTypeface
+            color=DawnArt.MUTED;textSize=unit*0.032f;textAlign=Paint.Align.CENTER;typeface=DawnArt.lightTypeface
         }
         val countText=Countdown.counter(event,seconds=false)
         val metaLine=if(event.showDate) "${countText.number} ${countText.unit} · $dateText" else "${countText.number} ${countText.unit}"
@@ -186,11 +257,15 @@ object EventShare {
                 when(choice) {
                     0 -> {
                         val store=EventStore(activity)
-                        ReferenceUi.choices(activity,tr("Mẫu ảnh chia sẻ"),ShareStyle.entries.map { it.label },store.shareStyle().ordinal,
+                        ReferenceUi.choices(activity,tr("Mẫu ảnh chia sẻ"),ShareStyle.entries.map { it.label },store.effectiveShareStyle(event).ordinal,
                             preview={ idx -> ReferenceUi.shareStylePreview(activity,ShareStyle.entries[idx],event) }) { idx ->
                             val picked=ShareStyle.entries[idx]
                             store.setShareStyle(picked)
-                            val bmp=if(picked==ShareStyle.STAMP) renderStampPoster(activity,event) else WidgetRenderer.render(listOf(event),360f,360f,context=activity)
+                            val bmp=when(picked) {
+                                ShareStyle.DAWN -> renderDawnPoster(activity,event)
+                                ShareStyle.STAMP -> renderStampPoster(activity,event)
+                                ShareStyle.CARD -> WidgetRenderer.render(listOf(event),360f,360f,context=activity)
+                            }
                             shareBitmap(activity,bmp,event.title)
                         }
                     }

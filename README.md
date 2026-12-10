@@ -63,6 +63,7 @@ Runs on phones and tablets with **Android 8.0 or later**. No account, no ads, no
 
 | Version | Changes |
 | --- | --- |
+| 0.1.3 | Dawn set redesigned: a glowing ring with the countdown in the centre on a blue-black sky, fully inside every widget, card and share image. More compact Dawn home: a shorter top card and Upcoming as rows. List widgets get a small ring per row and a glowing horizon. |
 | 0.1.2 | New optional Dawn set (Settings → Appearance → Dawn set): one tap switches the app, widgets, numerals, frames and share image to blue, red-orange and cream. New Stamp and Eclipse icons. The list widget no longer cuts off units. |
 | 0.1.1 | New app icon: the ring of days glows blue to red to cream on black. |
 | 0.1.0 | First public release: countdown widgets in 8 sizes and 7 layouts, 13 palettes, gradients and patterns, repeating events, reminders, QR sharing, backup and restore, English and Vietnamese. |

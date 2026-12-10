@@ -26,7 +26,7 @@ enum class NumberFont(val vi:String) { DEFAULT("Mặc định"),LIGHT("Mảnh"),
 enum class WidgetBorder(val vi:String) { NONE("Không"),THIN("Viền mảnh"),STAMP("Mép tem");val label get()=tr(vi) }
 enum class ProgressStyle(val vi:String) { NONE("Không"),BAR("Thanh"),CONSTELLATION("Chòm sao");val label get()=tr(vi) }
 enum class PhotoFrame(val vi:String) { ROUNDED("Bo góc"),STAMP("Tem");val label get()=tr(vi) }
-enum class ShareStyle(val vi:String) { CARD("Thẻ vuông"),STAMP("Tem");val label get()=tr(vi) }
+enum class ShareStyle(val vi:String) { CARD("Thẻ vuông"),STAMP("Tem"),DAWN("Bình minh");val label get()=tr(vi) }
 data class WidgetConfig(
     val ids:List<Long> = emptyList(),
     val style:WidgetStyle=WidgetStyle.AUTO,

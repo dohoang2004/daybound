@@ -416,28 +416,42 @@ object ReferenceUi {
             p.shader=null;p.style=android.graphics.Paint.Style.FILL;p.color=DawnArt.BG
             canvas.drawRoundRect(b.left.toFloat(),b.top.toFloat(),b.right.toFloat(),b.bottom.toFloat(),r,r,p)
             val (s,e)=WidgetRenderer.colors(event)
-            if(style==ShareStyle.STAMP) {
-                val sw=w*.54f;val sh=h*.74f;val sx=b.exactCenterX()-sw/2f;val sy=b.exactCenterY()-sh/2f
-                canvas.save();canvas.translate(sx,sy)
-                canvas.clipPath(DawnArt.stampPerforatedPath(sw,sh,1.2f*d,5f*d))
-                canvas.drawColor(DawnArt.PAPER_CREAM)
-                val ip=2.2f*d
-                canvas.save();canvas.translate(ip,ip);canvas.clipRect(0f,0f,sw-ip*2,sh-ip*2)
-                DawnArt.drawStamp(canvas,sw-ip*2,sh-ip*2,lowTier=true,readabilityScrim=false,
-                    startColor=if(WidgetRenderer.isDawnPalette(event)) null else s,
-                    endColor=if(WidgetRenderer.isDawnPalette(event)) null else e,
-                    midColor=if(WidgetRenderer.isDawnPalette(event)) null else event.colorMid,
-                    dawnDefault=WidgetRenderer.isDawnPalette(event),mini=true)
-                canvas.restore();canvas.restore()
-                p.style=android.graphics.Paint.Style.STROKE;p.strokeWidth=.9f*d;p.color=Color.argb(215,255,244,234)
-                canvas.drawCircle(sx+1.5f*d,sy+4f*d,4.2f*d,p)
-            } else {
-                val pad=w*.15f
-                canvas.save()
-                canvas.clipPath(android.graphics.Path().apply { addRoundRect(b.left+pad,b.top+pad,b.right-pad,b.bottom-pad,5f*d,5f*d,android.graphics.Path.Direction.CW) })
-                canvas.translate(b.left+pad,b.top+pad)
-                WidgetRenderer.drawBackground(canvas,p,w-pad*2,h-pad*2,s,e,event.gradientStyle,event.colorMid)
-                canvas.restore()
+            when(style) {
+                ShareStyle.DAWN -> {
+                    val sw=w*.62f;val sh=h*.74f;val sx=b.exactCenterX()-sw/2f;val sy=b.exactCenterY()-sh/2f
+                    val cr=5f*d
+                    canvas.save();canvas.translate(sx,sy)
+                    canvas.clipPath(android.graphics.Path().apply { addRoundRect(0f,0f,sw,sh,cr,cr,android.graphics.Path.Direction.CW) })
+                    DawnArt.drawStamp(canvas,sw,sh,lowTier=true,readabilityScrim=false,
+                        startColor=if(WidgetRenderer.isDawnPalette(event)) null else s,
+                        endColor=if(WidgetRenderer.isDawnPalette(event)) null else e,
+                        midColor=if(WidgetRenderer.isDawnPalette(event)) null else event.colorMid,
+                        dawnDefault=WidgetRenderer.isDawnPalette(event),mini=true)
+                    DawnArt.drawCardBorder(canvas,sw,sh,cr,DawnArt.paletteFor(event),strokeWidth=.8f*d)
+                    canvas.restore()
+                }
+                ShareStyle.STAMP -> {
+                    val sw=w*.60f;val sh=h*.72f;val sx=b.exactCenterX()-sw/2f;val sy=b.exactCenterY()-sh/2f
+                    canvas.save();canvas.translate(sx,sy)
+                    canvas.clipPath(DawnArt.stampPerforatedPath(sw,sh,1.4f*d,5.6f*d))
+                    canvas.drawColor(DawnArt.PAPER_CREAM)
+                    val ip=2.4f*d
+                    canvas.translate(ip,ip)
+                    DawnArt.drawStamp(canvas,(sw-ip*2).coerceAtLeast(1f),(sh-ip*2).coerceAtLeast(1f),lowTier=true,readabilityScrim=false,
+                        startColor=if(WidgetRenderer.isDawnPalette(event)) null else s,
+                        endColor=if(WidgetRenderer.isDawnPalette(event)) null else e,
+                        midColor=if(WidgetRenderer.isDawnPalette(event)) null else event.colorMid,
+                        dawnDefault=WidgetRenderer.isDawnPalette(event),mini=true)
+                    canvas.restore()
+                }
+                ShareStyle.CARD -> {
+                    val pad=w*.15f
+                    canvas.save()
+                    canvas.clipPath(android.graphics.Path().apply { addRoundRect(b.left+pad,b.top+pad,b.right-pad,b.bottom-pad,5f*d,5f*d,android.graphics.Path.Direction.CW) })
+                    canvas.translate(b.left+pad,b.top+pad)
+                    WidgetRenderer.drawBackground(canvas,p,w-pad*2,h-pad*2,s,e,event.gradientStyle,event.colorMid)
+                    canvas.restore()
+                }
             }
             p.style=android.graphics.Paint.Style.STROKE;p.strokeWidth=d;p.color=Color.argb(48,255,255,255)
             canvas.drawRoundRect(b.left+d*.5f,b.top+d*.5f,b.right-d*.5f,b.bottom-d*.5f,r,r,p)
@@ -851,6 +865,7 @@ object ReferenceUi {
         selected:Int=-1,
         preview:((Int)->android.graphics.drawable.Drawable?)?=null,
         labelColor:((Int)->Int)?=null,
+        note:String="",
         onSelect:(Int)->Unit
     ):Dialog = sheet(context,title) { body,dismiss ->
         val group=group(body)
@@ -862,6 +877,7 @@ object ReferenceUi {
                 preview?.invoke(index)?.let { leadingPreview=it }
             }
         }
+        if(note.isNotBlank()) note(body,note)
     }
     fun multiChoices(context:Context,title:String,items:List<String>,checked:BooleanArray,onApply:(BooleanArray)->Unit):Dialog {
         val values=checked.copyOf(items.size)

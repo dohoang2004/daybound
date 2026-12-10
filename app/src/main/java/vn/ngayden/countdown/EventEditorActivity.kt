@@ -34,9 +34,9 @@ class EventEditorActivity:Screen() {
     private lateinit var wideImage:ImageView
     private lateinit var dots:TextView
     private var heroTitle:TextView?=null
+    private var heroBox:LinearLayout?=null
     private var heroNumber:TextView?=null
     private var heroUnit:TextView?=null
-    private var dawnPostmarkDate:String=""
     private var previewSideDp=220f
     private var widePreview=false
     private var frameEnabled=false
@@ -203,16 +203,12 @@ class EventEditorActivity:Screen() {
         val screenDp=resources.displayMetrics.widthPixels/resources.displayMetrics.density
         previewSideDp=(screenDp*.58f).coerceIn(160f,260f)
         val sidePx=dp(previewSideDp.toInt())
-        val stampW=dp(170)
-        val stampH=dp(304)
+        val dawnCardW=dp(194)
+        val dawnCardH=dp(296)
         val wideHeightPx=dp((previewSideDp*.72f).toInt().coerceIn(140,180))
         val pad=dp(if(isDawn) 18 else 24)
         var downX=0f;var downY=0f;var moved=false
         pager=object:FrameLayout(this) {
-            override fun onDraw(canvas:Canvas) {
-                super.onDraw(canvas)
-                if(isDawn && !DeviceTier.low) DawnArt.drawConstellation(canvas,width.toFloat(),height.toFloat())
-            }
             override fun performClick():Boolean {
                 super.performClick()
                 selectPreview(!widePreview,true)
@@ -239,66 +235,25 @@ class EventEditorActivity:Screen() {
             }
         }.apply {
             tag="editor_preview_pager";clipChildren=false;clipToPadding=false;isClickable=true
-            if(isDawn) setWillNotDraw(false)
             setPadding(0,pad,0,pad)
         }
-        squarePage=if(isDawn) object:FrameLayout(this) {
-            override fun dispatchDraw(canvas:Canvas) {
-                super.dispatchDraw(canvas)
-                val card=getChildAt(0) ?: return
-                val d=resources.displayMetrics.density
-                val dateLabel=dawnPostmarkDate.ifBlank { Countdown.displayDate(draft) }
-                DawnArt.drawPostmark(
-                    canvas,
-                    cx=card.left-6f*d,
-                    cy=card.top+24f*d,
-                    outerR=34f*d,
-                    dateText=dateLabel,
-                    inkColor=DawnArt.STAR_CREAM,
-                    alphaScale=0.86f,
-                    waves=true,
-                    rotationDeg=-13f
-                )
-            }
-        }.apply { clipChildren=false;clipToPadding=false }
-        else FrameLayout(this).apply { clipChildren=false;clipToPadding=false }
+        squarePage=FrameLayout(this).apply { clipChildren=false;clipToPadding=false }
         widePage=FrameLayout(this).apply { clipChildren=false;clipToPadding=false }
         squareImage=ImageView(this).apply { scaleType=ImageView.ScaleType.FIT_XY }
         wideImage=ImageView(this).apply { scaleType=ImageView.ScaleType.FIT_XY }
-        fun previewCard(image:ImageView,cardTag:String?=null):FrameLayout = if(isDawn) {
-            object:FrameLayout(this) {
-                private val clipPath=Path()
-                override fun dispatchDraw(canvas:Canvas) {
-                    val d=resources.displayMetrics.density
-                    clipPath.reset()
-                    clipPath.set(DawnArt.stampPerforatedPath(width.toFloat(),height.toFloat(),2.9f*d,11.4f*d))
-                    canvas.save()
-                    canvas.clipPath(clipPath)
-                    canvas.drawColor(DawnArt.PAPER_CREAM)
-                    super.dispatchDraw(canvas)
-                    canvas.restore()
-                }
-            }.apply {
-                if(cardTag!=null) tag=cardTag
-                setPadding(dp(7),dp(7),dp(7),dp(7))
-                setWillNotDraw(false)
-                clipChildren=false;clipToPadding=false
-                elevation=dp(14).toFloat()
-                if(Build.VERSION.SDK_INT>=28) { outlineSpotShadowColor=Color.BLACK;outlineAmbientShadowColor=Color.BLACK }
-                addView(image,FrameLayout.LayoutParams(-1,-1))
-            }
-        } else FrameLayout(this).apply {
+        fun previewCard(image:ImageView,cardTag:String?=null):FrameLayout = FrameLayout(this).apply {
             if(cardTag!=null) tag=cardTag
-            background=shape(Color.rgb(28,28,30),22)
+            val radiusDp=if(isDawn) 24 else 22
+            background=shape(if(isDawn) DawnArt.SKY_A else Color.rgb(28,28,30),radiusDp)
             outlineProvider=object:android.view.ViewOutlineProvider() {
-                override fun getOutline(view:View,outline:Outline) { outline.setRoundRect(0,0,view.width,view.height,dp(22).toFloat()) }
+                override fun getOutline(view:View,outline:Outline) { outline.setRoundRect(0,0,view.width,view.height,dp(radiusDp).toFloat()) }
             }
-            clipToOutline=true;elevation=dp(12).toFloat()
+            clipToOutline=true;elevation=dp(if(isDawn) 14 else 12).toFloat()
             if(Build.VERSION.SDK_INT>=28) { outlineSpotShadowColor=Color.BLACK;outlineAmbientShadowColor=Color.BLACK }
             addView(image,FrameLayout.LayoutParams(-1,-1))
         }
-        val stageHeight=if(isDawn) stampH+pad*2 else sidePx+pad*2
-        squarePage.addView(previewCard(squareImage,"editor_preview_card"),FrameLayout.LayoutParams(if(isDawn) stampW else sidePx,if(isDawn) stampH else sidePx,Gravity.CENTER))
+        val stageHeight=if(isDawn) dawnCardH+pad*2 else sidePx+pad*2
+        squarePage.addView(previewCard(squareImage,"editor_preview_card"),FrameLayout.LayoutParams(if(isDawn) dawnCardW else sidePx,if(isDawn) dawnCardH else sidePx,Gravity.CENTER))
         widePage.addView(previewCard(wideImage),FrameLayout.LayoutParams(-1,wideHeightPx,Gravity.CENTER).apply { marginStart=dp(4);marginEnd=dp(4) })
         pager.addView(squarePage,FrameLayout.LayoutParams(-1,-1));pager.addView(widePage,FrameLayout.LayoutParams(-1,-1))
         body.addView(pager,LinearLayout.LayoutParams(-1,stageHeight))
@@ -308,14 +263,25 @@ class EventEditorActivity:Screen() {
             heroTitle=text("",20f,Color.WHITE,bold=true).apply { gravity=Gravity.CENTER;maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END;setPadding(dp(8),dp(4),dp(8),dp(2)) }
             body.addView(heroTitle,LinearLayout.LayoutParams(-1,-2))
         } else heroTitle=null
-        val heroBox=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER;setPadding(0,dp(if(isDawn) 2 else 8),0,dp(if(isDawn) 18 else 14)) }
+        val box=LinearLayout(this).apply {
+            tag="editor_hero_box"
+            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER
+            setPadding(dp(4),dp(if(isDawn) 2 else 8),dp(4),dp(if(isDawn) 18 else 14))
+        }
+        heroBox=box
         heroNumber=text("",if(isDawn) 28f else 30f,Color.WHITE,bold=!isDawn).apply {
-            fontFeatureSettings="tnum";maxLines=1
+            tag="editor_hero_number"
+            fontFeatureSettings="tnum";maxLines=1;gravity=Gravity.CENTER
             if(isDawn) typeface=DawnArt.thinNumberTypeface
         }
-        heroUnit=text("",14f,muted).apply { maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END;setPadding(dp(6),dp(if(isDawn) 2 else 4),0,0) }
-        heroBox.addView(heroNumber);heroBox.addView(heroUnit)
-        body.addView(heroBox,LinearLayout.LayoutParams(-1,-2))
+        heroUnit=text("",14f,muted).apply {
+            tag="editor_hero_unit"
+            maxLines=3;ellipsize=null;gravity=Gravity.CENTER
+            setLineSpacing(dp(2).toFloat(),1f)
+            setPadding(dp(6),dp(if(isDawn) 2 else 4),0,0)
+        }
+        box.addView(heroNumber);box.addView(heroUnit)
+        body.addView(box,LinearLayout.LayoutParams(-1,-2))
         if(isDawn) ReferenceUi.section(body,tr("Thiết lập sự kiện"))
         pager.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ -> if(!draggingPreview && previewAnimator?.isRunning!=true) positionPreview(if(widePreview) 1f else 0f) }
         selectPreview(widePreview,false)
@@ -349,105 +315,113 @@ class EventEditorActivity:Screen() {
         previewRenderCount++
         val event=collect().let { it.copy(title=it.title.ifBlank { tr("Sự kiện mới") }) }
         val count=Countdown.counter(event,seconds=true)
+        val isDawn=ReferenceUi.theme==AppTheme.DAWN
+        val unitText=if(isDawn && event.showDate) "${count.unit} · ${Countdown.displayDate(event)}" else count.unit
         heroTitle?.text=event.title
-        heroNumber?.let { it.text=count.number;ReferenceUi.applyAccentGradient(it,Color.WHITE) }
-        heroUnit?.text=if(ReferenceUi.theme==AppTheme.DAWN && event.showDate) "${count.unit} · ${Countdown.displayDate(event)}" else count.unit
+        val availPx=((if(::pager.isInitialized && pager.width>0) pager.width else resources.displayMetrics.widthPixels-dp(40))-dp(8)).coerceAtLeast(dp(160)).toFloat()
+        val numView=heroNumber
+        val unitView=heroUnit
+        if(numView!=null && unitView!=null) {
+            val baseNumSp=if(isDawn) 28f else 30f
+            var numSp=baseNumSp
+            numView.textSize=numSp
+            while(numSp>18f && numView.paint.measureText(count.number)>availPx) {
+                numSp-=1.5f
+                numView.textSize=numSp
+            }
+            numView.text=count.number
+            ReferenceUi.applyAccentGradient(numView,Color.WHITE)
+            unitView.textSize=14f
+            unitView.text=unitText
+            val inlineW=numView.paint.measureText(count.number)+dp(8)+unitView.paint.measureText(unitText)
+            val stack=unitText.isNotBlank() && inlineW>availPx
+            heroBox?.orientation=if(stack) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            if(stack) {
+                if(unitView.paint.measureText(unitText)>availPx) unitView.textSize=13f
+                unitView.setPadding(0,dp(4),0,0)
+            } else {
+                unitView.setPadding(dp(6),dp(if(isDawn) 2 else 4),0,0)
+            }
+        }
         if(ReferenceUi.theme==AppTheme.DAWN) {
-            dawnPostmarkDate=Countdown.displayDate(event)
-            squareImage.setImageBitmap(renderDawnDetailStamp(event,count))
-            squarePage.invalidate()
+            squareImage.setImageBitmap(renderDawnDetailStamp(event))
         } else {
             squareImage.setImageBitmap(WidgetRenderer.render(listOf(event),previewSideDp,previewSideDp,context=this,liveSeconds=true,maxPixels=previewPixels(squareImage,previewSideDp,previewSideDp)))
         }
         val width=if(::pager.isInitialized && pager.width>0) (pager.width/resources.displayMetrics.density-8f).coerceAtLeast(200f) else 345f
         val wideHeightDp=(previewSideDp*.72f).coerceIn(140f,180f)
-        wideImage.setImageBitmap(WidgetRenderer.render(listOf(event),width,wideHeightDp,context=this,liveSeconds=true,maxPixels=previewPixels(wideImage,width,wideHeightDp)))
+        val wideConfig=if(ReferenceUi.theme==AppTheme.DAWN) WidgetConfig(theme=WidgetTheme.DAWN) else WidgetConfig(theme=WidgetTheme.EVENT)
+        val widePixels=previewPixels(wideImage,width,wideHeightDp)
+        wideImage.setImageBitmap(WidgetRenderer.render(listOf(event),width,wideHeightDp,config=wideConfig,context=this,liveSeconds=true,maxPixels=widePixels))
         squareImage.contentDescription=Countdown.describe(event);wideImage.contentDescription=squareImage.contentDescription
     }
-    private fun renderDawnDetailStamp(event:Event,count:CounterText):Bitmap {
-        val wDp=156f;val hDp=290f
+    private fun drawDawnDetailForegroundText(c:Canvas,event:Event,wDp:Float,hDp:Float,rx:Float,pal:DawnArt.Palette,photo:Bitmap?,dateText:String,discCy:Float,discR:Float) {
+        val pad=16f
+        val textW=wDp-pad*2
+        val datePaint=android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color=Color.argb(204,255,255,255);textSize=11.5f;typeface=Typeface.create("sans-serif",Typeface.NORMAL)
+            textAlign=Paint.Align.CENTER
+        }
+        val titlePaint=android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color=Color.WHITE;textSize=17f;typeface=DawnArt.semiboldTypeface
+        }
+        val titleLayout=WidgetRenderer.titleStaticLayout(event.title,17f,textW,2,paintOverride=titlePaint,alignment=android.text.Layout.Alignment.ALIGN_CENTER)
+        val dateH=if(event.showDate) datePaint.fontMetrics.let { it.descent-it.ascent } else 0f
+        val dateGap=if(event.showDate) 4f else 0f
+        val blockH=titleLayout.height+dateGap+dateH
+        val spaceTop=discCy+discR+12f
+        val spaceBottom=hDp-pad
+        val titleTop=(spaceTop+((spaceBottom-spaceTop-blockH)*0.45f).coerceAtLeast(0f)).coerceAtMost((spaceBottom-blockH).coerceAtLeast(spaceTop))
+        c.save();c.translate(pad,titleTop);titleLayout.draw(c);c.restore()
+        if(event.showDate) {
+            val rep=if(event.repeat!=RepeatUnit.NONE) " · ${Countdown.repeatLabel(event)}" else ""
+            val meta=android.text.TextUtils.ellipsize(dateText+rep,datePaint,textW,android.text.TextUtils.TruncateAt.END).toString()
+            c.drawText(meta,wDp/2f,titleTop+titleLayout.height+dateGap-datePaint.fontMetrics.ascent,datePaint)
+        }
+        if(photo!=null && !event.photoAsBackground) {
+            val side=44f
+            WidgetRenderer.drawFramedPhoto(c,photo,RectF(pad,hDp*0.18f,pad+side,hDp*0.18f+side),event)
+        }
+        DawnArt.drawCardBorder(c,wDp,hDp,rx,pal,strokeWidth=1f)
+    }
+    private fun renderDawnDetailStamp(event:Event):Bitmap {
+        val wDp=194f;val hDp=296f
+        val rx=24f
         val scale=resources.displayMetrics.density.coerceIn(1.5f,2.5f)
         val bw=(wDp*scale).toInt().coerceAtLeast(1)
         val bh=(hDp*scale).toInt().coerceAtLeast(1)
         val out=Bitmap.createBitmap(bw,bh,Bitmap.Config.ARGB_8888)
         val c=Canvas(out)
         c.scale(bw/wDp,bh/hDp)
+        val low=DeviceTier.low
+        val pal=DawnArt.paletteFor(event)
         val photo=if(event.photoEnabled && event.photo.isNotBlank()) PhotoStorage.bitmap(this,event.photo) else null
-        val isDefault=WidgetRenderer.isDawnPalette(event)
-        val (s,e)=WidgetRenderer.colors(event)
-        if(photo!=null && event.photoAsBackground) {
-            val ratio=maxOf(wDp/photo.width,hDp/photo.height)
-            val pw=photo.width*ratio;val ph=photo.height*ratio
-            c.drawBitmap(photo,null,RectF((wDp-pw)/2f,(hDp-ph)/2f,(wDp+pw)/2f,(hDp+ph)/2f),null)
-            c.drawRect(0f,0f,wDp,hDp,Paint().apply { color=Color.argb(120,5,5,7) })
-        } else {
-            DawnArt.drawStamp(c,wDp,hDp,lowTier=DeviceTier.low,readabilityScrim=true,
-                startColor=if(isDefault) null else s,
-                endColor=if(isDefault) null else e,
-                midColor=if(isDefault) null else event.colorMid,
-                dawnDefault=isDefault)
-            if(photo!=null && !event.photoAsBackground) {
-                val side=54f
-                val dest=RectF(wDp-side-12f,hDp*0.64f-side,wDp-12f,hDp*0.64f)
-                WidgetRenderer.drawFramedPhoto(c,photo,dest,event)
-            }
-        }
-        // Soft dark halo behind top-right counter so digits & unit stay razor-clear on every palette or photo.
-        val haloPaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader=RadialGradient(wDp*0.85f,26f,wDp*0.62f,intArrayOf(Color.argb(175,4,5,10),Color.argb(95,4,5,10),0),floatArrayOf(0f,0.52f,1f),Shader.TileMode.CLAMP)
-        }
-        c.drawRect(wDp*0.25f,0f,wDp,hDp*0.32f,haloPaint)
+        val dateText=Countdown.displayDate(event)
+        val copy=DawnArt.stampCounter(event,seconds=true)
 
-        // Large thin denomination number + concise unit at top-right using the shared stampCounter logic.
-        val copy=DawnArt.stampCounter(event)
-        val numStr=copy.main.ifBlank { count.number }
-        val unitLabel=copy.unit
-        val shadowColor=Color.argb(215,4,5,10)
-        val unitPaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color=Color.argb(248,255,248,240);textSize=12.5f;typeface=Typeface.create("sans-serif",Typeface.NORMAL);textAlign=Paint.Align.RIGHT
-            setShadowLayer(4.5f,0f,1f,shadowColor)
-        }
-        val numPaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color=Color.WHITE;textSize=36f;typeface=DawnArt.thinNumberTypeface;textAlign=Paint.Align.RIGHT
-            fontFeatureSettings="tnum";letterSpacing=-0.03f
-            setShadowLayer(5.5f,0f,1.2f,shadowColor)
-        }
-        val right=wDp-11f
-        val unitW=if(unitLabel.isNotBlank()) unitPaint.measureText(unitLabel)+3.5f else 0f
-        val maxNumW=(wDp-22f-unitW).coerceAtLeast(36f)
-        while(numPaint.textSize>16f && numPaint.measureText(numStr)>maxNumW) numPaint.textSize-=1.5f
-        val baseY=40f
-        if(unitLabel.isNotBlank()) c.drawText(unitLabel,right,baseY-1.5f,unitPaint)
-        c.drawText(numStr,right-unitW,baseY,numPaint)
-        if(copy.pastBadge.isNotBlank()) {
-            val pastPaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color=Color.argb(235,255,233,214);textSize=9.5f;typeface=Typeface.create("sans-serif",Typeface.NORMAL);textAlign=Paint.Align.RIGHT
-                setShadowLayer(4f,0f,1f,shadowColor)
-            }
-            c.drawText(copy.pastBadge,right,baseY+12f,pastPaint)
-        }
-
-        // Vertical serial code inside the black planet zone (no repeated event title).
-        val seq=if(event.id>0L) (event.id%1000L).toInt().coerceAtLeast(1) else 1
-        val serial=String.format(Locale.ROOT,"Nº %d-%03d",event.date.year,seq)
-        val serialPaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color=Color.argb(215,255,244,234);textSize=10.5f;typeface=DawnArt.lightTypeface
-            letterSpacing=0.12f;fontFeatureSettings="tnum"
-        }
-        val markPaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style=Paint.Style.STROKE;strokeWidth=0.8f;color=Color.argb(160,255,244,234)
-        }
-        val lx=16f
-        c.drawLine(lx,52f,lx,64f,markPaint)
-        c.drawCircle(lx,70f,2.4f,markPaint)
         c.save()
-        c.translate(lx,80f)
-        c.rotate(90f)
-        c.drawText(serial,0f,serialPaint.textSize*0.35f,serialPaint)
+        c.clipPath(Path().apply { addRoundRect(0f,0f,wDp,hDp,rx,rx,Path.Direction.CW) })
+        val discR=minOf(wDp*0.36f,hDp*0.23f)
+        val discCx=wDp*0.50f
+        val discCy=hDp*0.40f
+        val discLayout=DawnArt.fitDiscCounter(
+            discCx,discCy,discR,wDp,hDp,
+            copy.main,copy.unit,copy.pastBadge,
+            preferredNumSize=discR*0.72f,preferredUnitSize=12.5f,dx=0f,dy=0f
+        )
+        DawnArt.drawDiscCardArtwork(
+            c,wDp,hDp,pal,
+            discCx=discCx,discCy=discCy,discR=discR,
+            peakDeg=148f,glowScale=1.18f,
+            photo=photo,photoAsBackground=event.photoAsBackground,
+            stars=false,bottomFade=true,
+            postmarkCenter=null,postmarkR=0f,
+            stripeX0=wDp*0.20f,stripeX1=wDp*0.72f,
+            seed=29,lowTier=low
+        )
+        DawnArt.drawDiscCounter(c,discLayout)
+        drawDawnDetailForegroundText(c,event,wDp,hDp,rx,pal,photo,dateText,discCy,discR)
         c.restore()
-
-        // Bottom-left tiny dark postal hairlines over the warm cream bottom.
-        DawnArt.drawPostalHairlines(c,10f,hDp,wDp,darkInk=true)
         return out
     }
 

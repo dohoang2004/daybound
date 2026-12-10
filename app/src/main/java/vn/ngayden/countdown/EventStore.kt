@@ -115,6 +115,12 @@ class EventStore(context:Context) {
     fun setDefaultWidgetTheme(theme:WidgetTheme) { prefs.edit().putString("widget_theme",theme.name).apply() }
     fun shareStyle():ShareStyle=ShareStyle.entries.find { it.name==prefs.getString("share_style",null) } ?: ShareStyle.CARD
     fun setShareStyle(style:ShareStyle) { prefs.edit().putString("share_style",style.name).apply() }
+    /** Default share style: Dawn disc poster when Dawn theme or Dawn event palette is active unless user saved another style. */
+    fun effectiveShareStyle(event:Event?=null):ShareStyle {
+        val saved=prefs.getString("share_style",null)?.let { name -> ShareStyle.entries.find { it.name==name } }
+        if(saved!=null) return saved
+        return if(appTheme()==AppTheme.DAWN || (event!=null && WidgetRenderer.isDawnPalette(event))) ShareStyle.DAWN else ShareStyle.CARD
+    }
     fun defaultWidgetConfig():WidgetConfig = runCatching {
         prefs.getString("widget_defaults",null)?.let { EventCodec.widget(JSONObject(it)) }
     }.getOrNull()?.copy(theme=defaultWidgetTheme(),glass=legacyGlassLevel()) ?: WidgetConfig(theme=defaultWidgetTheme(),glass=legacyGlassLevel())
@@ -124,21 +130,21 @@ class EventStore(context:Context) {
         setAppTheme(AppTheme.DAWN)
         setAccentIndex(ReferenceUi.DAWN_ACCENT_INDEX)
         setDefaultWidgetTheme(WidgetTheme.DAWN)
-        setShareStyle(ShareStyle.STAMP)
+        setShareStyle(ShareStyle.DAWN)
         setDefaultWidgetConfig(WidgetConfig(
             theme=WidgetTheme.DAWN,
             glass=glassLevel(),
             glassStyle=GlassStyle.GRAIN,
             glassSheen=GlassSheen.RIM,
             progressBar=ProgressStyle.CONSTELLATION,
-            border=WidgetBorder.STAMP,
+            border=WidgetBorder.NONE,
             numberFont=NumberFont.STAMP
         ))
         setDefaults(defaults().copy(
             palette=WidgetRenderer.DAWN_PALETTE_INDEX,
             colorStart=null,colorEnd=null,colorMid=null,
             gradientStyle=GradientStyle.STAMP,
-            photoFrame=PhotoFrame.STAMP
+            photoFrame=PhotoFrame.ROUNDED
         ))
     }
     fun appTheme():AppTheme=AppTheme.entries.find { it.name==prefs.getString("app_theme",null) } ?: AppTheme.OLED
