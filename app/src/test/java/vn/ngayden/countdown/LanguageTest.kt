@@ -33,7 +33,7 @@ class LanguageTest {
             .map { it.replace("\\n","\n").replace("\\\"","\"").replace("\\\\","\\") }.toSet()
         assertTrue(keys.size>300)
         val enums=RepeatUnit.entries.map { it.vi }+DisplayMode.entries.map { it.vi }+CountUnit.entries.map { it.vi }+DateStyle.entries.map { it.vi }+
-            AfterPolicy.entries.map { it.vi }+WidgetStyle.entries.map { it.vi }+AppTheme.entries.map { it.vi }+WidgetTheme.entries.map { it.vi }+
+            AfterPolicy.entries.map { it.vi }+WidgetStyle.entries.map { it.vi }+HomeStyle.entries.map { it.vi }+AppTheme.entries.map { it.vi }+WidgetTheme.entries.map { it.vi }+
             GlassStyle.entries.map { it.vi }+GlassSheen.entries.map { it.vi }+GradientStyle.entries.map { it.vi }+ColorHarmony.Kind.entries.map { it.vi }+
             NumberFont.entries.map { it.vi }+WidgetBorder.entries.map { it.vi }+ProgressStyle.entries.map { it.vi }+PhotoFrame.entries.map { it.vi }+
             ShareStyle.entries.map { it.vi }+WidgetRenderer.palettes.map { it.name }
@@ -50,13 +50,20 @@ class LanguageTest {
         assertEquals("day",Countdown.counter(soon).unit)
         assertEquals("days",Countdown.counter(soon.copy(date=LocalDate.now().plusDays(3))).unit)
         assertEquals("Every 2 weeks",Countdown.repeatLabel(soon.copy(repeat=RepeatUnit.WEEKS,interval=2)))
+        assertEquals("Tue 15/12",Countdown.shortDate(LocalDate.of(2026,12,15)))
+        assertEquals("Sun 20/12",Countdown.shortDate(LocalDate.of(2026,12,20)))
+        assertEquals("Thu 24/12",Countdown.shortDate(LocalDate.of(2026,12,24)))
+        assertEquals("Tue 15/12",Countdown.todayHeaderDate(LocalDate.of(2026,12,15)))
+        val clock=java.time.Clock.fixed(java.time.Instant.parse("2026-12-15T06:00:00Z"),java.time.ZoneId.of("Asia/Ho_Chi_Minh"))
+        assertEquals("Sun 20/12 · monthly",Countdown.shortDate(Event(1,"Card",LocalDate.of(2026,12,20),repeat=RepeatUnit.MONTHS),clock))
+        assertEquals("Thu 24/12 · 09:00 · every 2 weeks",Countdown.shortDate(Event(2,"Meet",LocalDate.of(2026,12,24),time=java.time.LocalTime.of(9,0),repeat=RepeatUnit.WEEKS,interval=2),clock))
         assertEquals("Imported 1 event",tr("Đã nhập %s sự kiện",1))
         assertEquals("Imported 4 events",tr("Đã nhập %s sự kiện",4))
         assertEquals("Today",tr(Event(0,"x",LocalDate.now()).todayMessage))
         Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
             val texts=views(controller.get().window.decorView).filterIsInstance<TextView>().map { it.text.toString() }
-            assertTrue(texts.toString(),"Your events" in texts)
-            assertFalse(texts.toString(),"Sự kiện của bạn" in texts)
+            assertTrue(texts.toString(),"Events" in texts)
+            assertFalse(texts.toString(),"Sự kiện" in texts)
         }
         english(false)
         assertEquals("Hôm nay",tr("Hôm nay"))

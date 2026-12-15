@@ -40,8 +40,8 @@ import java.time.ZoneId
 class UserFeaturesUiTest {
     private val app get()=RuntimeEnvironment.getApplication()
     private fun views(root:View):List<View> = listOf(root)+if(root is ViewGroup) (0 until root.childCount).flatMap { views(root.getChildAt(it)) } else emptyList()
-    private fun rowText(view:View)=when(view) { is Button -> view.text.toString();is ReferenceRow -> view.text.toString();else -> "" }
-    private fun button(root:View,prefix:String)=views(root).first { (it is Button || it is ReferenceRow) && rowText(it).startsWith(prefix) }
+    private fun rowText(view:View)=when(view) { is Button -> view.text.toString();is ReferenceRow -> view.text.toString();is LineRow -> if(view.value.isBlank()) view.title else "${view.title}\n${view.value}";else -> "" }
+    private fun button(root:View,prefix:String)=views(root).first { (it is Button || it is ReferenceRow || it is LineRow) && rowText(it).startsWith(prefix) }
     private fun settle() { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400)) }
     private fun latest():Dialog { settle();return ShadowDialog.getLatestDialog() }
     private fun dialogRoot()=latest().window!!.decorView
@@ -58,21 +58,22 @@ class UserFeaturesUiTest {
         Robolectric.buildActivity(EventEditorActivity::class.java).setup().use { controller ->
             val activity=controller.get();val root=activity.window.decorView
             views(root).filterIsInstance<EditText>().first().setText("Lịch lặp tùy chỉnh")
-            button(root,"Định dạng").performClick();val format=dialogRoot()
+            views(root).first { it.tag=="editor_more_toggle" }.performClick()
+            views(root).first { it.tag=="editor_row_format" }.performClick();val format=dialogRoot()
             views(format).filterIsInstance<Switch>().first { it.text.toString()=="Đơn vị tùy chỉnh" }.isChecked=true
             views(format).filterIsInstance<Switch>().first { it.text.toString()=="Tuần" }.isChecked=true
             button(format,"Xong").performClick();settle()
-            button(root,"Lặp lại").performClick();button(dialogRoot(),"Tùy chỉnh").performClick()
+            views(root).first { it.tag=="editor_row_repeat" }.performClick();button(dialogRoot(),"Tùy chỉnh").performClick()
             val repeat=dialogRoot();val pickers=views(repeat).filterIsInstance<NumberPicker>();pickers[0].value=2;pickers[1].value=3
             button(repeat,"Xong").performClick();settle()
-            button(root,"Màu đầu").performClick();val color=dialogRoot()
+            views(root).first { it.tag=="editor_color_custom" }.performClick();button(dialogRoot(),"Màu đầu").performClick();val color=dialogRoot()
             views(color).filterIsInstance<EditText>().first().setText("#11AA66");button(color,"Áp dụng").performClick();settle()
-            button(root,"Màu cuối").performClick();val end=dialogRoot()
+            views(root).first { it.tag=="editor_color_custom" }.performClick();button(dialogRoot(),"Màu cuối").performClick();val end=dialogRoot()
             views(end).filterIsInstance<EditText>().first().setText("#2255DD");button(end,"Áp dụng").performClick();settle()
             controller.recreate();val recreated=controller.get().window.decorView
-            assertTrue(rowText(button(recreated,"Lặp lại")).contains("2 tháng"))
-            assertTrue(rowText(button(recreated,"Định dạng")).contains("Tùy chỉnh"))
-            button(recreated,"Lưu sự kiện").performClick()
+            assertTrue(rowText(views(recreated).first { it.tag=="editor_row_repeat" }).contains("2 tháng"))
+            assertTrue(rowText(views(recreated).first { it.tag=="editor_row_format" }).contains("Tùy chỉnh"))
+            views(recreated).first { it.tag=="editor_save" }.performClick()
             val saved=EventStore(app).events().first { it.title=="Lịch lặp tùy chỉnh" }
             assertEquals(RepeatUnit.MONTHS,saved.repeat);assertEquals(2,saved.interval);assertEquals(DisplayMode.CUSTOM,saved.display);assertEquals(setOf(CountUnit.WEEKS),saved.units)
             assertEquals(Color.parseColor("#11AA66"),saved.colorStart);assertEquals(Color.parseColor("#2255DD"),saved.colorEnd)
@@ -84,10 +85,12 @@ class UserFeaturesUiTest {
         Robolectric.buildActivity(EventEditorActivity::class.java).setup().use { controller ->
             val root=controller.get().window.decorView
             views(root).filterIsInstance<EditText>().first().setText("Nhiều ngày hẹn")
-            button(root,"Nhiều mốc ngày").performClick();val dates=dialogRoot()
+            views(root).first { it.tag=="editor_more_toggle" }.performClick()
+            views(root).first { it.tag=="editor_row_extra_dates" }.performClick()
+            button(dialogRoot(),"Các mốc ngày bổ sung").performClick();val dates=dialogRoot()
             val target=LocalDate.now().plusDays(14).withDayOfMonth(25)
             views(dates).first { it.tag=="calendar_$target" }.performClick()
-            button(dates,"Áp dụng").performClick();settle();button(root,"Lưu sự kiện").performClick()
+            button(dates,"Áp dụng").performClick();settle();views(root).first { it.tag=="editor_save" }.performClick()
             assertEquals(listOf(target),EventStore(app).events().first { it.title=="Nhiều ngày hẹn" }.extraDates)
         }
     }
@@ -186,27 +189,15 @@ class UserFeaturesUiTest {
             button(root,"Cài đặt").performClick()
             val settings=dialogRoot()
 
-            // Accent colour sheet: coloured labels, preview dots, coloured check.
-            button(settings,"Màu nhấn").performClick()
-            val accentSheet=dialogRoot()
-            val accentRows=views(accentSheet).filterIsInstance<ReferenceRow>()
-            assertEquals(ReferenceUi.ACCENTS.size,accentRows.size)
-            accentRows.forEachIndexed { idx,row ->
-                assertEquals(ReferenceUi.ACCENTS[idx].second,row.titleView.currentTextColor)
-                assertTrue(views(row).filterIsInstance<ImageView>().isNotEmpty())
-            }
-            assertEquals(ReferenceUi.ACCENTS[0].second,accentRows[0].checkView.currentTextColor)
-            screenshot(accentSheet,"accent-color-sheet.png",evidenceDir())
-            latest().dismiss();settle()
-
-            // App theme sheet: 3 preview tiles.
-            button(settings,"Giao diện app").performClick()
-            val appThemeSheet=dialogRoot()
-            val appThemeRows=views(appThemeSheet).filterIsInstance<ReferenceRow>()
-            assertEquals(AppTheme.entries.size,appThemeRows.size)
-            assertTrue(appThemeRows.all { views(it).filterIsInstance<ImageView>().isNotEmpty() })
-            screenshot(appThemeSheet,"app-theme-sheet.png",evidenceDir())
-            latest().dismiss();settle()
+            // Inline accent colour dots (6 non-Dawn accents) and home/background selectors.
+            val accentDots=views(settings).filter { it.tag?.toString()?.startsWith("accent_dot_")==true }
+            assertEquals(ReferenceUi.ACCENTS.size-1,accentDots.size)
+            assertTrue(accentDots[0].isSelected)
+            assertNotNull(views(settings).firstOrNull { it.tag=="home_style_calendar" })
+            assertNotNull(views(settings).firstOrNull { it.tag=="home_style_dawn" })
+            assertNotNull(views(settings).firstOrNull { it.tag=="home_style_magazine" })
+            assertNotNull(views(settings).firstOrNull { it.tag=="home_style_dots" })
+            assertEquals(4,listOf(AppTheme.OLED,AppTheme.GRAY,AppTheme.GLASS,AppTheme.LIGHT).count { t -> views(settings).any { it.tag=="app_bg_${t.name}" } })
 
             // New widget background sheet: preview tiles for all WidgetThemes.
             button(settings,"Nền widget mới").performClick()

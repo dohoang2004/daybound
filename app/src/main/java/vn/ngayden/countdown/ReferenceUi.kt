@@ -35,10 +35,12 @@ object ReferenceUi {
     val RED=Color.rgb(255,69,58)
     val GREEN=Color.rgb(52,199,89)
     val ORANGE=Color.rgb(255,159,10)
-    // Brighter on glass so dates stay readable over the translucent rows; crisp neutral gray on Dawn.
+    // Brighter on glass so dates stay readable over the translucent rows; crisp neutral gray on Dawn; dark ink on Light.
+    val TEXT get()=if(theme==AppTheme.LIGHT) Color.rgb(0x11,0x11,0x13) else Color.WHITE
     val MUTED get()=when(theme) {
         AppTheme.GLASS -> Color.rgb(196,200,214)
         AppTheme.DAWN -> DawnArt.MUTED
+        AppTheme.LIGHT -> Color.rgb(0x6E,0x6E,0x73)
         else -> Color.rgb(142,142,147)
     }
     var SURFACE=DawnArt.SURFACE; private set
@@ -76,6 +78,25 @@ object ReferenceUi {
                 BACKGROUND=Color.TRANSPARENT;SURFACE=DawnArt.SURFACE;GROUP=DawnArt.CARD_BG
                 ELEVATED=DawnArt.CARD_ELEVATED;CONTROL=DawnArt.CONTROL;SEPARATOR=DawnArt.CARD_STROKE
             }
+            AppTheme.LIGHT -> {
+                BACKGROUND=Color.rgb(0xF2,0xF2,0xF7);SURFACE=Color.WHITE;GROUP=Color.WHITE
+                ELEVATED=Color.rgb(0xF2,0xF2,0xF7);CONTROL=Color.rgb(0xE5,0xE5,0xEA);SEPARATOR=Color.rgb(0xD1,0xD1,0xD6)
+            }
+        }
+    }
+    @Suppress("DEPRECATION")
+    fun applySystemBars(window:Window?,light:Boolean=theme==AppTheme.LIGHT,barColor:Int=if(theme==AppTheme.DAWN) DawnArt.BG else BACKGROUND) {
+        if(window==null) return
+        window.statusBarColor=barColor
+        window.navigationBarColor=barColor
+        window.decorView // ensure decorView exists before querying insetsController
+        if(Build.VERSION.SDK_INT>=30) {
+            val mask=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            window.insetsController?.setSystemBarsAppearance(if(light) mask else 0,mask)
+        } else {
+            val lightFlags=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            val cur=window.decorView.systemUiVisibility
+            window.decorView.systemUiVisibility=if(light) cur or lightFlags else cur and lightFlags.inv()
         }
     }
     /** Window background: a solid colour, for glass a gradient, or for Dawn the procedural eclipse canvas. */
@@ -150,6 +171,7 @@ object ReferenceUi {
             AppTheme.GRAY -> ColorDrawable(Color.rgb(28,28,30))
             AppTheme.GLASS -> GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(16,20,52),blend(ACCENT,Color.rgb(12,12,24),.55f),Color.rgb(44,14,58)))
             AppTheme.DAWN -> DawnArt.windowDrawable()
+            AppTheme.LIGHT -> ColorDrawable(Color.rgb(0xF2,0xF2,0xF7))
         }
         private val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
         override fun draw(canvas:Canvas) {
@@ -163,14 +185,20 @@ object ReferenceUi {
                 AppTheme.GRAY -> Color.rgb(58,58,60)
                 AppTheme.GLASS -> Color.argb(66,255,255,255)
                 AppTheme.DAWN -> DawnArt.CARD_BG
+                AppTheme.LIGHT -> Color.WHITE
             }
             canvas.drawRoundRect(b.left+inset,b.top+inset,b.right-inset,b.bottom-inset,cardR,cardR,paint)
-            if(target==AppTheme.GLASS || target==AppTheme.DAWN) {
+            if(target==AppTheme.GLASS || target==AppTheme.DAWN || target==AppTheme.LIGHT) {
                 paint.style=android.graphics.Paint.Style.STROKE;paint.strokeWidth=d
-                paint.color=if(target==AppTheme.GLASS) Color.argb(110,255,255,255) else Color.argb(46,255,255,255)
+                paint.color=when(target) {
+                    AppTheme.GLASS -> Color.argb(110,255,255,255)
+                    AppTheme.LIGHT -> Color.rgb(0xD1,0xD1,0xD6)
+                    else -> Color.argb(46,255,255,255)
+                }
                 canvas.drawRoundRect(b.left+inset,b.top+inset,b.right-inset,b.bottom-inset,cardR,cardR,paint)
             }
-            paint.style=android.graphics.Paint.Style.STROKE;paint.strokeWidth=d;paint.color=Color.argb(48,255,255,255)
+            paint.style=android.graphics.Paint.Style.STROKE;paint.strokeWidth=d
+            paint.color=if(target==AppTheme.LIGHT) Color.argb(60,0,0,0) else Color.argb(48,255,255,255)
             val outerR=dp(context,10f).toFloat()
             canvas.drawRoundRect(b.left+d*.5f,b.top+d*.5f,b.right-d*.5f,b.bottom-d*.5f,outerR,outerR,paint)
         }
@@ -202,7 +230,7 @@ object ReferenceUi {
             }
         } else WidgetRenderer.cell(sample,108f,108f,target,context,maxPixels=36000,glass=glass,glassStyle=glassStyle,glassSheen=glassSheen,bgColor=bgColor)
         val layers=mutableListOf<android.graphics.drawable.Drawable>()
-        if(target==WidgetTheme.GLASS) layers+=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(64,98,170),Color.rgb(150,84,140),Color.rgb(226,148,96)))
+        if(target==WidgetTheme.GLASS || target==WidgetTheme.GLASS_LIGHT) layers+=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(64,98,170),Color.rgb(150,84,140),Color.rgb(226,148,96)))
         layers+=android.graphics.drawable.BitmapDrawable(context.resources,bmp)
         if(target==WidgetTheme.DARK || target==WidgetTheme.GRAY || target==WidgetTheme.DAWN || (target==WidgetTheme.CUSTOM && !WidgetRenderer.isLightSurface(WidgetTheme.CUSTOM,bgColor))) layers+=GradientDrawable().apply {
             cornerRadius=dp(context,10f).toFloat();setStroke(dp(context,1f),Color.argb(48,255,255,255))
@@ -481,6 +509,25 @@ object ReferenceUi {
     const val TAG_SECTION_TITLE="section_title"
     const val TAG_ROW_TITLE="row_title"
     const val TAG_ROW_SUBTITLE="row_subtitle"
+    const val TAG_ROW_VALUE="row_value"
+    val NUM_TYPEFACE:Typeface=Typeface.create("sans-serif-condensed",Typeface.BOLD)
+    val SERIF_BOLD:Typeface=Typeface.create(Typeface.SERIF,Typeface.BOLD)
+    val SERIF_NORMAL:Typeface=Typeface.create(Typeface.SERIF,Typeface.NORMAL)
+    val MAGAZINE_PAPER=Color.rgb(0xF4,0xF1,0xEA)
+    val MAGAZINE_INK=Color.rgb(0x11,0x11,0x13)
+    val MAGAZINE_MUTED=Color.rgb(0x6B,0x6F,0x76)
+    val MAGAZINE_RULE=Color.rgb(0xD9,0xD4,0xC7)
+    val LINE_GROUP_BG get()=when(theme) { AppTheme.LIGHT -> Color.rgb(0xF2,0xF2,0xF7);AppTheme.DAWN -> DawnArt.CARD_BG;else -> Color.rgb(17,17,19) }
+    val LINE_DIVIDER get()=when(theme) { AppTheme.LIGHT -> SEPARATOR;AppTheme.DAWN -> DawnArt.CARD_STROKE;else -> Color.rgb(34,34,37) }
+    val LINE_ICON get()=if(theme==AppTheme.LIGHT) Color.rgb(0x6E,0x6E,0x73) else Color.rgb(174,174,178)
+    val LINE_CHEVRON get()=if(theme==AppTheme.LIGHT) Color.rgb(0xC7,0xC7,0xCC) else Color.rgb(72,72,74)
+    val LINE_MUTED get()=if(theme==AppTheme.LIGHT) Color.rgb(0x6E,0x6E,0x73) else Color.rgb(142,142,147)
+    val SHEET_PAPER=Color.rgb(241,236,226)
+    val SHEET_INK=Color.rgb(26,26,26)
+    val SHEET_RED=Color.rgb(200,37,44)
+    val SHEET_SUB=Color.rgb(107,102,93)
+    fun tintedLineDrawable(context:Context,resId:Int,tint:Int=LINE_ICON):android.graphics.drawable.Drawable? =
+        context.getDrawable(resId)?.mutate()?.apply { setTint(tint) }
     fun groupColor(parent:View):Int = if(parent.tag==SHEET_BODY) ELEVATED else GROUP
     /** Colour by meaning, so a row is recognised at a glance; one tinted-tile style keeps them calm. */
     fun badgeInk(glyph:String):Int = when(glyph) {
@@ -495,8 +542,11 @@ object ReferenceUi {
         "✣","◐" -> Color.rgb(191,90,242)                    // look and pattern
         else -> TOOL_GRAY                                   // tools: defaults, counter, format
     }
-    /** Opaque, so glyph cut-outs can be painted with it: the ink pulled most of the way to the dark base. */
-    fun badgeTile(glyph:String):Int = badgeInk(glyph).let { blend(it,Color.rgb(28,28,30),if(it==TOOL_GRAY) .55f else .74f) }
+    /** Opaque, so glyph cut-outs can be painted with it: the ink pulled most of the way to the theme base. */
+    fun badgeTile(glyph:String):Int = badgeInk(glyph).let {
+        val base=if(theme==AppTheme.LIGHT) Color.rgb(236,236,242) else Color.rgb(28,28,30)
+        blend(it,base,if(it==TOOL_GRAY) .55f else if(theme==AppTheme.LIGHT) .82f else .74f)
+    }
     // Grey loses its tile at the common tint strength, so it keeps a lighter one.
     private val TOOL_GRAY=Color.rgb(152,152,160)
     data class Action(val title:String,val color:Int=ACCENT,val action:()->Unit)
@@ -562,12 +612,12 @@ object ReferenceUi {
         cover.animate().alpha(0f).setStartDelay(40).setDuration(320).setInterpolator(EASE_OUT).withEndAction { parent.removeView(cover);shot.recycle() }.start()
     }
     fun shape(context:Context,color:Int,radius:Float=18f)=GradientDrawable().apply { setColor(color);cornerRadius=dp(context,radius).toFloat() }
-    fun text(context:Context,value:String,size:Float=TEXT_ROW,color:Int=Color.WHITE,bold:Boolean=false)=TextView(context).apply {
+    fun text(context:Context,value:String,size:Float=TEXT_ROW,color:Int=TEXT,bold:Boolean=false)=TextView(context).apply {
         text=value;textSize=size;setTextColor(color);includeFontPadding=false
         typeface=Typeface.create("sans-serif",if(bold) Typeface.BOLD else Typeface.NORMAL)
     }
     internal fun rowBackground():StateListDrawable = StateListDrawable().apply {
-        addState(intArrayOf(android.R.attr.state_pressed),ColorDrawable(Color.argb(28,255,255,255)))
+        addState(intArrayOf(android.R.attr.state_pressed),ColorDrawable(if(theme==AppTheme.LIGHT) Color.argb(18,0,0,0) else Color.argb(28,255,255,255)))
         addState(intArrayOf(),ColorDrawable(Color.TRANSPARENT))
     }
     fun hideKeyboard(activity:Activity) {
@@ -672,7 +722,7 @@ object ReferenceUi {
         dialog.content=panel
         outer.addView(panel,FrameLayout.LayoutParams(-1,-1).apply { topMargin=dp(context,18f) })
         val bar=LinearLayout(context).apply { gravity=Gravity.CENTER_VERTICAL;setPadding(dp(context,16f),dp(context,9f),dp(context,16f),dp(context,9f)) }
-        bar.addView(CircleAction(context,"‹",ELEVATED).apply { text=tr("Quay lại");setOnClickListener { dialog.handleBack() } },LinearLayout.LayoutParams(dp(context,40f),dp(context,40f)))
+        bar.addView(CircleAction(context,"‹",ELEVATED,TEXT).apply { text=tr("Quay lại");setOnClickListener { dialog.handleBack() } },LinearLayout.LayoutParams(dp(context,40f),dp(context,40f)))
         bar.addView(text(context,title,TEXT_PAGE_TITLE,bold=true).apply { tag=TAG_PAGE_TITLE;gravity=Gravity.CENTER;maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END },LinearLayout.LayoutParams(0,-2,1f).apply { marginStart=dp(context,8f);marginEnd=dp(context,8f) })
         bar.addView(Button(context).apply {
             tag="reference_done";text=tr("Xong");isAllCaps=false;textSize=TEXT_ROW;setTextColor(ACCENT)
@@ -694,7 +744,7 @@ object ReferenceUi {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT));addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             attributes=attributes.apply { dimAmount=if(duration()>0L && sheetShot==null) 0f else .48f;gravity=Gravity.BOTTOM }
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
-            navigationBarColor=if(theme==AppTheme.DAWN) DawnArt.BG else BACKGROUND
+            applySystemBars(this,light=theme==AppTheme.LIGHT,barColor=if(theme==AppTheme.DAWN) DawnArt.BG else if(theme==AppTheme.LIGHT) SURFACE else BACKGROUND)
         }
         blurBehind(dialog.window)
         build(body) { dialog.dismiss() }
@@ -725,10 +775,10 @@ object ReferenceUi {
         if(parent.childCount==0) return
         parent.addView(View(parent.context).apply { setBackgroundColor(SEPARATOR) },LinearLayout.LayoutParams(-1,dp(parent.context,.5f).coerceAtLeast(1)).apply { marginStart=dp(parent.context,CARD_PAD_H) })
     }
-    fun row(parent:LinearLayout,label:String,value:String="",icon:String="",color:Int=Color.WHITE,onClick:(()->Unit)?=null):ReferenceRow {
+    fun row(parent:LinearLayout,label:String,value:String="",icon:String="",color:Int=TEXT,onClick:(()->Unit)?=null):ReferenceRow {
         divider(parent)
         return ReferenceRow(parent.context).apply {
-            labelColor=if(icon.isNotBlank() && color==ACCENT) Color.WHITE else color
+            labelColor=if(icon.isNotBlank() && color==ACCENT) TEXT else color
             leadingIcon=icon
             if(onClick!=null) setOnClickListener { press(this);onClick() } else { isClickable=false;isFocusable=false }
             text=if(value.isBlank()) label else "$label\n$value"
@@ -768,7 +818,89 @@ object ReferenceUi {
         })
         parent.addView(box);return box
     }
-    private fun buildSwitch(context:Context,checked:Boolean):Switch = Switch(context).apply {
+    fun lineGroup(parent:LinearLayout):LinearLayout = LinearLayout(parent.context).apply {
+        orientation=LinearLayout.VERTICAL
+        val fill=if(theme==AppTheme.LIGHT) groupColor(parent) else LINE_GROUP_BG
+        background=shape(context,fill,16f).apply {
+            if(theme==AppTheme.DAWN) setStroke(1,DawnArt.CARD_STROKE)
+        }
+        clipToOutline=true
+        parent.addView(this,LinearLayout.LayoutParams(-1,-2))
+    }
+    fun lineDivider(parent:LinearLayout) {
+        if(parent.childCount==0) return
+        parent.addView(View(parent.context).apply { setBackgroundColor(LINE_DIVIDER) },LinearLayout.LayoutParams(-1,1).apply { marginStart=dp(parent.context,54f) })
+    }
+    fun lineSection(parent:LinearLayout,title:String,helpMessage:String?=null,topDp:Float=18f,trailing:View?=null):LinearLayout {
+        val context=parent.context
+        val row=LinearLayout(context).apply {
+            tag=SECTION;orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
+            setPadding(dp(context,6f),dp(context,topDp),dp(context,2f),dp(context,6f))
+        }
+        row.addView(text(context,title.uppercase(Lang.locale),11f,LINE_MUTED).apply {
+            tag=TAG_SECTION_TITLE;letterSpacing=0.12f;maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END
+        },LinearLayout.LayoutParams(0,-2,1f))
+        if(helpMessage!=null) {
+            val helpBtn=FrameLayout(context).apply {
+                tag="section_help";contentDescription=tr("Hướng dẫn");isClickable=true;isFocusable=true
+                addView(ImageView(context).apply {
+                    setImageDrawable(tintedLineDrawable(context,R.drawable.ic_line_help,LINE_MUTED))
+                    scaleType=ImageView.ScaleType.FIT_CENTER;importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                },FrameLayout.LayoutParams(dp(context,20f),dp(context,20f),Gravity.CENTER))
+                setOnClickListener { press(this);popover(this,helpMessage) }
+            }
+            row.addView(helpBtn,LinearLayout.LayoutParams(dp(context,40f),dp(context,40f)).apply { marginEnd=-dp(context,6f) })
+        }
+        if(trailing!=null) row.addView(trailing)
+        parent.addView(row,LinearLayout.LayoutParams(-1,-2))
+        return row
+    }
+    fun lineRow(
+        parent:LinearLayout,
+        title:String,
+        value:String="",
+        icon:Int=0,
+        chevron:Boolean=true,
+        titleColor:Int?=null,
+        onClick:(()->Unit)?=null
+    ):LineRow {
+        lineDivider(parent)
+        return LineRow(parent.context,title,value,icon,chevron,titleColor).apply {
+            if(onClick!=null) setOnClickListener { press(this);onClick() }
+            else { isClickable=false;isFocusable=false }
+            layoutParams=LinearLayout.LayoutParams(-1,-2)
+            parent.addView(this)
+        }
+    }
+    fun lineToggle(
+        parent:LinearLayout,
+        title:String,
+        checked:Boolean,
+        icon:Int=0,
+        onChange:(Boolean)->Unit
+    ):Switch {
+        lineDivider(parent)
+        val context=parent.context
+        val offBg=if(theme==AppTheme.LIGHT) SEPARATOR else Color.rgb(58,58,60)
+        return buildSwitch(context,checked,onColor=ACCENT,offColor=offBg).apply {
+            text=title;textSize=TEXT_ROW;setTextColor(TEXT);includeFontPadding=false
+            typeface=Typeface.create("sans-serif",Typeface.NORMAL)
+            maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END;tag=TAG_ROW_TITLE
+            setPadding(dp(context,16f),dp(context,12f),dp(context,16f),dp(context,12f))
+            minHeight=dp(context,54f);minimumHeight=minHeight
+            setSwitchPadding(dp(context,12f))
+            if(icon!=0) {
+                val size=dp(context,24f)
+                val drawable=tintedLineDrawable(context,icon,LINE_ICON)?.apply { setBounds(0,0,size,size) }
+                setCompoundDrawablesRelative(drawable,null,null,null)
+                compoundDrawablePadding=dp(context,14f)
+            }
+            layoutParams=LinearLayout.LayoutParams(-1,-2)
+            setOnCheckedChangeListener { _,v -> onChange(v) }
+            parent.addView(this)
+        }
+    }
+    private fun buildSwitch(context:Context,checked:Boolean,onColor:Int=GREEN,offColor:Int=if(theme==AppTheme.LIGHT) SEPARATOR else Color.rgb(72,72,76)):Switch = Switch(context).apply {
         isChecked=checked
         setSwitchMinWidth(dp(context,51f))
         splitTrack=false
@@ -778,8 +910,8 @@ object ReferenceUi {
             setSize(dp(context,width),dp(context,height))
         }
         trackDrawable=StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_checked),pill(GREEN,51f,31f))
-            addState(intArrayOf(),pill(Color.rgb(72,72,76),51f,31f))
+            addState(intArrayOf(android.R.attr.state_checked),pill(onColor,51f,31f))
+            addState(intArrayOf(),pill(offColor,51f,31f))
         }
         thumbDrawable=android.graphics.drawable.InsetDrawable(pill(Color.WHITE,27f,27f),dp(context,2f))
     }
@@ -788,7 +920,7 @@ object ReferenceUi {
         val context=parent.context
         if(subtitle.isBlank()) {
             return buildSwitch(context,checked).apply {
-                text=label;textSize=TEXT_ROW;setTextColor(Color.WHITE);includeFontPadding=false
+                text=label;textSize=TEXT_ROW;setTextColor(TEXT);includeFontPadding=false
                 typeface=Typeface.create("sans-serif",Typeface.NORMAL)
                 maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END;tag=TAG_ROW_TITLE
                 setPadding(dp(context,CARD_PAD_H),dp(context,12f),dp(context,CARD_PAD_H),dp(context,12f))
@@ -806,7 +938,7 @@ object ReferenceUi {
         }
         if(icon.isNotBlank()) row.addView(BadgeView(context,icon),LinearLayout.LayoutParams(dp(context,29f),dp(context,29f)).apply { marginEnd=dp(context,13f) })
         val labels=LinearLayout(context).apply { orientation=LinearLayout.VERTICAL }
-        labels.addView(text(context,label,TEXT_ROW,Color.WHITE).apply { tag=TAG_ROW_TITLE;maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END;setLineSpacing(dp(context,2f).toFloat(),1f) })
+        labels.addView(text(context,label,TEXT_ROW,TEXT).apply { tag=TAG_ROW_TITLE;maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END;setLineSpacing(dp(context,2f).toFloat(),1f) })
         labels.addView(text(context,subtitle,TEXT_SUBTITLE,MUTED).apply { tag=TAG_ROW_SUBTITLE;maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END;setLineSpacing(dp(context,2f).toFloat(),1f) },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(context,3f) })
         row.addView(labels,LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(context,12f) })
         val control=buildSwitch(context,checked).apply {
@@ -836,18 +968,18 @@ object ReferenceUi {
         val button=HelpButton(context,message).apply {
             text="?";textSize=12f;typeface=Typeface.DEFAULT_BOLD;gravity=Gravity.CENTER;setTextColor(MUTED)
             background=shape(context,CONTROL,11f);contentDescription=tr("Hướng dẫn")
-            setOnClickListener { popover(this) }
+            setOnClickListener { popover(this,this.message) }
         }
         val size=LinearLayout.LayoutParams(dp(context,22f),dp(context,22f))
         if(header!=null) header.addView(button,size)
         else parent.addView(LinearLayout(context).apply { gravity=Gravity.END;setPadding(0,dp(context,2f),dp(context,8f),dp(context,14f));addView(button,size) },LinearLayout.LayoutParams(-1,-2))
     }
-    private fun popover(anchor:HelpButton) {
+    private fun popover(anchor:View,message:String) {
         val context=anchor.context;val screen=context.resources.displayMetrics
         val width=minOf(dp(context,290f),screen.widthPixels-dp(context,32f))
-        val body=text(context,anchor.message,14f,Color.WHITE).apply {
+        val body=text(context,message,14f,TEXT).apply {
             setLineSpacing(dp(context,3f).toFloat(),1f);setPadding(dp(context,16f),dp(context,13f),dp(context,16f),dp(context,13f))
-            background=GradientDrawable().apply { cornerRadius=dp(context,14f).toFloat();setColor(when(theme) { AppTheme.GLASS -> Color.rgb(52,57,84);AppTheme.DAWN -> DawnArt.CARD_ELEVATED;else -> Color.rgb(72,72,76) });setStroke(dp(context,1f),if(theme==AppTheme.DAWN) DawnArt.CARD_STROKE else Color.argb(50,255,255,255)) }
+            background=GradientDrawable().apply { cornerRadius=dp(context,14f).toFloat();setColor(when(theme) { AppTheme.GLASS -> Color.rgb(52,57,84);AppTheme.DAWN -> DawnArt.CARD_ELEVATED;AppTheme.LIGHT -> SURFACE;else -> Color.rgb(72,72,76) });setStroke(dp(context,1f),when(theme) { AppTheme.DAWN -> DawnArt.CARD_STROKE;AppTheme.LIGHT -> SEPARATOR;else -> Color.argb(50,255,255,255) }) }
         }
         val popup=PopupWindow(body,width,-2,true).apply { setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT));elevation=dp(context,12f).toFloat();isOutsideTouchable=true }
         body.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.UNSPECIFIED)
@@ -870,7 +1002,7 @@ object ReferenceUi {
     ):Dialog = sheet(context,title) { body,dismiss ->
         val group=group(body)
         items.forEachIndexed { index,label ->
-            val color=labelColor?.invoke(index) ?: Color.WHITE
+            val color=labelColor?.invoke(index) ?: TEXT
             row(group,label,if(index==selected) "✓" else "",color=color) { dismiss();onSelect(index) }.apply {
                 showChevron=false
                 if(labelColor!=null) checkColor=color
@@ -884,7 +1016,7 @@ object ReferenceUi {
         val dialog=sheet(context,title) { body,_ ->
             val group=group(body)
             items.forEachIndexed { index,label ->
-                val check=CheckBox(context).apply { text=label;textSize=TEXT_ROW;setTextColor(Color.WHITE);buttonTintList=ColorStateList.valueOf(ACCENT);isChecked=values[index];setPadding(dp(context,CARD_PAD_H),dp(context,12f),dp(context,CARD_PAD_H),dp(context,12f));minHeight=dp(context,ROW_MIN_HEIGHT);setOnCheckedChangeListener { _,on -> values[index]=on } }
+                val check=CheckBox(context).apply { text=label;textSize=TEXT_ROW;setTextColor(TEXT);buttonTintList=ColorStateList.valueOf(ACCENT);isChecked=values[index];setPadding(dp(context,CARD_PAD_H),dp(context,12f),dp(context,CARD_PAD_H),dp(context,12f));minHeight=dp(context,ROW_MIN_HEIGHT);setOnCheckedChangeListener { _,on -> values[index]=on } }
                 divider(group);group.addView(check,LinearLayout.LayoutParams(-1,-2))
             }
         }
@@ -899,7 +1031,7 @@ object ReferenceUi {
     fun input(context:Context,title:String,value:String,hint:String,onApply:(String)->Unit):Dialog {
         lateinit var input:EditText
         val dialog=sheet(context,title) { body,_ ->
-            input=EditText(context).apply { setText(value);this.hint=hint;setTextColor(Color.WHITE);setHintTextColor(MUTED);textSize=TEXT_ROW;setPadding(dp(context,CARD_PAD_H),dp(context,14f),dp(context,CARD_PAD_H),dp(context,14f));background=shape(context,ELEVATED,CARD_RADIUS) }
+            input=EditText(context).apply { setText(value);this.hint=hint;setTextColor(TEXT);setHintTextColor(MUTED);textSize=TEXT_ROW;setPadding(dp(context,CARD_PAD_H),dp(context,14f),dp(context,CARD_PAD_H),dp(context,14f));background=shape(context,ELEVATED,CARD_RADIUS) }
             body.addView(input,LinearLayout.LayoutParams(-1,-2))
         }
         setDone(dialog,tr("Áp dụng")) { onApply(input.text.toString());dialog.dismiss() };return dialog
@@ -918,18 +1050,19 @@ object ReferenceUi {
     }
     internal fun wheel(context:Context,min:Int,max:Int,value:Int)=NumberPicker(context).apply {
         minValue=min;maxValue=max;this.value=value;wrapSelectorWheel=false;descendantFocusability=ViewGroup.FOCUS_BLOCK_DESCENDANTS
-        if(Build.VERSION.SDK_INT>=29) { textColor=Color.WHITE;textSize=dp(context,22f).toFloat();selectionDividerHeight=dp(context,1f) }
+        if(Build.VERSION.SDK_INT>=29) { textColor=TEXT;textSize=dp(context,22f).toFloat();selectionDividerHeight=dp(context,1f) }
     }
     internal var lastMenu:PopupWindow?=null
     fun menu(context:Context,anchor:View,items:List<Action>):PopupWindow {
         if(context is Activity) hideKeyboard(context)
-        val body=LinearLayout(context).apply { orientation=LinearLayout.VERTICAL;setPadding(dp(context,4f),dp(context,4f),dp(context,4f),dp(context,4f));background=shape(context,if(theme==AppTheme.GLASS) Color.rgb(40,44,66) else ELEVATED,14f).apply { if(theme==AppTheme.DAWN) setStroke(1,DawnArt.CARD_STROKE) } }
+        val menuFill=when(theme) { AppTheme.GLASS -> Color.rgb(40,44,66);AppTheme.LIGHT -> SURFACE;else -> ELEVATED }
+        val body=LinearLayout(context).apply { orientation=LinearLayout.VERTICAL;setPadding(dp(context,4f),dp(context,4f),dp(context,4f),dp(context,4f));background=shape(context,menuFill,14f).apply { if(theme==AppTheme.DAWN) setStroke(1,DawnArt.CARD_STROKE) else if(theme==AppTheme.LIGHT) setStroke(1,SEPARATOR) } }
         val popup=PopupWindow(body,dp(context,245f),-2,true).apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT));elevation=dp(context,12f).toFloat();isOutsideTouchable=true;inputMethodMode=PopupWindow.INPUT_METHOD_NOT_NEEDED
             setOnDismissListener { if(lastMenu===this) lastMenu=null }
         }
         // iOS context menu: label-coloured text, no chevrons (items act, they don't navigate), a trailing ✓ marks the current choice.
-        items.forEach { item -> row(body,item.title,color=if(item.color==ACCENT) Color.WHITE else item.color) { popup.dismiss();item.action() }.showChevron=false }
+        items.forEach { item -> row(body,item.title,color=if(item.color==ACCENT) TEXT else item.color) { popup.dismiss();item.action() }.showChevron=false }
         lastMenu=popup
         // Open upward and right-aligned for buttons in the lower/right part of the screen (the + button).
         val width=dp(context,245f);body.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.UNSPECIFIED)

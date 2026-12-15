@@ -81,7 +81,7 @@ class AndroidRuntimeTest {
             val decor=activity.window.decorView as ViewGroup
             val bitmap=capture(activity,"app-home-4events.png")
             val shownTexts=texts(decor).map { it.text.toString() }
-            assertTrue(shownTexts.contains("Sự kiện của bạn"))
+            assertTrue(shownTexts.contains("Sự kiện"))
             assertTrue(shownTexts.contains("Đóng 770k Tiền Sdp Shopee Hàng Tháng"))
             assertTrue(shownTexts.contains("Hạn nộp báo cáo hôm nay"))
             assertTrue(shownTexts.contains("Nhận lương tháng 12"))
@@ -169,7 +169,7 @@ class AndroidRuntimeTest {
                 capture(editor.get(),"app-editor.png")
                 editor.recreate()
                 assertEquals("Chuyến đi Đà Lạt",findInput(editor.get().window.decorView as ViewGroup)!!.text.toString())
-                findButton(editor.get().window.decorView as ViewGroup,"Lưu sự kiện")!!.performClick()
+                findButton(editor.get().window.decorView as ViewGroup,"Lưu")!!.performClick()
                 assertTrue(EventStore(editor.get()).events().any { it.title=="Chuyến đi Đà Lạt" })
             }
         }

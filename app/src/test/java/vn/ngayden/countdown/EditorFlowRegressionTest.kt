@@ -28,7 +28,8 @@ class EditorFlowRegressionTest {
     private fun views(root:View):List<View> = listOf(root)+if(root is ViewGroup) (0 until root.childCount).flatMap { views(root.getChildAt(it)) } else emptyList()
     private fun click(root:View,label:String) = views(root).first {
         (it is Button && it.text.toString().startsWith(label)) ||
-            (it is ReferenceRow && it.text.toString().startsWith(label))
+            (it is ReferenceRow && it.text.toString().startsWith(label)) ||
+            (it is LineRow && it.title.startsWith(label))
     }.performClick()
     private fun dialog():Dialog { shadowOf(Looper.getMainLooper()).idle();return ShadowDialog.getLatestDialog() }
     private fun root(dialog:Dialog)=dialog.window!!.decorView
@@ -46,7 +47,7 @@ class EditorFlowRegressionTest {
             decor.layout(0,0,1179,2556)
             assertTrue("The ${input.width}px title field has ${input.lineCount} lines",input.lineCount>=2)
             assertEquals(title,input.text.toString())
-            click(decor,"Lưu sự kiện")
+            views(decor).first { it.tag=="editor_save" }.performClick()
             assertTrue(EventStore(context).events().any { it.title==title })
         }
     }
@@ -56,7 +57,7 @@ class EditorFlowRegressionTest {
             val decor=controller.get().window.decorView
             views(decor).filterIsInstance<EditText>().first().setText("Các ngày đã chọn")
             val initial=LocalDate.now().plusDays(14)
-            click(decor,"Ngày đích")
+            views(decor).first { it.tag=="editor_row_date" }.performClick()
             var calendar=root(dialog())
             assertTrue(views(calendar).none { it is NumberPicker })
             val heading=views(calendar).first { it.contentDescription=="Chọn tháng và năm" }
@@ -66,20 +67,22 @@ class EditorFlowRegressionTest {
             val chosen=initial.plusMonths(1).withDayOfMonth(12)
             calendar.findViewWithTag<View>("calendar_$chosen").performClick() // one tap picks and closes the popup
             settle()
-            click(decor,"Nhiều mốc ngày")
+            views(decor).first { it.tag=="editor_more_toggle" }.performClick()
+            views(decor).first { it.tag=="editor_row_extra_dates" }.performClick()
+            click(root(dialog()),"Các mốc ngày bổ sung")
             calendar=root(dialog())
             val extra=chosen.withDayOfMonth(20)
             calendar.findViewWithTag<View>("calendar_$extra").performClick()
             click(calendar,"Áp dụng")
             settle()
-            click(decor,"Ngày đích")
+            views(decor).first { it.tag=="editor_row_date" }.performClick()
             dialog().cancel() // closing the popup without a tap keeps the date
             settle()
             val slider=views(decor).filterIsInstance<Switch>().first { it.text=="Giờ cụ thể" }
             assertTrue(slider.switchMinWidth>=50*context.resources.displayMetrics.density)
             slider.performClick()
             assertTrue(slider.isChecked)
-            click(decor,"Lưu sự kiện")
+            views(decor).first { it.tag=="editor_save" }.performClick()
             val event=EventStore(context).events().single { it.title=="Các ngày đã chọn" }
             assertEquals(chosen,event.date)
             assertEquals(listOf(extra),event.extraDates)
@@ -93,16 +96,14 @@ class EditorFlowRegressionTest {
             decor.measure(View.MeasureSpec.makeMeasureSpec(1179,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(2556,View.MeasureSpec.EXACTLY));decor.layout(0,0,1179,2556)
             views(decor).filterIsInstance<EditText>().first().setText("Bản nháp chưa lưu")
             val pager=views(decor).first { it.tag=="editor_preview_pager" }
-            pager.dispatchTouchEvent(MotionEvent.obtain(0,0,MotionEvent.ACTION_DOWN,700f,150f,0))
-            pager.dispatchTouchEvent(MotionEvent.obtain(0,120,MotionEvent.ACTION_MOVE,300f,155f,0))
-            pager.dispatchTouchEvent(MotionEvent.obtain(0,150,MotionEvent.ACTION_UP,200f,155f,0))
+            views(decor).first { it.tag=="preview_pill_4x2" }.performClick()
             settle()
             assertTrue(pager.contentDescription.toString().contains("ngang"))
             controller.recreate()
             val recreated=controller.get().window.decorView
             assertEquals("Bản nháp chưa lưu",views(recreated).filterIsInstance<EditText>().first().text.toString())
             assertTrue(views(recreated).first { it.tag=="editor_preview_pager" }.contentDescription.toString().contains("ngang"))
-            click(recreated,"Hủy")
+            views(recreated).first { it.tag=="editor_close" }.performClick()
             assertFalse(EventStore(context).events().any { it.title=="Bản nháp chưa lưu" })
         }
     }
@@ -111,17 +112,18 @@ class EditorFlowRegressionTest {
         Robolectric.buildActivity(EventEditorActivity::class.java).setup().use { controller ->
             val decor=controller.get().window.decorView
             views(decor).filterIsInstance<EditText>().first().setText("Lịch có định dạng riêng")
-            click(decor,"Lặp lại");click(root(dialog()),"Tùy chỉnh")
+            views(decor).first { it.tag=="editor_row_repeat" }.performClick();click(root(dialog()),"Tùy chỉnh")
             val custom=dialog();val pickers=views(root(custom)).filterIsInstance<NumberPicker>()
             pickers[0].value=2;pickers[1].value=3
             click(root(custom),"Xong")
-            click(decor,"Định dạng")
+            views(decor).first { it.tag=="editor_more_toggle" }.performClick()
+            views(decor).first { it.tag=="editor_row_format" }.performClick()
             val formatting=dialog();val switches=views(root(formatting)).filterIsInstance<Switch>()
             switches.first { it.text.toString()=="Đơn vị tùy chỉnh" }.isChecked=true
             switches.first { it.text.toString()=="Tuần" }.isChecked=true
             switches.first { it.text.toString()=="Năm" }.isChecked=true
             click(root(formatting),"Xong")
-            controller.recreate();click(controller.get().window.decorView,"Lưu sự kiện")
+            controller.recreate();views(controller.get().window.decorView).first { it.tag=="editor_save" }.performClick()
             val event=EventStore(context).events().first { it.title=="Lịch có định dạng riêng" }
             assertEquals(RepeatUnit.MONTHS,event.repeat);assertEquals(2,event.interval)
             assertEquals(DisplayMode.CUSTOM,event.display)
@@ -133,12 +135,12 @@ class EditorFlowRegressionTest {
         Robolectric.buildActivity(EventEditorActivity::class.java).setup().use { controller ->
             val decor=controller.get().window.decorView
             views(decor).filterIsInstance<EditText>().first().setText("Nhắc nhiều lần")
-            click(decor,"Nhắc trước");val reminder=dialog()
+            views(decor).first { it.tag=="editor_row_reminders" }.performClick();val reminder=dialog()
             val checks=views(root(reminder)).filterIsInstance<CheckBox>()
             checks.first { it.text.toString()=="30 phút trước" }.isChecked=true
             checks.first { it.text.toString()=="1 ngày trước" }.isChecked=true
             click(root(reminder),"Áp dụng")
-            click(decor,"Lưu sự kiện")
+            views(decor).first { it.tag=="editor_save" }.performClick()
             assertEquals(listOf(1800L,86400L),EventStore(context).events().first { it.title=="Nhắc nhiều lần" }.reminders)
         }
     }
@@ -148,13 +150,13 @@ class EditorFlowRegressionTest {
             val decor=controller.get().window.decorView
             decor.measure(View.MeasureSpec.makeMeasureSpec(1179,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(2556,View.MeasureSpec.EXACTLY));decor.layout(0,0,1179,2556)
             val pager=views(decor).first { it.tag=="editor_preview_pager" }
+            assertEquals(tr("Trong app"),pager.contentDescription.toString())
+            assertTrue(pager.performClick());settle()
             assertTrue(pager.contentDescription.toString().contains("vuông"))
             assertTrue(pager.performClick());settle()
             assertTrue(pager.contentDescription.toString().contains("ngang"))
-            pager.dispatchTouchEvent(MotionEvent.obtain(0,0,MotionEvent.ACTION_DOWN,100f,100f,0))
-            pager.dispatchTouchEvent(MotionEvent.obtain(0,30,MotionEvent.ACTION_UP,100f,100f,0))
-            settle()
-            assertTrue(pager.contentDescription.toString().contains("vuông"))
+            views(decor).first { it.tag=="preview_pill_app" }.performClick();settle()
+            assertEquals(tr("Trong app"),pager.contentDescription.toString())
 
             var clicks=0
             val action=CircleAction(controller.get(),"+",android.graphics.Color.BLUE).apply { setOnClickListener { clicks++ } }
@@ -172,6 +174,33 @@ class EditorFlowRegressionTest {
             action.dispatchTouchEvent(MotionEvent.obtain(0,30,MotionEvent.ACTION_UP,300f,300f,0))
             settle()
             assertEquals(2,clicks)
+        }
+    }
+
+    @Test fun moreOptionsCollapseForNewEventPersistForSavedAndActionBarShowsFourButtons() {
+        Robolectric.buildActivity(EventEditorActivity::class.java).setup().use { controller ->
+            val decor=controller.get().window.decorView
+            assertEquals(View.GONE,views(decor).first { it.tag=="editor_more_group" }.visibility)
+            assertNull(views(decor).firstOrNull { it.tag=="editor_action_bar" })
+        }
+        val saved=EventStore(context).save(Event(0,"Credit card payment due",LocalDate.now().plusDays(5),repeat=RepeatUnit.MONTHS))
+        val intent=android.content.Intent(context,EventEditorActivity::class.java).putExtra("event_id",saved.id)
+        Robolectric.buildActivity(EventEditorActivity::class.java,intent).setup().use { controller ->
+            val decor=controller.get().window.decorView
+            val title=views(decor).filterIsInstance<TextView>().single { it.tag==ReferenceUi.TAG_PAGE_TITLE }
+            assertEquals(tr("Sửa sự kiện"),title.text.toString())
+            assertNotNull(views(decor).firstOrNull { it.tag=="editor_action_share" })
+            assertNotNull(views(decor).firstOrNull { it.tag=="editor_action_duplicate" })
+            assertNotNull(views(decor).firstOrNull { it.tag=="editor_action_archive" })
+            assertNotNull(views(decor).firstOrNull { it.tag=="editor_action_delete" })
+            assertEquals(View.GONE,views(decor).first { it.tag=="editor_more_group" }.visibility)
+            views(decor).first { it.tag=="editor_more_toggle" }.performClick()
+            assertEquals(View.VISIBLE,views(decor).first { it.tag=="editor_more_group" }.visibility)
+            assertTrue(EventStore(context).editorMoreExpanded())
+        }
+        Robolectric.buildActivity(EventEditorActivity::class.java,intent).setup().use { controller ->
+            val decor=controller.get().window.decorView
+            assertEquals(View.VISIBLE,views(decor).first { it.tag=="editor_more_group" }.visibility)
         }
     }
 }

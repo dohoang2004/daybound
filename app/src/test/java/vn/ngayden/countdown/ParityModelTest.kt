@@ -20,7 +20,11 @@ class ParityModelTest {
         assertEquals(DisplayMode.AUTO,Event(1,"x",LocalDate.now()).display)
         assertEquals(listOf("1 năm"),auto("2028-03-01"))
         assertEquals(listOf("3 tháng"),auto("2027-03-20"))
-        assertEquals(listOf("2 tuần"),auto("2026-12-25"))
+        assertEquals(listOf("3 tháng"),auto("2027-03-18")) // exactly 100 days -> months
+        assertEquals(listOf("99 ngày"),auto("2027-03-17")) // under 100 days stays in days
+        assertEquals(listOf("53 ngày"),auto("2027-01-30"))
+        assertEquals(listOf("17 ngày"),auto("2026-12-25"))
+        assertEquals(listOf("45 ngày"),auto("2026-10-24")) // past under 100 days stays in days
         assertEquals(listOf("4 ngày"),auto("2026-12-12"))
         assertEquals(listOf("14 giờ","0 phút"),auto("2026-12-09")) // date-only: last day counts down to midnight
         assertEquals(listOf("5 giờ","30 phút","0 giây"),auto("2026-12-08",LocalTime.of(15,30),seconds=true))

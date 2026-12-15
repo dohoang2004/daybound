@@ -127,7 +127,15 @@ class TypeScaleTest {
                 }
             }
             val nums=layouts.mapNotNull { it.numberSize }
-            assertTrue("$label peer cells must share numberSize: $nums",nums.max()-nums.min()<=.01f)
+            if(style==WidgetStyle.LIST && nums.size>=2) {
+                val rest=nums.drop(1)
+                assertTrue("$label secondary list rows must share numberSize: $nums",rest.max()-rest.min()<=.01f)
+                assertTrue("$label first row number must be 15-20% larger than rest: $nums",nums[0]/rest[0] in 1.14f..1.22f)
+                val titles=layouts.map { it.titleSize }
+                assertTrue("$label first row title must be 15-20% larger than rest: $titles",titles[0]/titles[1] in 1.14f..1.22f)
+            } else {
+                assertTrue("$label peer cells must share numberSize: $nums",nums.max()-nums.min()<=.01f)
+            }
         }
     }
 

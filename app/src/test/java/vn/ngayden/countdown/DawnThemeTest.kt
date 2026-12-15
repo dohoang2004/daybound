@@ -114,8 +114,8 @@ class DawnThemeTest {
                 }
                 assertTrue("Single Dawn widget ${preset.name} should keep dark sky & eclipse disc ($darkPixels/$totalSampled)",darkPixels*5>=totalSampled)
             } else {
-                // Multi-event Dawn widget uses dark rounded night-sky container.
-                assertTrue("Multi Dawn widget ${preset.name} background should remain dark",Color.luminance(bmp.getPixel(bmp.width/2,bmp.height-6))<.25f)
+                // Multi-event Dawn widget keeps dark night sky at the top (rising dawn light rises from the bottom).
+                assertTrue("Multi Dawn widget ${preset.name} top night sky should remain dark",Color.luminance(bmp.getPixel(bmp.width/2,6))<.25f)
             }
             java.io.File(outDir,"dawn-${preset.columns}x${preset.rows}.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG,100,it) }
             bmp.recycle()
@@ -154,7 +154,7 @@ class DawnThemeTest {
             views(activity.window.decorView).filterIsInstance<Button>().first { it.text.toString()==tr("Cài đặt") }.performClick()
             settle()
             val settings=ShadowDialog.getLatestDialog().window!!.decorView
-            views(settings).filterIsInstance<ReferenceRow>().first { it.titleView.text.toString()==tr("Bộ Bình minh") }.performClick()
+            views(settings).first { it.tag=="home_style_dawn" }.performClick()
             settle()
 
             assertEquals(AppTheme.DAWN,store.appTheme())
@@ -193,7 +193,7 @@ class DawnThemeTest {
             views(activity.window.decorView).filterIsInstance<Button>().first { it.text.toString()==tr("Cài đặt") }.performClick()
             settle()
             val settings=ShadowDialog.getLatestDialog().window!!.decorView
-            views(settings).filterIsInstance<ReferenceRow>().first { it.titleView.text.toString()==tr("Bộ Bình minh") }.performClick()
+            views(settings).first { it.tag=="home_style_dawn" }.performClick()
             settle()
             val prompt=ShadowDialog.getLatestDialog().window!!.decorView
             val confirmBtn=views(prompt).filterIsInstance<ReferenceRow>().first { it.titleView.text.toString()==tr("Đổi biểu tượng") }
@@ -273,7 +273,7 @@ class DawnThemeTest {
         val third=store.save(Event(0,"Lương tháng 12",LocalDate.now().plusDays(5),palette=1))
         store.save(Event(0,"Du lịch Đà Lạt",LocalDate.now().plusDays(30),palette=0))
 
-        // 1. In DAWN theme: hero stamp + "SẮP TỚI" header + 2-column stamp grid; no SwipeEventRow in main list.
+        // 1. In DAWN theme: rising-sky hero card + SẮP TỚI header + SwipeEventRow progress rows.
         store.setAppTheme(AppTheme.DAWN)
         Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
             val activity=controller.get()
@@ -281,12 +281,10 @@ class DawnThemeTest {
             decor.measure(View.MeasureSpec.makeMeasureSpec(1179,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(2556,View.MeasureSpec.EXACTLY))
             decor.layout(0,0,1179,2556)
             val all=views(decor)
-            assertNotNull("DAWN home must render stamp album",all.firstOrNull { it.tag=="dawn_stamp_album" })
-            val hero=all.firstOrNull { it.tag=="dawn_hero_stamp" }
-            assertNotNull("DAWN home must render hero stamp",hero)
-            assertNotNull("DAWN home must render upcoming header",all.firstOrNull { it.tag=="dawn_upcoming_header" })
-            assertNotNull("DAWN home must render upcoming stamp list",all.firstOrNull { it.tag=="dawn_stamp_grid" })
-            assertTrue("DAWN album replaces flat SwipeEventRow list",all.filterIsInstance<SwipeEventRow>().isEmpty())
+            val hero=all.firstOrNull { it.tag=="dawn_hero_card" }
+            assertNotNull("DAWN home must render rising-sky hero card",hero)
+            assertEquals("DAWN upcoming rows use SwipeEventRow",3,all.filterIsInstance<SwipeEventRow>().size)
+            assertNotNull("DAWN upcoming row renders progress view",all.firstOrNull { it.tag=="dawn_row_${second.id}" })
 
             // Capture visual evidence screenshot.
             val bmp=Bitmap.createBitmap(1179,2556,Bitmap.Config.ARGB_8888)
@@ -305,14 +303,14 @@ class DawnThemeTest {
             // Long-press opens action menu (Chia sẻ / Lưu trữ / Xóa).
             assertTrue(hero.performLongClick())
             val menu=ReferenceUi.lastMenu
-            assertNotNull("Long press on stamp should open action menu",menu)
+            assertNotNull("Long press on hero should open action menu",menu)
             val menuTexts=views(menu!!.contentView).filterIsInstance<android.widget.TextView>().map { it.text.toString() }
             assertTrue(tr("Chia sẻ") in menuTexts)
             assertTrue(tr("Lưu trữ") in menuTexts)
             assertTrue(tr("Xóa") in menuTexts)
             menu.dismiss()
 
-            // Search filters stamps cleanly.
+            // Search filters events cleanly.
             val search=all.filterIsInstance<android.widget.EditText>().first()
             search.setText("Đà Lạt")
             val filteredTexts=views(decor).filterIsInstance<android.widget.TextView>().map { it.text.toString() }
@@ -320,7 +318,7 @@ class DawnThemeTest {
             assertFalse("Sinh nhật mẹ" in filteredTexts)
         }
 
-        // 2. Detail screen in DAWN renders portrait stamp & section header (normal & low-tier).
+        // 2. Detail screen in DAWN renders rising-sky preview card & section header (normal & low-tier).
         for(low in listOf(false,true)) {
             DeviceTier.override=low
             val intent=android.content.Intent(context,EventEditorActivity::class.java).putExtra("event_id",first.id)
@@ -330,8 +328,9 @@ class DawnThemeTest {
                 decor.layout(0,0,1179,2556)
                 settle()
                 val all=views(decor)
+                assertNotNull(all.firstOrNull { it.tag=="editor_dawn_card" })
                 assertNotNull(all.firstOrNull { it.tag=="editor_preview_card" })
-                assertTrue(all.filterIsInstance<android.widget.TextView>().any { it.text.toString()==tr("Thiết lập sự kiện") })
+                assertTrue(all.filterIsInstance<android.widget.TextView>().any { it.text.toString()==tr("Khi nào").uppercase(Lang.locale) })
                 if(!low) {
                     val bmp=Bitmap.createBitmap(1179,2556,Bitmap.Config.ARGB_8888)
                     decor.draw(Canvas(bmp))
@@ -343,13 +342,14 @@ class DawnThemeTest {
         }
         DeviceTier.override=null
 
-        // 3. Non-DAWN themes MUST keep the original SwipeEventRow list layout (never stamp album).
+        // 3. Non-DAWN themes use the Tờ lịch hero + SwipeEventRow list layout.
         for(other in listOf(AppTheme.OLED,AppTheme.GRAY,AppTheme.GLASS)) {
             store.setAppTheme(other)
             Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
                 val all=views(controller.get().window.decorView)
-                assertNull("$other must not use dawn_stamp_album",all.firstOrNull { it.tag=="dawn_stamp_album" })
-                assertEquals("$other must keep SwipeEventRow list",4,all.filterIsInstance<SwipeEventRow>().size)
+                assertNull("$other must not use dawn_hero_card",all.firstOrNull { it.tag=="dawn_hero_card" })
+                assertNotNull("$other must render calendar_hero_card",all.firstOrNull { it.tag=="calendar_hero_card" })
+                assertEquals("$other must keep SwipeEventRow list for upcoming events",3,all.filterIsInstance<SwipeEventRow>().size)
             }
         }
         assertEquals(second.title,store.events().first { it.id==second.id }.title)
@@ -359,7 +359,6 @@ class DawnThemeTest {
         val store=EventStore(context)
         store.events().forEach { store.delete(it.id) }
         val today=LocalDate.now()
-        // Test hero = TODAY (long custom message + repeat), plus grid stamps covering upcoming, past, live clock, and today.
         store.save(Event(0,"Ngày nhận lương tháng này",today,palette=1,repeat=RepeatUnit.MONTHS,todayMessage="Ngày bạn mong đợi đã đến rồi đó nha bạn ơi"))
         store.save(Event(0,"Du lịch Nhật Bản",today.plusDays(14),palette=0))
         store.save(Event(0,"Kỳ thi cuối kỳ",today.plusDays(18),palette=WidgetRenderer.DAWN_PALETTE_INDEX))
@@ -375,46 +374,19 @@ class DawnThemeTest {
                 decor.measure(View.MeasureSpec.makeMeasureSpec(1179,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(2556,View.MeasureSpec.EXACTLY))
                 decor.layout(0,0,1179,2556)
                 val all=views(decor)
-                val stamps=all.filter { it.tag=="dawn_hero_stamp" || it.tag?.toString()?.startsWith("dawn_grid_stamp_")==true }
-                assertEquals(5,stamps.size)
-                val density=context.resources.displayMetrics.density
-                for(stamp in stamps) {
-                    val card=stamp as DawnStampCard
-                    val counter=views(stamp).first { it.tag=="dawn_stamp_counter" }
-                    val info=views(stamp).first { it.tag=="dawn_stamp_info" }
-                    val counterRect=android.graphics.Rect(counter.left,counter.top,counter.right,counter.bottom)
-                    val infoRect=android.graphics.Rect(info.left,info.top,info.right,info.bottom)
-                    assertFalse("$lang ${stamp.tag}: counter $counterRect must not overlap info $infoRect",
-                        android.graphics.Rect.intersects(counterRect,infoRect))
-                    assertTrue("$lang ${stamp.tag}: counter $counterRect must fit inside card ${stamp.width}x${stamp.height}",
-                        counterRect.left>=0 && counterRect.top>=0 && counterRect.right<=stamp.width && counterRect.bottom<=stamp.height)
-                    // Every corner of counterBox must lie strictly inside the black eclipse disc circle.
-                    val r2=card.discRPx*card.discRPx
-                    for(cx in listOf(counterRect.left.toFloat(),counterRect.right.toFloat())) {
-                        for(cy in listOf(counterRect.top.toFloat(),counterRect.bottom.toFloat())) {
-                            val dx=cx-card.discCxPx;val dy=cy-card.discCyPx
-                            assertTrue("$lang ${stamp.tag}: corner ($cx,$cy) outside disc (${card.discCxPx},${card.discCyPx},r=${card.discRPx})",
-                                dx*dx+dy*dy<=r2+2f)
-                        }
-                    }
-                    // Both hero and 2-col grid cards must keep the whole eclipse disc unclipped inside the card and counter centred.
-                    assertTrue("$lang ${stamp.tag}: disc must be unclipped inside ${stamp.width}x${stamp.height}",
-                        card.discCxPx-card.discRPx>=0f && card.discCxPx+card.discRPx<=stamp.width &&
-                            card.discCyPx-card.discRPx>=0f && card.discCyPx+card.discRPx<=stamp.height)
-                    val tolPx=1.5f*density
-                    assertTrue("$lang ${stamp.tag}: counter centerX ${(counter.left+counter.right)/2f} must match discCx ${card.discCxPx}",
-                        kotlin.math.abs((counter.left+counter.right)/2f-card.discCxPx)<=tolPx)
-                    assertTrue("$lang ${stamp.tag}: counter centerY ${(counter.top+counter.bottom)/2f} must match discCy ${card.discCyPx}",
-                        kotlin.math.abs((counter.top+counter.bottom)/2f-card.discCyPx)<=tolPx)
-                }
-                val hero=stamps.first { it.tag=="dawn_hero_stamp" }
-                val heroNum=views(hero).first { it.tag=="dawn_stamp_num" } as android.widget.TextView
-                assertEquals(tr("Hôm nay"),heroNum.text.toString())
-                val heroNote=views(hero).firstOrNull { it.tag=="dawn_stamp_today_note" } as? android.widget.TextView
-                assertNotNull("Today hero stamp must show today message on its own line",heroNote)
-                assertEquals(1,heroNote!!.maxLines)
+                val hero=all.firstOrNull { it.tag=="dawn_hero_card" } as? DawnSkyHeroCard
+                assertNotNull("$lang missing dawn_hero_card",hero)
+                assertEquals("$lang expected 4 upcoming swipe rows",4,all.filterIsInstance<SwipeEventRow>().size)
+                val heroNum=views(hero!!).first { it.tag=="dawn_sky_number" } as android.widget.TextView
+                assertTrue("$lang today hero must render today message",heroNum.text.toString().isNotBlank())
+                assertTrue("$lang hero must have non-zero size",hero.width>0 && hero.height>0)
             }
         }
+        // Rising sky bar width never overlaps the 96dp counter reserve and scales with progress.
+        assertEquals(0f,DawnArt.risingBarWidth(360f,0f,96f),0.01f)
+        assertEquals(132f,DawnArt.risingBarWidth(360f,0.5f,96f),0.01f)
+        assertEquals(264f,DawnArt.risingBarWidth(360f,1f,96f),0.01f)
+        assertEquals(0f,DawnArt.risingBarWidth(80f,1f,96f),0.01f)
     }
 
     @Test fun unifiedDrawStampHasDarkDiscVibrantEclipseRimAndNightSky() {
@@ -613,7 +585,7 @@ class DawnThemeTest {
         }
         wideSky.recycle()
 
-        // 4. Detail hero countdown line never truncates long LIVE labels in VI or EN.
+        // 4. Detail editor preview in DAWN uses DawnSkyHeroCard cleanly in VI and EN.
         val store=EventStore(context)
         store.setAppTheme(AppTheme.DAWN)
         val liveEv=store.save(Event(0,"Du lịch Đà Lạt",today.plusDays(13),time=java.time.LocalTime.of(6,30),display=DisplayMode.LIVE,palette=0))
@@ -626,15 +598,10 @@ class DawnThemeTest {
                 decor.measure(View.MeasureSpec.makeMeasureSpec(1179,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(2556,View.MeasureSpec.EXACTLY))
                 decor.layout(0,0,1179,2556)
                 settle()
-                decor.measure(View.MeasureSpec.makeMeasureSpec(1179,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(2556,View.MeasureSpec.EXACTLY))
-                decor.layout(0,0,1179,2556)
-                val unitView=views(decor).first { it.tag=="editor_hero_unit" } as android.widget.TextView
-                assertNull("$lang hero unit must not ellipsize",unitView.ellipsize)
-                val layout=unitView.layout
-                assertNotNull(layout)
-                for(line in 0 until layout!!.lineCount) {
-                    assertEquals("$lang line $line truncated in '${unitView.text}'",0,layout.getEllipsisCount(line))
-                }
+                val dawnCard=views(decor).firstOrNull { it.tag=="editor_dawn_card" } as? DawnSkyHeroCard
+                assertNotNull("$lang editor must render DawnSkyHeroCard",dawnCard)
+                val numView=views(dawnCard!!).first { it.tag=="dawn_sky_number" } as android.widget.TextView
+                assertEquals(Countdown.countedDays(liveEv).toString(),numView.text.toString())
             }
         }
         store.setLanguage("vi");Lang.load(context)
@@ -642,8 +609,10 @@ class DawnThemeTest {
 
     @Test fun dawnOptionsAreAtEndOfEnumsAndLegacyJsonDecodesCompatibly() {
         // Every Dawn display option must be appended at the END of its enum so existing ordinals/saved choices never shift.
-        assertEquals(AppTheme.DAWN,AppTheme.entries.last())
-        assertEquals(WidgetTheme.DAWN,WidgetTheme.entries.last())
+        assertEquals(AppTheme.DAWN,AppTheme.entries[AppTheme.entries.lastIndex-1])
+        assertEquals(AppTheme.LIGHT,AppTheme.entries.last())
+        assertEquals(WidgetTheme.DAWN,WidgetTheme.entries[WidgetTheme.entries.lastIndex-1])
+        assertEquals(WidgetTheme.GLASS_LIGHT,WidgetTheme.entries.last())
         assertEquals(GradientStyle.STAMP,GradientStyle.entries.last())
         assertEquals(ColorHarmony.Kind.DAWN,ColorHarmony.Kind.entries.last())
         assertEquals(NumberFont.STAMP,NumberFont.entries.last())
@@ -798,7 +767,7 @@ class DawnThemeTest {
         assertTrue("Shared card artwork must keep cream flare point on lowTier",sawCreamFlare)
         cardBmp.recycle()
 
-        // 3. Clock counter (HH:MM:SS) in both fitDiscCounter and 2-col grid DawnStampCard must keep >= 10% radius margin.
+        // 3. Clock counter (HH:MM:SS) in fitDiscCounter keeps >= 10% radius margin, and Dawn rising-sky home renders upcoming rows.
         val fitClock=DawnArt.fitDiscCounter(124f,62f,52f,164f,164f,"13:22:26")
         val maxAllowedFit=fitClock.discR*0.90f
         for(x in floatArrayOf(fitClock.numRect.left,fitClock.numRect.right)) {
@@ -818,15 +787,9 @@ class DawnThemeTest {
             val decor=controller.get().window.decorView
             decor.measure(View.MeasureSpec.makeMeasureSpec(1179,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(2556,View.MeasureSpec.EXACTLY))
             decor.layout(0,0,1179,2556)
-            val gridCard=views(decor).first { it.tag=="dawn_grid_stamp_${liveEvent.id}" } as DawnStampCard
-            val counter=views(gridCard).first { it.tag=="dawn_stamp_counter" }
-            val maxAllowed=gridCard.discRPx*0.90f
-            for(x in floatArrayOf(counter.left.toFloat(),counter.right.toFloat())) {
-                for(y in floatArrayOf(counter.top.toFloat(),counter.bottom.toFloat())) {
-                    val dist=kotlin.math.hypot((x-gridCard.discCxPx).toDouble(),(y-gridCard.discCyPx).toDouble()).toFloat()
-                    assertTrue("Grid clock counter corner dist=$dist must stay >= 10% radius inside disc r=${gridCard.discRPx} (max $maxAllowed)",dist<=maxAllowed+1f)
-                }
-            }
+            val row=views(decor).firstOrNull { it.tag=="dawn_row_${liveEvent.id}" } as? DawnProgressRowView
+            assertNotNull("Dawn home must render DawnProgressRowView",row)
+            assertTrue("DawnProgressRowView must measure cleanly",row!!.width>0 && row.height>0)
         }
     }
 
@@ -892,5 +855,16 @@ class DawnThemeTest {
                 }
             }
         }
+    }
+
+    @Test fun leavingDawnHomeRestoresPreviousAccent() {
+        val store=EventStore(context)
+        store.setAccentIndex(3)
+        store.applyDawnSet()
+        assertEquals(ReferenceUi.DAWN_ACCENT_INDEX,store.accentIndex())
+        store.restoreAccentAfterDawn()
+        assertEquals(3,store.accentIndex())
+        store.restoreAccentAfterDawn()
+        assertEquals("non-Dawn accent stays as chosen",3,store.accentIndex())
     }
 }

@@ -101,7 +101,7 @@ object ColorPicker {
         dialog.setCanceledOnTouchOutside(true)
         val card=LinearLayout(context).apply { orientation=LinearLayout.VERTICAL;setPadding(dp(14f),dp(10f),dp(14f),dp(14f)) }
         val bar=LinearLayout(context).apply { gravity=Gravity.CENTER_VERTICAL }
-        bar.addView(CircleAction(context,"×",ReferenceUi.CONTROL).apply { text=tr("Hủy");setOnClickListener { dialog.dismiss() } },LinearLayout.LayoutParams(dp(34f),dp(34f)))
+        bar.addView(CircleAction(context,"×",ReferenceUi.CONTROL,ReferenceUi.TEXT).apply { text=tr("Hủy");setOnClickListener { dialog.dismiss() } },LinearLayout.LayoutParams(dp(34f),dp(34f)))
         bar.addView(ReferenceUi.text(context,title,17f,bold=true).apply { gravity=Gravity.CENTER;maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END },LinearLayout.LayoutParams(0,-2,1f).apply { marginStart=dp(8f);marginEnd=dp(8f) })
         bar.addView(Button(context).apply {
             text=tr("Áp dụng");isAllCaps=false;textSize=16f;setTextColor(ReferenceUi.ACCENT)
@@ -118,7 +118,7 @@ object ColorPicker {
         val header=LinearLayout(context).apply { gravity=Gravity.CENTER_VERTICAL;background=ReferenceUi.shape(context,ReferenceUi.GROUP,12f);setPadding(dp(8f),dp(6f),dp(10f),dp(6f)) }
         preview=View(context).apply { contentDescription=tr("Màu đang chọn") }
         header.addView(preview,LinearLayout.LayoutParams(dp(38f),dp(38f)).apply { marginEnd=dp(10f) })
-        hex=EditText(context).apply { hint="#RRGGBB / #AARRGGBB";setTextColor(Color.WHITE);setHintTextColor(ReferenceUi.MUTED);textSize=16f;setSingleLine();setPadding(dp(4f),dp(6f),dp(4f),dp(6f));background=null }
+        hex=EditText(context).apply { hint="#RRGGBB / #AARRGGBB";setTextColor(ReferenceUi.TEXT);setHintTextColor(ReferenceUi.MUTED);textSize=16f;setSingleLine();setPadding(dp(4f),dp(6f),dp(4f),dp(6f));background=null }
         header.addView(hex,LinearLayout.LayoutParams(0,-2,1f))
         if(resetLabel!=null && onReset!=null) header.addView(Button(context).apply {
             text=resetLabel;isAllCaps=false;textSize=13f;setTextColor(ReferenceUi.ACCENT)
@@ -140,10 +140,10 @@ object ColorPicker {
             mode=index;plane.grid=index==0;plane.contentDescription=if(index==0) tr("Ô màu") else tr("Quang phổ");plane.invalidate()
             planeHolder.visibility=if(index==2) View.GONE else View.VISIBLE
             channelGroup.visibility=if(index==2) View.VISIBLE else View.GONE
-            tabs.forEachIndexed { i,b -> b.background=ReferenceUi.shape(context,if(i==index) Color.rgb(95,95,100) else Color.TRANSPARENT,9f) }
+            tabs.forEachIndexed { i,b -> b.background=ReferenceUi.shape(context,if(i==index) (if(ReferenceUi.theme==AppTheme.LIGHT) Color.WHITE else Color.rgb(95,95,100)) else Color.TRANSPARENT,9f) }
         }
         listOf(tr("Ô màu"),tr("Quang phổ"),tr("Thanh trượt")).forEachIndexed { i,label ->
-            val button=Button(context).apply { text=label;isAllCaps=false;textSize=13f;setTextColor(Color.WHITE);setPadding(0,0,0,0);minWidth=0;minimumWidth=0;setOnClickListener { select(i) } }
+            val button=Button(context).apply { text=label;isAllCaps=false;textSize=13f;setTextColor(ReferenceUi.TEXT);setPadding(0,0,0,0);minWidth=0;minimumWidth=0;setOnClickListener { select(i) } }
             tabs.add(button);tabBar.addView(button,LinearLayout.LayoutParams(0,-1,1f))
         }
         val channelColors=listOf(Color.rgb(255,90,90),Color.rgb(48,209,88),Color.rgb(10,132,255),Color.WHITE)
@@ -152,7 +152,7 @@ object ColorPicker {
             row.addView(ReferenceUi.text(context,label,13f),LinearLayout.LayoutParams(dp(52f),-2))
             val barSeek=SeekBar(context).apply { max=255;progressTintList=android.content.res.ColorStateList.valueOf(channelColors[i]);thumbTintList=android.content.res.ColorStateList.valueOf(Color.WHITE) }
             sliders.add(barSeek);row.addView(barSeek,LinearLayout.LayoutParams(0,dp(38f),1f))
-            val number=EditText(context).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER;setSingleLine();textSize=14f;setTextColor(Color.WHITE);gravity=Gravity.CENTER;background=ReferenceUi.shape(context,Color.rgb(66,66,69),9f);setPadding(0,0,0,0);contentDescription=tr("%s từ 0 đến 255",label) }
+            val number=EditText(context).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER;setSingleLine();textSize=14f;setTextColor(ReferenceUi.TEXT);gravity=Gravity.CENTER;background=ReferenceUi.shape(context,if(ReferenceUi.theme==AppTheme.LIGHT) ReferenceUi.CONTROL else Color.rgb(66,66,69),9f);setPadding(0,0,0,0);contentDescription=tr("%s từ 0 đến 255",label) }
             numbers.add(number);row.addView(number,LinearLayout.LayoutParams(dp(48f),dp(34f)));channelGroup.addView(row)
             barSeek.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seek:SeekBar?,value:Int,fromUser:Boolean) { if(fromUser && !syncing && sliders.size==4) update(Color.argb(sliders[3].progress,sliders[0].progress,sliders[1].progress,sliders[2].progress)) }
@@ -185,11 +185,11 @@ object ColorPicker {
         card.addView(scroll,LinearLayout.LayoutParams(-1,-2))
         dialog.setContentView(card)
         dialog.window?.apply {
-            val blur=!DeviceTier.low && Build.VERSION.SDK_INT>=31 && windowManager.isCrossWindowBlurEnabled
+            val blur=ReferenceUi.theme!=AppTheme.LIGHT && !DeviceTier.low && Build.VERSION.SDK_INT>=31 && windowManager.isCrossWindowBlurEnabled
             setBackgroundDrawable(GradientDrawable().apply {
                 cornerRadius=dp(22f).toFloat()
-                setColor(if(blur) Color.argb(150,46,48,58) else if(ReferenceUi.theme==AppTheme.GLASS) Color.rgb(40,44,66) else ReferenceUi.ELEVATED)
-                setStroke(dp(1f),Color.argb(60,255,255,255))
+                setColor(if(ReferenceUi.theme==AppTheme.LIGHT) ReferenceUi.SURFACE else if(blur) Color.argb(150,46,48,58) else if(ReferenceUi.theme==AppTheme.GLASS) Color.rgb(40,44,66) else ReferenceUi.ELEVATED)
+                setStroke(dp(1f),if(ReferenceUi.theme==AppTheme.LIGHT) ReferenceUi.SEPARATOR else Color.argb(60,255,255,255))
             })
             if(blur) setBackgroundBlurRadius(dp(28f))
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)

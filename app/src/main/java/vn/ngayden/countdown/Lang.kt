@@ -44,9 +44,10 @@ object Lang {
         "Đỏ" to "Red","Lục" to "Green","Lam" to "Blue","Độ mờ" to "Opacity","%s từ 0 đến 255" to "%s from 0 to 255","Nhập 6 hoặc 8 ký tự HEX" to "Enter 6 or 8 HEX characters",
         // Counter
         "Hôm nay" to "Today","ngày nữa" to "day to go|days to go","ngày đã qua" to "day ago|days ago","Ngày bạn mong đợi" to "The day you've been waiting for",
-        "Đã đến hạn" to "Due","đã qua" to "ago","còn lại" to "left","còn %s" to "%s left","%s đã qua" to "%s ago","%d ngày %02d:%02d" to "%dd %02d:%02d",
+        "Đã đến hạn" to "Due","đã qua" to "ago","đã qua %s%%" to "%s%% elapsed","còn lại" to "left","còn %s" to "%s left","%s đã qua" to "%s ago","%d ngày %02d:%02d" to "%dd %02d:%02d",
         "đã qua · ngày : giờ : phút" to "ago · days : hours : minutes","ngày : giờ : phút" to "days : hours : minutes"," : giây" to " : seconds"," · đã qua" to " · ago",
         "Không lặp" to "Never","Mỗi %s %s" to "Every %s %s",
+        "mỗi giờ" to "hourly","mỗi ngày" to "daily","mỗi tuần" to "weekly","mỗi tháng" to "monthly","mỗi năm" to "yearly","mỗi %s %s" to "every %s %s",
         // Enum labels
         "Giờ" to "Hours","Ngày" to "Days","Tuần" to "Weeks","Tháng" to "Months","Năm" to "Years",
         "Tự động" to "Automatic","Tuần + ngày" to "Weeks + days","Tháng + ngày" to "Months + days","Năm + tháng + ngày" to "Years + months + days",
@@ -56,7 +57,7 @@ object Lang {
         "Đếm số ngày đã qua" to "Count days since","Giữ ở 0" to "Stay at 0","Ẩn khỏi widget" to "Hide from widgets","Chuyển vào lưu trữ" to "Move to archive","Xóa sau hạn" to "Delete when due",
         "Một thẻ" to "Single card","Danh sách" to "List","Lưới" to "Grid","Nổi bật" to "Featured","Chia đôi" to "Split",
         "Vòng tiến độ" to "Progress ring","Tối giản" to "Minimal",
-        "Đen OLED" to "OLED black","Xám" to "Gray","Kính mờ" to "Frosted glass","Bình minh" to "Dawn",
+        "Đen OLED" to "OLED black","Xám" to "Gray","Kính mờ" to "Frosted glass","Kính sáng" to "Light glass","Bình minh" to "Dawn","Sáng" to "Light",
         "Đều" to "Even","Vignette" to "Vignette","Đáy" to "Bottom","Hạt" to "Grain",
         "Dịu" to "Soft","Viền sáng" to "Rim glow","Viền mảnh" to "Thin","Thanh" to "Bar","Chòm sao" to "Constellation",
         "Bo góc" to "Rounded","Thẻ vuông" to "Square card","Tem" to "Stamp",
@@ -68,6 +69,10 @@ object Lang {
         "Chéo" to "Diagonal","Dọc" to "Vertical","Ngang" to "Horizontal","Toả tròn" to "Radial","Màu đơn" to "Solid",
         "Ba màu" to "Three-colour","Lưới màu" to "Mesh","Xoay vòng" to "Sweep",
         // Event editor
+        "Sửa sự kiện" to "Edit event","Lưu" to "Save","Trong app" to "In app","Widget 2×2" to "Widget 2×2","Widget 4×2" to "Widget 4×2",
+        "Khi nào" to "When","Trông thế nào" to "Appearance","Nhắc nhở" to "Reminders","Tuỳ chọn thêm" to "More options",
+        "Thu gọn ⌃" to "Collapse ⌃","Mở ⌄" to "Expand ⌄","Ảnh, khung, hoạ tiết" to "Photo, frame, pattern",
+        "Lời nhắn ngày đến hạn" to "Due-day message","Bỏ qua ngày khi đếm" to "Skip days when counting","Bắt đầu đếm từ" to "Count from","Nhân bản" to "Duplicate",
         "Bạn hãy đặt tên sự kiện" to "Please name the event","Sự kiện mới" to "New event","Chi tiết sự kiện" to "Event details","Tên sự kiện" to "Event name",
         "Xóa tên" to "Clear name","Xóa tên sự kiện" to "Clear event name","Ghi chú" to "Notes","Ngày đích" to "Date","Ngày sự kiện" to "Event date",
         "Giờ cụ thể" to "Specific time","Thời gian" to "Time","Giờ sự kiện" to "Event time","Múi giờ" to "Time zone","Theo thiết bị" to "Device time zone",
@@ -123,7 +128,8 @@ object Lang {
         // Home
         "Từ file / ảnh QR" to "From file / QR image",
         "Theo ngày" to "By date","Theo tên" to "By name","Lưu trữ" to "Archive",
-        "Daybound" to "Daybound","Cài đặt" to "Settings","Sự kiện của bạn" to "Your events","Tìm kiếm sự kiện" to "Search events","＋  Thêm sự kiện" to "＋  Add event",
+        "Daybound" to "Daybound","Cài đặt" to "Settings","Sự kiện của bạn" to "Your events","Sự kiện" to "Events","Tìm kiếm sự kiện" to "Search events","Tìm sự kiện" to "Search events","＋  Thêm sự kiện" to "＋  Add event",
+        "Còn lại" to "Remaining","Còn lại · gần nhất" to "Remaining · nearest","Đã qua" to "Passed","Đã qua · gần nhất" to "Passed · nearest","Đã đến hạn · gần nhất" to "Due · nearest",
         "Chưa có sự kiện. Chạm + để thêm." to "No events yet. Tap + to add one.","DAYBOUND · GỬI TỚI NGÀY ẤY" to "DAYBOUND · TO THE DAY AHEAD","GỬI TỚI NGÀY ẤY" to "TO THE DAY AHEAD","GẦN NHẤT" to "NEAREST","SỰ KIỆN" to "EVENT","SẮP TỚI" to "UPCOMING","%s con tem" to "%s stamp|%s stamps","Thiết lập sự kiện" to "Event settings","DAYBOUND · SẮP TỚI" to "DAYBOUND · UPCOMING","Xóa" to "Delete","Chia sẻ" to "Share","Khôi phục" to "Restore",
         "Xóa “%s”?" to "Delete “%s”?","Không thể hoàn tác việc xóa. Bạn có thể lưu trữ sự kiện để giữ lại dữ liệu." to "Deleting can't be undone. You can archive the event to keep its data.",
         "Lưu trữ thay thế" to "Archive instead","Hủy" to "Cancel","Đã lưu trữ" to "Archived","Chưa có sự kiện đã lưu trữ." to "No archived events.",
@@ -154,6 +160,10 @@ object Lang {
         "Để chỉnh widget đã thêm, nhấn giữ widget rồi chọn Sửa tiện ích nếu launcher có mục này. " to "To change a widget, long-press it and choose Edit widget if your launcher offers it. ",
         "Bạn cũng có thể mở Daybound → Menu → Widget hoặc bật Chạm để mở cài đặt widget." to "You can also open Daybound → Menu → Widgets, or turn on Tap to open widget settings.",
         // Settings
+        "Trang chủ" to "Home","Tờ lịch" to "Calendar","Tạp chí" to "Magazine","Hạt ngày" to "Dots","Nền app" to "App background","Chung" to "General",
+        "Chọn kiểu hiển thị cho trang chủ. Bạn có thể đổi lại bất cứ lúc nào." to "Choose a layout for your home screen. You can switch back at any time.",
+        "Nhắc đúng giờ" to "Exact reminders","Thông báo của máy" to "Device notifications",
+        "Lấy mốc từ lịch máy" to "Import from device calendar","Xuất sự kiện và ảnh" to "Export events and photos","Giấy phép" to "Licenses",
         "Mặc định cho sự kiện mới" to "Defaults for new events","Nền widget mới" to "New widget background","Nền widget mới\n%s" to "New widget background\n%s",
         "Giao diện" to "Appearance","Bộ Bình minh" to "Dawn set","Giao diện, màu nhấn và nền widget" to "Theme, accent and widget background","Tất cả tuỳ chọn Bình minh" to "All Dawn display options","Đã áp Bộ Bình minh." to "Dawn set applied.","Đổi biểu tượng sang Tem?" to "Switch app icon to Stamp?","Đã áp Bộ Bình minh. Bạn có muốn đổi biểu tượng ứng dụng sang Tem không?" to "Dawn set applied. Would you like to switch the app icon to Stamp?","Đổi biểu tượng sang Nhật thực?" to "Switch app icon to Eclipse?","Đã áp Bộ Bình minh. Bạn có muốn đổi biểu tượng ứng dụng sang Nhật thực không?" to "Dawn set applied. Would you like to switch the app icon to Eclipse?","Đổi biểu tượng" to "Switch icon","Đã áp Bộ Bình minh. Bạn có thể chọn biểu tượng Nhật thực ở mục trên." to "Dawn set applied. You can pick the Eclipse icon above.","Giao diện app" to "App theme","Màu nhấn" to "Accent colour","Ngôn ngữ" to "Language","Độ mờ kính" to "Glass blur",
         "Độ mờ kính áp dụng cho giao diện Kính mờ của app. Mỗi widget nền Kính mờ có mức riêng trong Cài đặt widget." to "Glass blur applies to the app's Frosted glass theme. Each frosted widget has its own level in Widget settings.",

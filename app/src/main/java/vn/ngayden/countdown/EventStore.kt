@@ -127,7 +127,9 @@ class EventStore(context:Context) {
     fun setDefaultWidgetConfig(config:WidgetConfig) { prefs.edit().putString("widget_defaults",EventCodec.widget(config).toString()).apply() }
     /** One-tap Dawn bundle: applies every Dawn display option for app, new event defaults, new widgets, and share style. */
     fun applyDawnSet() {
+        setHomeStyle(HomeStyle.DAWN)
         setAppTheme(AppTheme.DAWN)
+        if(accentIndex()!=ReferenceUi.DAWN_ACCENT_INDEX) prefs.edit().putInt("accent_before_dawn",accentIndex()).apply()
         setAccentIndex(ReferenceUi.DAWN_ACCENT_INDEX)
         setDefaultWidgetTheme(WidgetTheme.DAWN)
         setShareStyle(ShareStyle.DAWN)
@@ -149,11 +151,18 @@ class EventStore(context:Context) {
     }
     fun appTheme():AppTheme=AppTheme.entries.find { it.name==prefs.getString("app_theme",null) } ?: AppTheme.OLED
     fun setAppTheme(theme:AppTheme) { prefs.edit().putString("app_theme",theme.name).apply() }
+    fun homeStyle():HomeStyle=HomeStyle.entries.find { it.name==prefs.getString("home_style",null) }
+        ?: if(appTheme()==AppTheme.DAWN) HomeStyle.DAWN else HomeStyle.CALENDAR
+    fun setHomeStyle(style:HomeStyle) { prefs.edit().putString("home_style",style.name).apply() }
     /** "vi" or "en"; Vietnamese until the user picks English. */
     fun language():String=prefs.getString("language","vi") ?: "vi"
     fun setLanguage(code:String) { prefs.edit().putString("language",code).apply() }
     fun accentIndex()=prefs.getInt("app_accent",0)
     fun setAccentIndex(index:Int) { prefs.edit().putInt("app_accent",index).apply() }
+    /** Leaving the Dawn home: the Dawn gradient accent only exists there, so bring back the accent used before it. */
+    fun restoreAccentAfterDawn() {
+        if(accentIndex()==ReferenceUi.DAWN_ACCENT_INDEX) setAccentIndex(prefs.getInt("accent_before_dawn",0))
+    }
     fun glassLevel()=prefs.getInt("glass_level",55).coerceIn(0,100)
     fun setGlassLevel(level:Int) { prefs.edit().putInt("glass_level",level.coerceIn(0,100)).apply() }
     /** The shared level older widgets used (0.5.1 briefly stored a separate one). */
@@ -207,6 +216,8 @@ class EventStore(context:Context) {
     fun setSortByName(value:Boolean) { prefs.edit().putBoolean("sort_by_name",value).apply() }
     fun preciseReminders()=prefs.getBoolean("precise_reminders",false)
     fun setPreciseReminders(value:Boolean) { prefs.edit().putBoolean("precise_reminders",value).apply() }
+    fun editorMoreExpanded()=prefs.getBoolean("editor_more_expanded",false)
+    fun setEditorMoreExpanded(value:Boolean) { prefs.edit().putBoolean("editor_more_expanded",value).apply() }
     fun inheritedDisplay():DisplayMode=defaults().display
     fun defaults():Event=runCatching { prefs.getString("event_defaults",null)?.let { EventCodec.decode(JSONObject(it)) } }.getOrNull() ?: Event(0,"",LocalDate.now().plusDays(14))
     fun setDefaults(e:Event) { prefs.edit().putString("event_defaults",EventCodec.encode(e.copy(id=0,title="Mặc định")).toString()).apply() }

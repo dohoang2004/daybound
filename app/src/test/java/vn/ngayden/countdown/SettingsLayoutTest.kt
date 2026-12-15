@@ -81,76 +81,76 @@ class SettingsLayoutTest {
                 assertTrue("$lang expected >=12 row titles, got ${rowTitles.size}",rowTitles.size>=12)
                 assertEquals("$lang all row titles must share one textSize",setOf(sp(ReferenceUi.TEXT_ROW)),rowTitles.map { it.textSize }.toSet())
 
-                val subtitles=all.filterIsInstance<TextView>().filter { it.tag==ReferenceUi.TAG_ROW_SUBTITLE && it.visibility==View.VISIBLE }
-                assertTrue("$lang expected >=5 subtitles, got ${subtitles.size}",subtitles.size>=5)
-                assertEquals("$lang all subtitles must share one textSize",setOf(sp(ReferenceUi.TEXT_SUBTITLE)),subtitles.map { it.textSize }.toSet())
-                subtitles.forEach { sub ->
-                    assertEquals("$lang subtitle color",ReferenceUi.MUTED,sub.currentTextColor)
-                    assertEquals("$lang subtitle maxLines",2,sub.maxLines)
-                    assertEquals("$lang subtitle ellipsize",TextUtils.TruncateAt.END,sub.ellipsize)
+                val values=all.filterIsInstance<TextView>().filter { it.tag==ReferenceUi.TAG_ROW_VALUE && it.visibility==View.VISIBLE }
+                assertTrue("$lang expected >=5 values, got ${values.size}",values.size>=5)
+                assertEquals("$lang all row values must share 14sp",setOf(sp(14f)),values.map { it.textSize }.toSet())
+                values.forEach { v ->
+                    assertEquals("$lang value color",ReferenceUi.LINE_MUTED,v.currentTextColor)
+                    assertEquals("$lang value maxLines",1,v.maxLines)
+                    assertEquals("$lang value ellipsize",TextUtils.TruncateAt.END,v.ellipsize)
                 }
 
                 val sections=all.filterIsInstance<TextView>().filter { it.tag==ReferenceUi.TAG_SECTION_TITLE }
-                assertEquals("$lang expected 4 settings sections",4,sections.size)
-                assertFalse("$lang sorting section must be removed",sections.any { it.text.toString() in setOf("Sắp xếp","Sorting") })
-                assertFalse("$lang sort-by-name row must be removed",rowTitles.any { it.text.toString() in setOf("Sắp xếp theo tên","Sort by name") })
-                assertEquals("$lang section sizes",setOf(sp(ReferenceUi.TEXT_SECTION)),sections.map { it.textSize }.toSet())
+                val expectedSections=if(theme==AppTheme.DAWN) 7 else 8
+                assertEquals("$lang expected $expectedSections settings sections",expectedSections,sections.size)
+                assertFalse("$lang sorting section must be removed",sections.any { it.text.toString() in setOf("SẮP XẾP","SORTING") })
+                assertFalse("$lang old Dawn set row must be removed",rowTitles.any { it.text.toString()==tr("Bộ Bình minh") })
+                assertFalse("$lang old App theme row must be removed",rowTitles.any { it.text.toString()==tr("Giao diện app") })
+                assertEquals("$lang section sizes",setOf(sp(11f)),sections.map { it.textSize }.toSet())
                 sections.forEach { caption ->
                     val label=caption.text.toString()
-                    assertNotEquals("$lang section '$label' must not be ALL CAPS",label.uppercase(),label)
-                    assertEquals("$lang section bottom gap",ReferenceUi.dp(context,ReferenceUi.SECTION_GAP),(caption.parent as View).paddingBottom)
+                    assertEquals("$lang section '$label' must be uppercase",label.uppercase(Lang.locale),label)
                 }
-                val helps=all.filterIsInstance<TextView>().filter { it.text.toString()=="?" }
+                val helps=all.filter { it.tag=="section_help" }
                 assertEquals("$lang expected 2 section help buttons",2,helps.size)
+                val helpSize=ReferenceUi.dp(context,40f)
+                helps.forEach { h -> assertEquals("$lang help button 40dp",helpSize,h.width);assertEquals(helpSize,h.height) }
 
-                val rows=all.filterIsInstance<ReferenceRow>()
-                val minHeightPx=ReferenceUi.dp(context,ReferenceUi.ROW_MIN_HEIGHT)
-                val padHPx=ReferenceUi.dp(context,ReferenceUi.CARD_PAD_H)
+                val calTile=all.firstOrNull { it.tag=="home_style_calendar" }
+                val dawnTile=all.firstOrNull { it.tag=="home_style_dawn" }
+                val magTile=all.firstOrNull { it.tag=="home_style_magazine" }
+                val dotsTile=all.firstOrNull { it.tag=="home_style_dots" }
+                assertNotNull("$lang missing Tờ lịch tile",calTile)
+                assertNotNull("$lang missing Bình minh tile",dawnTile)
+                assertNotNull("$lang missing Tạp chí tile",magTile)
+                assertNotNull("$lang missing Hạt ngày tile",dotsTile)
+                assertEquals(theme!=AppTheme.DAWN,calTile!!.isSelected)
+                assertEquals(theme==AppTheme.DAWN,dawnTile!!.isSelected)
+                assertFalse(magTile!!.isSelected)
+                assertFalse(dotsTile!!.isSelected)
+
+                val seg=all.firstOrNull { it.tag=="app_bg_segmented" }
+                val sliders=views(settingsRoot).filterIsInstance<SeekBar>()
+                val accentDots=all.filter { it.tag?.toString()?.startsWith("accent_dot_")==true }
+                if(theme==AppTheme.DAWN) {
+                    assertNull("$lang App background segmented control must hide in DAWN",seg)
+                    assertTrue("$lang expected no slider in DAWN",sliders.isEmpty())
+                    assertEquals("$lang DAWN shows all accents",ReferenceUi.ACCENTS.size,accentDots.size)
+                } else {
+                    assertNotNull("$lang App background segmented control must show in $theme",seg)
+                    assertEquals("$lang non-DAWN omits Dawn accent dot",ReferenceUi.ACCENTS.size-1,accentDots.size)
+                    if(theme==AppTheme.GLASS) assertEquals("$lang expected 1 glass blur slider in GLASS",1,sliders.size)
+                    else assertTrue("$lang expected no slider in $theme",sliders.isEmpty())
+                }
+
+                val rows=all.filterIsInstance<LineRow>()
+                assertTrue("$lang expected >=11 LineRows, got ${rows.size}",rows.size>=11)
+                val minHeightPx=ReferenceUi.dp(context,54f)
+                val padHPx=ReferenceUi.dp(context,16f)
                 rows.forEach { row ->
-                    assertTrue("$lang row '${row.titleView.text}' height ${row.height} < $minHeightPx",row.height>=minHeightPx)
+                    assertTrue("$lang row '${row.title}' height ${row.height} < $minHeightPx",row.height>=minHeightPx)
                     assertEquals("$lang row horizontal padding",padHPx,row.paddingStart)
                     assertEquals("$lang row horizontal padding end",padHPx,row.paddingEnd)
                     assertEquals("$lang title maxLines",2,row.titleView.maxLines)
                     assertEquals("$lang title ellipsize",TextUtils.TruncateAt.END,row.titleView.ellipsize)
                     val titleLayout=row.titleView.layout
                     if(titleLayout!=null) {
-                        assertEquals("$lang title '${row.titleView.text}' clipped",0,titleLayout.getEllipsisCount(titleLayout.lineCount-1))
-                        assertEquals("$lang title '${row.titleView.text}' wrapped unexpectedly",1,titleLayout.lineCount)
-                    }
-                    if(row.subtitleView.visibility==View.VISIBLE) {
-                        val titleRect=rectIn(row,row.titleView)
-                        val subRect=rectIn(row,row.subtitleView)
-                        assertTrue("$lang subtitle '${row.subtitleView.text}' must sit below '${row.titleView.text}'",subRect.top>=titleRect.bottom)
-                        val subLayout=row.subtitleView.layout
-                        if(subLayout!=null) {
-                            assertEquals("$lang subtitle '${row.subtitleView.text}' clipped",0,subLayout.getEllipsisCount(subLayout.lineCount-1))
-                        }
+                        assertEquals("$lang title '${row.title}' clipped",0,titleLayout.getEllipsisCount(titleLayout.lineCount-1))
                     }
                 }
-
-                val sheetBody=all.first { it.tag==ReferenceUi.SHEET_BODY } as LinearLayout
-                val groupCards=(0 until sheetBody.childCount).map { sheetBody.getChildAt(it) }
-                    .filter { it is LinearLayout && it.tag!="reference_section" }
-                assertEquals("$lang expected 5 group cards",5,groupCards.size)
-                val expectedGap=ReferenceUi.dp(context,ReferenceUi.GROUP_GAP)
-                groupCards.forEach { card ->
-                    assertEquals("$lang group bottom margin",expectedGap,(card.layoutParams as LinearLayout.LayoutParams).bottomMargin)
-                }
-
-                val lookGroup=groupCards[1] as LinearLayout
-                val lookTitles=views(lookGroup).filterIsInstance<TextView>().filter { it.tag==ReferenceUi.TAG_ROW_TITLE }.map { it.text.toString() }
-                val sliders=views(settingsRoot).filterIsInstance<SeekBar>()
-                if(theme==AppTheme.GLASS) {
-                    assertEquals("$lang expected 1 glass blur slider in GLASS theme",1,sliders.size)
-                    assertEquals("$lang first item must be Dawn set",tr("Bộ Bình minh"),lookTitles[0])
-                    assertEquals("$lang second item must be App theme",tr("Giao diện app"),lookTitles[1])
-                    assertTrue("$lang third item must be Glass blur slider, got '${lookTitles[2]}'",lookTitles[2].startsWith(tr("Độ mờ kính")))
-                    assertEquals("$lang fourth item must be Accent colour",tr("Màu nhấn"),lookTitles[3])
-                    assertEquals("$lang fifth item must be Language",tr("Ngôn ngữ"),lookTitles[4])
-                } else {
-                    assertTrue("$lang expected no slider in $theme theme",sliders.isEmpty())
-                    assertEquals("$lang order without slider",listOf(tr("Bộ Bình minh"),tr("Giao diện app"),tr("Màu nhấn"),tr("Ngôn ngữ")),lookTitles)
-                }
+                val versionRow=rows.single { it.title==tr("Phiên bản") }
+                assertFalse("$lang version row must not be clickable",versionRow.isClickable)
+                assertFalse("$lang version row must not show chevron",versionRow.showChevron)
             }
         }
     }
@@ -170,5 +170,58 @@ class SettingsLayoutTest {
         val pillRow=ReferenceUi.row(parent,"Ngày đích","22/12/26") {}.apply { valuePill=true }
         assertEquals(View.GONE,pillRow.subtitleView.visibility)
         assertTrue(views(pillRow).filterIsInstance<TextView>().any { it.text.toString()=="22/12/26" && it.visibility==View.VISIBLE })
+    }
+
+    @Test fun homeStyleDefaultsAutoSwitchesAppBackgroundAndLightThemeUsesDarkText() {
+        val store=EventStore(context)
+        // Unset home_style falls back to CALENDAR unless app_theme is DAWN.
+        assertEquals(HomeStyle.CALENDAR,store.homeStyle())
+        store.setAppTheme(AppTheme.DAWN)
+        assertEquals(HomeStyle.DAWN,store.homeStyle())
+        store.setAppTheme(AppTheme.GRAY)
+        assertEquals(HomeStyle.CALENDAR,store.homeStyle())
+
+        // Selecting Magazine in Settings auto-switches AppTheme to LIGHT.
+        Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
+            views(controller.get().window.decorView).filterIsInstance<Button>().first { it.text.toString()==tr("Cài đặt") }.performClick()
+            settle()
+            val settings=ShadowDialog.getLatestDialog().window!!.decorView
+            views(settings).first { it.tag=="home_style_magazine" }.performClick()
+            settle()
+            assertEquals(HomeStyle.MAGAZINE,store.homeStyle())
+            assertEquals(AppTheme.LIGHT,store.appTheme())
+        }
+
+        // Light theme exposes dark primary text and light surfaces.
+        ReferenceUi.applyTheme(context)
+        assertEquals(AppTheme.LIGHT,ReferenceUi.theme)
+        assertEquals(android.graphics.Color.rgb(0x11,0x11,0x13),ReferenceUi.TEXT)
+        assertEquals(android.graphics.Color.rgb(0xF2,0xF2,0xF7),ReferenceUi.BACKGROUND)
+        assertEquals(android.graphics.Color.WHITE,ReferenceUi.SURFACE)
+        assertEquals(android.graphics.Color.rgb(0x6E,0x6E,0x73),ReferenceUi.MUTED)
+
+        // Switching from Dawn to Dots resets AppTheme to OLED; switching from GRAY to Dots keeps GRAY.
+        store.applyDawnSet()
+        assertEquals(HomeStyle.DAWN,store.homeStyle())
+        assertEquals(AppTheme.DAWN,store.appTheme())
+        Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
+            views(controller.get().window.decorView).filterIsInstance<Button>().first { it.text.toString()==tr("Cài đặt") }.performClick()
+            settle()
+            val settings=ShadowDialog.getLatestDialog().window!!.decorView
+            views(settings).first { it.tag=="home_style_dots" }.performClick()
+            settle()
+            assertEquals(HomeStyle.DOTS,store.homeStyle())
+            assertEquals(AppTheme.OLED,store.appTheme())
+        }
+        store.setAppTheme(AppTheme.GRAY)
+        Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
+            views(controller.get().window.decorView).filterIsInstance<Button>().first { it.text.toString()==tr("Cài đặt") }.performClick()
+            settle()
+            val settings=ShadowDialog.getLatestDialog().window!!.decorView
+            views(settings).first { it.tag=="home_style_calendar" }.performClick()
+            settle()
+            assertEquals(HomeStyle.CALENDAR,store.homeStyle())
+            assertEquals(AppTheme.GRAY,store.appTheme())
+        }
     }
 }

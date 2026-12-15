@@ -837,6 +837,83 @@ object DawnArt {
         }
     }
 
+    /** Pure width calculation for a Dawn rising-sky progress strip that never overlaps the right-side counter. */
+    fun risingBarWidth(rowWidth: Float, progress: Float, reserve: Float): Float =
+        (rowWidth - reserve).coerceAtLeast(0f) * progress.coerceIn(0f, 1f)
+
+    /**
+     * Rising-sky artwork ("Bình minh Sáng dần"): dark night sky at top, orange -> rose -> blue light
+     * rising from the bottom proportional to [progress] (0..1), topped by a glowing cream horizon hairline.
+     */
+    fun drawRisingSky(
+        canvas: Canvas,
+        w: Float,
+        h: Float,
+        progress: Float,
+        lowTier: Boolean = DeviceTier.low
+    ) {
+        if (w <= 0f || h <= 0f) return
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        p.shader = LinearGradient(
+            0f, 0f, 0f, h,
+            intArrayOf(BG, 0xFF07080E.toInt(), SKY_D),
+            floatArrayOf(0f, 0.55f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, w, h, p)
+
+        val frac = progress.coerceIn(0f, 1f)
+        val fillH = h * frac
+        val horizonY = (h - fillH).coerceIn(2f, (h - 2f).coerceAtLeast(2f))
+        if (fillH > 1f) {
+            p.shader = LinearGradient(
+                0f, h, 0f, horizonY,
+                intArrayOf(0xFFFF6A3D.toInt(), 0xFFD9556B.toInt(), BLUE, alpha(BLUE, 0)),
+                floatArrayOf(0f, 0.18f, 0.62f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(0f, horizonY, w, h, p)
+        }
+        val glowHalf = (h * 0.045f).coerceIn(4f, 12f)
+        p.shader = LinearGradient(
+            0f, horizonY - glowHalf, 0f, horizonY + glowHalf,
+            intArrayOf(alpha(CREAM, 0), alpha(CREAM, 96), alpha(CREAM, 0)),
+            floatArrayOf(0f, 0.5f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, (horizonY - glowHalf).coerceAtLeast(0f), w, (horizonY + glowHalf).coerceAtMost(h), p)
+        p.shader = null
+        p.color = alpha(CREAM, 185)
+        val lineH = (min(w, h) * 0.005f).coerceIn(1f, 1.8f)
+        canvas.drawRect(0f, horizonY - lineH * 0.5f, w, horizonY + lineH * 0.5f, p)
+        if (!lowTier) drawGrain(canvas, w, h, 8)
+    }
+
+    /** Horizontal fading progress glow behind a Dawn upcoming list row (never enters the [reserve] counter zone). */
+    fun drawRisingRowGlow(
+        canvas: Canvas,
+        w: Float,
+        h: Float,
+        progress: Float,
+        color: Int,
+        reserve: Float,
+        top: Float = 0f,
+        bottom: Float = h
+    ) {
+        val barW = risingBarWidth(w, progress, reserve)
+        if (barW <= 1f || bottom <= top) return
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            shader = LinearGradient(
+                0f, 0f, barW, 0f,
+                intArrayOf(alpha(color, 14), alpha(color, 72), alpha(color, 44), alpha(color, 0)),
+                floatArrayOf(0f, 0.72f, 0.90f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRect(0f, top, barW, bottom, p)
+    }
+
     /**
      * Window background for AppTheme.DAWN: clean near-black night sky with subtle blue cast
      * and very light grain (no corner eclipse arc overlapping top-right buttons).

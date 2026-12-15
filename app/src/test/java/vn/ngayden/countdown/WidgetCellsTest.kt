@@ -98,11 +98,11 @@ class WidgetCellsTest {
             ReferenceUi.lastMenu!!.dismiss()
             assertNull("Dismissing menu must clear lastMenu",ReferenceUi.lastMenu)
 
-            // Open Settings -> App theme -> switch theme (calls ReferenceUi.recreate).
+            // Open Settings -> Language (opens a choices sheet over Settings).
             views(first.window.decorView).filterIsInstance<Button>().first { it.text.toString()=="Cài đặt" }.performClick()
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
             val settings=ShadowDialog.getLatestDialog().window!!.decorView
-            views(settings).filterIsInstance<ReferenceRow>().first { it.text.toString().startsWith("Giao diện app") }.performClick()
+            views(settings).filterIsInstance<LineRow>().first { row -> views(row).filterIsInstance<android.widget.TextView>().any { it.text.toString()=="Ngôn ngữ" } }.performClick()
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
             assertTrue("Expected Settings + choices sheets open",ReferenceUi.openSheets.count { activityOf(it.context)===first }>=2)
 

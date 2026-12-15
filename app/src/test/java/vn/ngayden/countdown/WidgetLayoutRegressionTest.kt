@@ -54,7 +54,7 @@ class WidgetLayoutRegressionTest {
         val event=Event(1,"Lương về",LocalDate.now().plusDays(3),display=DisplayMode.WEEKS,
             colorStart=Color.BLACK,colorEnd=Color.BLACK)
         val regions=WidgetRenderer.contentLayout(event,128f,88f).regions
-        val date=regions.single { it.text==Countdown.displayDate(event) }
+        val date=regions.single { it.text==WidgetRenderer.widgetDate(event) }
         val units=regions.filter { it.text in listOf("tuần","ngày") }
         assertEquals(2,units.size)
         assertTrue(units.all { date.bounds.top-it.bounds.bottom>=8f })
@@ -113,7 +113,7 @@ class WidgetLayoutRegressionTest {
                     assertFalse("$w × $h: ${a.text} intersects ${b.text}",RectF.intersects(a.bounds,b.bounds))
                 }
                 if(a.accent) {
-                    val paint=TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize=a.size;typeface=Typeface.create("sans-serif",Typeface.BOLD) }
+                    val paint=TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize=a.size;typeface=WidgetRenderer.numberTypeface(NumberFont.DEFAULT) }
                     assertTrue("$w × $h: ${a.text} must fit in ${a.bounds.width()} dp",paint.measureText(a.text)<=a.bounds.width()+.1f)
                 }
             }
@@ -291,10 +291,14 @@ class WidgetLayoutRegressionTest {
         val list=WidgetRenderer.slots(events.take(3),362f,382f,WidgetStyle.LIST)
         assertEquals(listOf(0f,66f,132f),list.map { it.y }) // reference-height rows stacked from the top
         assertEquals(7,WidgetRenderer.slots(events,362f,382f,WidgetStyle.LIST).size)
-        // Titles start at the edge unless some row has an icon to line up with.
-        fun titleX(slot:WidgetRenderer.Slot)=WidgetRenderer.contentLayout(slot.event,slot.w,slot.h,slot.role,alignIcons=slot.alignIcons).regions.first().bounds.left
-        val withIcon=WidgetRenderer.slots(events.take(3).mapIndexed { i,e -> if(i==0) e.copy(icon="🎄") else e },362f,382f,WidgetStyle.LIST)
-        assertTrue(titleX(list[0])+20<titleX(withIcon[1]))
+        // List widgets drop emoji icons so every row title starts flush at the left margin.
+        val withIconEvents=events.take(3).mapIndexed { i,e -> if(i==0) e.copy(icon="🎄") else e }
+        val plainPlan=WidgetRenderer.plan(events.take(3),362f,382f,WidgetStyle.LIST)
+        val iconPlan=WidgetRenderer.plan(withIconEvents,362f,382f,WidgetStyle.LIST)
+        fun listTitleX(p:WidgetRenderer.Plan,idx:Int)=WidgetRenderer.slotLayout(p.slots[idx],p,362f,382f).regions.first().bounds.left
+        assertEquals(listTitleX(plainPlan,0),listTitleX(iconPlan,0),.01f)
+        assertEquals(listTitleX(plainPlan,1),listTitleX(iconPlan,1),.01f)
+        assertTrue(WidgetRenderer.slotLayout(iconPlan.slots[0],iconPlan,362f,382f).regions.none { it.text=="🎄" })
         // The "ngày" column sits at the same x whether a row shows one unit or months + days.
         fun dayX(e:Event)=WidgetRenderer.contentLayout(e,362f,60f,WidgetRenderer.Role.COMPACT).regions.last { it.text=="ngày" }.bounds.centerX()
         assertEquals(dayX(events[1]),dayX(events[1].copy(date=LocalDate.now().plusDays(40),display=DisplayMode.MONTHS)),.5f)
@@ -318,7 +322,7 @@ class WidgetLayoutRegressionTest {
         // Height-proportional type scale: title caps at 19 sp and tall single cards cap counter at 3.1× title.
         assertTrue(medium.single { it.accent }.size<=medium.first { it.strong && !it.accent }.size*3.1f+.01f)
         assertTrue(tall.single { it.accent }.size<=19f*3.1f+.01f)
-        val tallDate=tall.single { it.text==Countdown.displayDate(feature) }
+        val tallDate=tall.single { it.text==WidgetRenderer.widgetDate(feature) }
         val tallUnit=tall.single { it.text=="ngày" }
         assertTrue(tallDate.bounds.bottom>=360f)
         assertTrue(tallDate.bounds.top-tallUnit.bounds.bottom>=8f)
@@ -495,7 +499,7 @@ class WidgetLayoutRegressionTest {
         }
         val hidden=event.copy(photoEnabled=false,showDate=false)
         val layout=WidgetRenderer.contentLayout(hidden,160f,160f)
-        assertFalse(layout.regions.any { it.text==Countdown.displayDate(hidden) })
+        assertFalse(layout.regions.any { it.text==WidgetRenderer.widgetDate(hidden) })
         assertEquals("preserved.jpg",hidden.photo)
         assertEquals(WidgetRenderer.contentLayout(event.copy(photo="",showDate=false),160f,160f).counterBounds,layout.counterBounds)
         val bitmap=WidgetRenderer.cell(hidden,160f,160f,context=context)
@@ -566,7 +570,7 @@ class WidgetLayoutRegressionTest {
             views(root).filterIsInstance<Button>().first { it.text.toString()=="Cài đặt" }.performClick()
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
             val settings=ShadowDialog.getLatestDialog().window!!.decorView
-            views(settings).filterIsInstance<ReferenceRow>().first { it.text.toString().substringBefore('\n')=="Widget của bạn" }.performClick()
+            views(settings).filterIsInstance<LineRow>().first { row -> views(row).filterIsInstance<android.widget.TextView>().any { it.text.toString()=="Widget của bạn" } }.performClick()
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
             val widgetsSheet=ShadowDialog.getLatestDialog().window!!.decorView
             val texts=views(widgetsSheet).filterIsInstance<TextView>().map { it.text.toString() }
@@ -727,7 +731,7 @@ class WidgetLayoutRegressionTest {
         // 2. When cramped, drop date first, then secondary units — never shrink labels below minimum sp.
         val multiUnit=Event(20,"Sự kiện nhiều đơn vị",today.plusYears(2).plusDays(25),display=DisplayMode.YEARS)
         val tight=WidgetRenderer.contentLayout(multiUnit,128f,56f,minText=minText)
-        assertFalse("Date should be dropped first in a cramped 128x56 cell",tight.regions.any { it.text==Countdown.displayDate(multiUnit) })
+        assertFalse("Date should be dropped first in a cramped 128x56 cell",tight.regions.any { it.text==WidgetRenderer.widgetDate(multiUnit) })
         assertTrue("Secondary units should be trimmed before shrinking text",tight.regions.count { it.accent }<3)
         assertTrue("All text remains >= 12 sp",tight.regions.all { it.size>=minText })
 
@@ -794,7 +798,7 @@ class WidgetLayoutRegressionTest {
         val liveLayout=WidgetRenderer.contentLayout(liveEvent,160f,160f,liveSeconds=true,minText=minText,clock=clock)
         val liveNumbers=liveLayout.regions.filter { it.accent }
         val liveUnits=liveLayout.regions.filter { it.text in listOf("phút","giây") }
-        val liveDate=liveLayout.regions.single { it.text==Countdown.displayDate(liveEvent,clock) }
+        val liveDate=liveLayout.regions.single { it.text==WidgetRenderer.widgetDate(liveEvent,clock) }
         assertEquals(listOf("10","09"),liveNumbers.map { it.text })
         assertEquals(listOf("phút","giây"),liveUnits.map { it.text })
         assertEquals(liveNumbers[0].bounds.width(),liveNumbers[1].bounds.width(),.1f)
@@ -869,12 +873,12 @@ class WidgetLayoutRegressionTest {
             // Prominent but proportional: the counter stays between 1.8× and 2.4× the title.
             assertTrue("4x2 cell '${slot.event.title}': number ${number.size} vs title ${title.size}",
                 number.size in title.size*1.8f..title.size*2.4f+.01f)
-            val date=layout.regions.single { it.text==Countdown.displayDate(slot.event,clock) }
+            val date=layout.regions.single { it.text==WidgetRenderer.widgetDate(slot.event,clock) }
             assertFalse("Number must not overlap title",RectF.intersects(number.bounds,title.bounds))
             assertFalse("Number must not overlap date",RectF.intersects(number.bounds,date.bounds))
         }
 
-        // 3. Editor preview card (classic OLED/GRAY/GLASS themes) occupies ~56-60% screen width, 1:1 ratio, 12 dp elevation, symmetric 24 dp vertical padding.
+        // 3. Editor preview: Tờ lịch calendar card + 2×2 widget preview card (56-60% width, 1:1 ratio, 12 dp elevation).
         fun views(root:View):List<View> = listOf(root)+if(root is ViewGroup) (0 until root.childCount).flatMap { views(root.getChildAt(it)) } else emptyList()
         EventStore(context).setAppTheme(AppTheme.OLED)
         Robolectric.buildActivity(EventEditorActivity::class.java).setup().use { controller ->
@@ -882,15 +886,13 @@ class WidgetLayoutRegressionTest {
             val density=context.resources.displayMetrics.density
             root.measure(View.MeasureSpec.makeMeasureSpec(1179,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(2556,View.MeasureSpec.EXACTLY))
             root.layout(0,0,1179,2556)
-            val pager=views(root).first { it.tag=="editor_preview_pager" }
+            assertNotNull("Expected Tờ lịch preview card in editor",views(root).firstOrNull { it.tag=="editor_calendar_card" })
             val card=views(root).first { it.tag=="editor_preview_card" }
             val ratio=card.width.toFloat()/1179f
             assertTrue("Preview width ratio $ratio outside 0.56..0.60",ratio in .56f..0.60f)
             assertEquals(card.width,card.height)
             assertTrue(card.clipToOutline)
             assertEquals(12f*density,card.elevation,.5f)
-            assertEquals((24f*density).toInt(),pager.paddingTop)
-            assertEquals(pager.paddingTop,pager.paddingBottom)
         }
 
         // 4. Save after-change comparison images into %TEMP%\ngayden-0.8.0-G-visual\.
@@ -927,7 +929,7 @@ class WidgetLayoutRegressionTest {
                 assertTrue("$tag: missing unit '$label' for numbers ${numbers.map { it.text }}",regions.any { it.text==label && it.secondary })
             }
             if(slot.w>=150f && slot.event.showDate) {
-                val date=Countdown.displayDate(slot.event,clock)
+                val date=WidgetRenderer.widgetDate(slot.event,clock)
                 assertTrue("$tag: slot ${slot.w}x${slot.h} must show date '$date'",regions.any { it.text==date })
             }
             for((i,a) in regions.withIndex()) {
@@ -980,7 +982,7 @@ class WidgetLayoutRegressionTest {
                 assertTrue("${w.toInt()}x${h.toInt()} missing unit '${part.label}'",layout.regions.any { it.text==part.label && it.secondary })
             }
             // Emoji cannot remain if the date had to be dropped.
-            val hasDate=layout.regions.any { it.text==Countdown.displayDate(underDay,clock) }
+            val hasDate=layout.regions.any { it.text==WidgetRenderer.widgetDate(underDay,clock) }
             val hasIcon=layout.regions.any { it.text==underDay.icon }
             if(!hasDate) assertFalse("${w.toInt()}x${h.toInt()} emoji must not survive without date",hasIcon)
             for((i,a) in layout.regions.withIndex()) {
@@ -1056,7 +1058,7 @@ class WidgetLayoutRegressionTest {
         assertTrue("Column gap $colGap must be in 14..16 dp",colGap in 14f..16f)
         assertTrue("Packed columns stay left instead of spanning across halves",wideNums[1].bounds.right<330f*.6f)
         assertTrue("Counter sits directly under title",wideNums[0].bounds.top-wideTitle.bounds.bottom<=10f)
-        assertTrue("Date stays visible",wide.regions.any { it.text==Countdown.displayDate(underDay,clock) })
+        assertTrue("Date stays visible",wide.regions.any { it.text==WidgetRenderer.widgetDate(underDay,clock) })
         assertTrue("Emoji stays visible",wide.regions.any { it.text==underDay.icon })
         for((i,a) in wide.regions.withIndex()) {
             wide.regions.drop(i+1).forEach { b -> assertFalse("'${a.text}' intersects '${b.text}'",RectF.intersects(a.bounds,b.bounds)) }
@@ -1228,7 +1230,7 @@ class WidgetLayoutRegressionTest {
         val singleLayout=WidgetRenderer.slotLayout(autoPlan.slots.single(),autoPlan,129f,147f,minText=WidgetRenderer.minTextSize(context))
         assertTrue("129x147 SINGLE must show title",singleLayout.regions.any { it.text==first.title })
         assertTrue("129x147 SINGLE must show counter",singleLayout.regions.any { it.accent })
-        assertTrue("129x147 SINGLE must show date",singleLayout.regions.any { it.text==Countdown.displayDate(first) })
+        assertTrue("129x147 SINGLE must show date",singleLayout.regions.any { it.text==WidgetRenderer.widgetDate(first) })
         assertEquals(WidgetStyle.PAIR,WidgetRenderer.plan(sample,129f,147f,WidgetConfig(style=WidgetStyle.PAIR),context).style)
     }
 
@@ -1312,6 +1314,7 @@ class WidgetLayoutRegressionTest {
             WidgetTheme.DARK to NumberFont.STAMP,
             WidgetTheme.DARK to NumberFont.DEFAULT,
             WidgetTheme.LIGHT to NumberFont.DEFAULT,
+            WidgetTheme.GLASS_LIGHT to NumberFont.DEFAULT,
             WidgetTheme.EVENT to NumberFont.DEFAULT,
             WidgetTheme.GLASS to NumberFont.STAMP
         )
@@ -1331,8 +1334,16 @@ class WidgetLayoutRegressionTest {
                         val titleSizes=layouts.map { (slot,layout) ->
                             layout.regions.first { it.text==slot.event.title && it.strong && !it.accent }.size
                         }
-                        assertTrue("$lang $theme $font ${w.toInt()}x${h.toInt()}: title sizes must be uniform, got $titleSizes",
-                            titleSizes.max()-titleSizes.min()<=.01f)
+                        if(theme==WidgetTheme.DAWN) {
+                            assertTrue("$lang $theme $font ${w.toInt()}x${h.toInt()}: title sizes must be uniform, got $titleSizes",
+                                titleSizes.max()-titleSizes.min()<=.01f)
+                        } else if(titleSizes.size>=2) {
+                            val rest=titleSizes.drop(1)
+                            assertTrue("$lang $theme $font ${w.toInt()}x${h.toInt()}: secondary list rows must share title size, got $titleSizes",
+                                rest.max()-rest.min()<=.01f)
+                            assertTrue("$lang $theme $font ${w.toInt()}x${h.toInt()}: first row title must be >= rest, got $titleSizes",
+                                titleSizes.first()>=rest.first()-.01f)
+                        }
                         for((slot,layout) in layouts) {
                             val tag="$lang $theme $font ${w.toInt()}x${h.toInt()} '${slot.event.title}'"
                             for((i,a) in layout.regions.withIndex()) {
@@ -1376,5 +1387,91 @@ class WidgetLayoutRegressionTest {
             EventStore(context).setLanguage("vi")
             Lang.load(context)
         }
+    }
+
+    @Test fun wave2WidgetsCountDaysShowListDatesLightGlassAndTwoLineTiles() {
+        val clock=Clock.fixed(Instant.parse("2026-12-15T06:00:00Z"),java.time.ZoneId.of("Asia/Ho_Chi_Minh"))
+        val repeating=Event(1,"Hạn đóng tiền thẻ tín dụng hàng tháng",LocalDate.of(2026,11,20),repeat=RepeatUnit.MONTHS,palette=2,icon="💳",startDate=LocalDate.of(2026,11,20))
+        val events=listOf(
+            repeating,
+            Event(2,"Giáng sinh",LocalDate.of(2026,12,24),palette=6,icon="🎄",startDate=LocalDate.of(2026,12,1)),
+            Event(3,"Lương về",LocalDate.of(2026,12,25),palette=1,icon="💰",startDate=LocalDate.of(2026,11,25)),
+            Event(4,"Tết Đinh Mùi",LocalDate.of(2027,2,6),palette=3,icon="🧧",startDate=LocalDate.of(2026,11,1))
+        )
+
+        // A: Default font is condensed bold; widgetDate uses short weekday + day/month of next occurrence.
+        assertEquals(WidgetRenderer.numberTypeface(NumberFont.CONDENSED),WidgetRenderer.numberTypeface(NumberFont.DEFAULT))
+        assertEquals("CN 20/12",WidgetRenderer.widgetDate(repeating,clock))
+        try {
+            EventStore(context).setLanguage("en");Lang.load(context)
+            assertEquals("Sun 20/12",WidgetRenderer.widgetDate(repeating,clock))
+        } finally {
+            EventStore(context).setLanguage("vi");Lang.load(context)
+        }
+
+        // B: Classic list has short date on title line, 3dp 60-day timeline bar, boosted first row, no emoji icons.
+        val listPlan=WidgetRenderer.plan(events,300f,240f,WidgetConfig(style=WidgetStyle.AUTO,theme=WidgetTheme.DARK),context)
+        assertEquals(WidgetStyle.LIST,listPlan.style)
+        val rows=WidgetRenderer.classicListMetrics(listPlan,300f,240f,clock=clock)
+        assertEquals(4,rows.size)
+        assertEquals(5f/60f,WidgetRenderer.listTimelineProgress(events[0],clock),0.001f)
+        assertEquals(53f/60f,WidgetRenderer.listTimelineProgress(events[3],clock),0.001f)
+        assertEquals(1f,WidgetRenderer.listTimelineProgress(Event(9,"Xa",LocalDate.of(2027,4,1)),clock),0.001f)
+        assertEquals(0f,WidgetRenderer.listTimelineProgress(Event(10,"Qua",LocalDate.of(2026,12,10)),clock),0.001f)
+        assertTrue("First list row title must be 15-20% larger",rows[0].content.titleSize/rows[1].content.titleSize in 1.14f..1.22f)
+        assertTrue("First list row number must be 15-20% larger",rows[0].content.numberSize!!/rows[1].content.numberSize!! in 1.14f..1.22f)
+        rows.forEach { row ->
+            val titleRegion=row.content.regions.first { it.text==row.slot.event.title }
+            val dateText=WidgetRenderer.widgetDate(row.slot.event,clock)
+            val dateRegion=row.content.regions.single { it.text==dateText }
+            assertTrue("Title must stop before date",titleRegion.bounds.right<dateRegion.bounds.left)
+            val dp=TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize=dateRegion.size;typeface=Typeface.create("sans-serif",Typeface.NORMAL) }
+            assertEquals("Date must never truncate",dateText,android.text.TextUtils.ellipsize(dateText,dp,dateRegion.bounds.width(),android.text.TextUtils.TruncateAt.END).toString())
+            assertTrue("List must omit emoji icons",row.content.regions.none { it.text==row.slot.event.icon })
+            val bar=row.barRect!!
+            assertEquals(3f,bar.height(),0.01f)
+            assertEquals(row.content.counterBounds.left-8f,bar.right,0.5f)
+            assertTrue("Bar must sit below title",bar.top>=titleRegion.bounds.bottom)
+        }
+
+        // C: GLASS_LIGHT is appended at end, light surface, translucent white, darkened event accents, preview works.
+        assertEquals(WidgetTheme.GLASS_LIGHT,WidgetTheme.entries.last())
+        assertTrue(WidgetRenderer.isLightSurface(WidgetTheme.GLASS_LIGHT))
+        val secLightGlass=WidgetRenderer.secondaryInk(Color.rgb(0x11,0x11,0x13),Color.WHITE,Color.WHITE,WidgetTheme.GLASS_LIGHT,seamless=false)
+        assertEquals(Color.argb(153,0x3C,0x3C,0x43),secLightGlass)
+        val glassLightBmp=WidgetRenderer.render(events,300f,240f,WidgetConfig(style=WidgetStyle.LIST,theme=WidgetTheme.GLASS_LIGHT,glass=55),context,clock=clock)
+        val cornerPx=glassLightBmp.getPixel(glassLightBmp.width/2,glassLightBmp.height-6)
+        assertTrue("Light glass must be translucent",Color.alpha(cornerPx) in 1..254)
+        assertTrue("Light glass tint must be bright",Color.red(cornerPx)>200 && Color.green(cornerPx)>200 && Color.blue(cornerPx)>200)
+        val vividRed=WidgetRenderer.colors(repeating).first
+        val darkRed=WidgetRenderer.lightAccent(vividRed,Color.WHITE)
+        assertTrue("Light-bg accent must darken vivid colour",Color.luminance(darkRed)<Color.luminance(vividRed))
+        assertNotNull(ReferenceUi.widgetThemePreview(context,WidgetTheme.GLASS_LIGHT,repeating,55))
+
+        // D: Default progressBar is BAR for new configs, saved NONE stays NONE; long titles wrap to 2 lines in 2x2 and 4x2 grid.
+        assertEquals(ProgressStyle.BAR,WidgetConfig().progressBar)
+        assertEquals(ProgressStyle.NONE,EventCodec.widget(org.json.JSONObject("""{"theme":"DARK","progressBar":"NONE"}""")).progressBar)
+        assertEquals(ProgressStyle.NONE,EventCodec.widget(org.json.JSONObject("""{"theme":"DARK"}""")).progressBar)
+        for((w,h) in listOf(129f to 147f,168f to 168f)) {
+            val sqPlan=WidgetRenderer.plan(listOf(repeating),w,h,WidgetConfig(style=WidgetStyle.SINGLE,theme=WidgetTheme.GLASS_LIGHT),context)
+            val sqLayout=WidgetRenderer.slotLayout(sqPlan.slots.single(),sqPlan,w,h,clock=clock,progressBar=true,theme=WidgetTheme.GLASS_LIGHT)
+            val titleRegion=sqLayout.regions.first { it.text==repeating.title }
+            assertEquals("${w.toInt()}x${h.toInt()} single tile must allow 2 title lines",2,titleRegion.lines)
+            val sl=WidgetRenderer.titleStaticLayout(titleRegion.text,titleRegion.size,titleRegion.bounds.width(),titleRegion.lines,titleRegion.tight)
+            assertEquals("${w.toInt()}x${h.toInt()} long title must wrap to 2 lines",2,sl.lineCount)
+            assertTrue("${w.toInt()}x${h.toInt()} must keep short date",sqLayout.regions.any { it.text=="CN 20/12" })
+            for((i,a) in sqLayout.regions.withIndex()) {
+                sqLayout.regions.drop(i+1).forEach { b ->
+                    assertFalse("${w.toInt()}x${h.toInt()} '${a.text}' intersects '${b.text}'",RectF.intersects(a.bounds,b.bounds))
+                }
+            }
+        }
+        val gridPlan=WidgetRenderer.plan(events,290f,158f,WidgetConfig(style=WidgetStyle.GRID,theme=WidgetTheme.DARK),context)
+        val gridFirst=WidgetRenderer.slotLayout(gridPlan.slots.first(),gridPlan,290f,158f,clock=clock)
+        val gridTitle=gridFirst.regions.first { it.text==repeating.title }
+        assertEquals("4x2 grid tile must allow 2 title lines",2,gridTitle.lines)
+        assertEquals("4x2 grid long title must wrap to 2 lines",2,
+            WidgetRenderer.titleStaticLayout(gridTitle.text,gridTitle.size,gridTitle.bounds.width(),gridTitle.lines,gridTitle.tight).lineCount)
+        assertTrue("4x2 grid tile must show short date",gridFirst.regions.any { it.text=="CN 20/12" })
     }
 }

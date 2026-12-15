@@ -142,13 +142,14 @@ class ColorsAndGradientTest {
 
             views(root).filterIsInstance<EditText>().first().setText("Sự kiện phối màu")
             button(root,"Rừng").performClick();settle()
-            button(root,"Kiểu gradient").performClick();settle()
+            views(root).first { it.tag=="editor_color_custom" }.performClick();settle()
+            button(ShadowDialog.getLatestDialog().window!!.decorView,"Kiểu gradient").performClick();settle()
             button(ShadowDialog.getLatestDialog().window!!.decorView,"Toả tròn").performClick();settle()
-            assertTrue(rowText(button(root,"Kiểu gradient")).contains("Toả tròn"))
 
-            button(root,"Phối màu").performClick();settle()
+            views(root).first { it.tag=="editor_color_custom" }.performClick();settle()
+            button(ShadowDialog.getLatestDialog().window!!.decorView,"Phối màu").performClick();settle()
             button(ShadowDialog.getLatestDialog().window!!.decorView,"Tương đồng").performClick();settle()
-            button(root,"Lưu sự kiện").performClick()
+            views(root).first { it.tag=="editor_save" }.performClick()
 
             val saved=EventStore(context).events().first { it.title=="Sự kiện phối màu" }
             assertEquals(10,saved.palette)

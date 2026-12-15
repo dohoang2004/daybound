@@ -17,8 +17,9 @@ enum class WidgetStyle(val vi:String) {
     AUTO("Tự động"), SINGLE("Một thẻ"), LIST("Danh sách"), GRID("Lưới"), HERO("Nổi bật"), PAIR("Chia đôi"),
     RING("Vòng tiến độ"), MINIMAL("Tối giản");val label get()=tr(vi)
 }
-enum class AppTheme(val vi:String) { OLED("Đen OLED"),GRAY("Xám"),GLASS("Kính mờ"),DAWN("Bình minh");val label get()=tr(vi) }
-enum class WidgetTheme(val vi:String) { EVENT("Theo màu sự kiện"),DARK("Đen OLED"),LIGHT("Nền sáng"),AUTO("Theo hệ thống"),GRAY("Xám"),GLASS("Kính mờ"),CUSTOM("Màu tự chọn"),DAWN("Bình minh");val label get()=tr(vi) }
+enum class HomeStyle(val vi:String) { CALENDAR("Tờ lịch"),DAWN("Bình minh"),MAGAZINE("Tạp chí"),DOTS("Hạt ngày");val label get()=tr(vi) }
+enum class AppTheme(val vi:String) { OLED("Đen OLED"),GRAY("Xám"),GLASS("Kính mờ"),DAWN("Bình minh"),LIGHT("Sáng");val label get()=tr(vi) }
+enum class WidgetTheme(val vi:String) { EVENT("Theo màu sự kiện"),DARK("Đen OLED"),LIGHT("Nền sáng"),AUTO("Theo hệ thống"),GRAY("Xám"),GLASS("Kính mờ"),CUSTOM("Màu tự chọn"),DAWN("Bình minh"),GLASS_LIGHT("Kính sáng");val label get()=tr(vi) }
 enum class GlassStyle(val vi:String) { EVEN("Đều"),VIGNETTE("Vignette"),BOTTOM("Đáy"),GRAIN("Hạt");val label get()=tr(vi) }
 enum class GlassSheen(val vi:String) { NONE("Không"),SOFT("Dịu"),RIM("Viền sáng");val label get()=tr(vi) }
 enum class GradientStyle(val vi:String) { DIAGONAL("Chéo"),VERTICAL("Dọc"),HORIZONTAL("Ngang"),RADIAL("Toả tròn"),SOLID("Màu đơn"),TRI("Ba màu"),MESH("Lưới màu"),AURORA("Cực quang"),SWEEP("Xoay vòng"),STAMP("Tem");val label get()=tr(vi) }
@@ -37,7 +38,7 @@ data class WidgetConfig(
     val glass:Int=55,
     val glassStyle:GlassStyle=GlassStyle.EVEN,
     val glassSheen:GlassSheen=GlassSheen.SOFT,
-    val progressBar:ProgressStyle=ProgressStyle.NONE,
+    val progressBar:ProgressStyle=ProgressStyle.BAR,
     val bgColor:Int=0xFF1C1C1E.toInt(),
     val bgOpacity:Int=100,
     val border:WidgetBorder=WidgetBorder.NONE,
@@ -150,6 +151,62 @@ object Countdown {
         return ((nowMs-startMs).toDouble()/(endMs-startMs).toDouble()).toFloat().coerceIn(0f,1f)
     }
 
+    internal fun dotCycleRawDays(event:Event,clock:Clock=Clock.systemDefaultZone()):Int {
+        val c=eventClock(event,clock);val occ=occurrence(event,c)
+        val today=LocalDate.now(c)
+        var cycleStart=event.startDate
+        if(event.repeat!=RepeatUnit.NONE) {
+            val anchor=event.date.atTime(event.time ?: LocalTime.MIDNIGHT).atZone(c.zone)
+            val now=ZonedDateTime.now(c)
+            fun isPast(z:ZonedDateTime)=if(event.time==null && event.repeat!=RepeatUnit.HOURS) z.toLocalDate()<today else z.toInstant()<c.instant()
+            val step=event.interval.coerceIn(1,999).toLong()
+            fun nth(n:Long):ZonedDateTime = when(event.repeat) {
+                RepeatUnit.HOURS -> anchor.plusHours(n*step)
+                RepeatUnit.DAYS -> anchor.plusDays(n*step)
+                RepeatUnit.WEEKS -> anchor.plusWeeks(n*step)
+                RepeatUnit.MONTHS -> anchor.plusMonths(n*step)
+                RepeatUnit.YEARS -> anchor.plusYears(n*step)
+                RepeatUnit.NONE -> anchor
+            }
+            if(isPast(anchor)) {
+                val elapsed=when(event.repeat) {
+                    RepeatUnit.HOURS -> ChronoUnit.HOURS.between(anchor.toInstant(),now.toInstant())
+                    RepeatUnit.DAYS -> ChronoUnit.DAYS.between(event.date,today)
+                    RepeatUnit.WEEKS -> ChronoUnit.WEEKS.between(event.date,today)
+                    RepeatUnit.MONTHS -> ChronoUnit.MONTHS.between(YearMonth.from(event.date),YearMonth.from(today))
+                    RepeatUnit.YEARS -> (today.year-event.date.year).toLong()
+                    else -> 0
+                }
+                var n=(elapsed/step).coerceAtLeast(0)
+                var recurring=nth(n)
+                while(isPast(recurring)) { n++;recurring=nth(n) }
+                if(occ.instant==recurring.toInstant()) cycleStart=nth(n-1).toLocalDate()
+            } else if(occ.instant==anchor.toInstant()) {
+                cycleStart=nth(-1).toLocalDate()
+            }
+        }
+        val span=ChronoUnit.DAYS.between(cycleStart,occ.date).toInt()
+        return if(span>0) span else maxOf(1,abs(ChronoUnit.DAYS.between(today,occ.date)).toInt())
+    }
+
+    /** Returns (capped total dots 1..60, elapsed dots 0..total) for the Hạt ngày dot-cycle card. */
+    fun dotCycle(event:Event,clock:Clock=Clock.systemDefaultZone()):Pair<Int,Int> {
+        val c=eventClock(event,clock);val occ=occurrence(event,c)
+        val today=LocalDate.now(c)
+        val rawTotal=dotCycleRawDays(event,c)
+        val total=rawTotal.coerceIn(1,60)
+        val rawRemaining=ChronoUnit.DAYS.between(today,occ.date).toInt()
+        if(occ.past || rawRemaining<=0) return total to total
+        val rawPassed=(rawTotal-rawRemaining).coerceAtLeast(0)
+        val passed=when {
+            rawPassed<=0 -> 0
+            rawTotal<=60 -> rawPassed.coerceIn(0,total)
+            rawRemaining<total -> (total-rawRemaining).coerceIn(0,total)
+            else -> kotlin.math.round((rawPassed.toDouble()/rawTotal.toDouble())*total).toInt().coerceIn(0,total-1)
+        }
+        return total to passed
+    }
+
     fun countedDays(event:Event,clock:Clock=Clock.systemDefaultZone()):Long {
         val c=eventClock(event,clock);val today=LocalDate.now(c);val target=occurrence(event,c).date
         val raw=ChronoUnit.DAYS.between(today,target)
@@ -224,12 +281,14 @@ object Countdown {
         // A date-only event's own day shows the today message, not a clock.
         return abs(Duration.between(c.instant(),occ.instant).seconds)<86400+marginSeconds && (timed || daysUntil(occ.date,c)!=0L)
     }
-    /** Largest whole unit left (years, months, weeks, days); the final 24 hours run as a clock. */
+    /** Largest whole unit left (years, months, days); under 100 days stays in days, the final 24 hours run as a clock. */
     private fun autoUnits(event:Event,c:Clock,occ:Occurrence,seconds:Boolean):Set<CountUnit> {
         if(inAutoClockWindow(event,c,occ))
             return if(seconds) setOf(CountUnit.HOURS,CountUnit.MINUTES,CountUnit.SECONDS) else setOf(CountUnit.HOURS,CountUnit.MINUTES)
         if(event.excludedWeekdays.isNotEmpty() || event.excludedDates.isNotEmpty()) return setOf(CountUnit.DAYS) // skipped days only make sense as days
-        val today=LocalDate.now(c);val p=Period.between(minOf(today,occ.date),maxOf(today,occ.date))
+        val today=LocalDate.now(c)
+        if(abs(ChronoUnit.DAYS.between(today,occ.date))<100L) return setOf(CountUnit.DAYS)
+        val p=Period.between(minOf(today,occ.date),maxOf(today,occ.date))
         return setOf(when { p.years>0 -> CountUnit.YEARS;p.months>0 -> CountUnit.MONTHS;p.days>=7 -> CountUnit.WEEKS;else -> CountUnit.DAYS })
     }
     fun displayDate(event:Event,clock:Clock=Clock.systemDefaultZone()):String = occurrence(event,clock).date.format(DateTimeFormatter.ofPattern(event.dateStyle.pattern,Lang.locale))
@@ -274,6 +333,43 @@ object Countdown {
         }
     }
     fun eventDate(event:Event,clock:Clock=Clock.systemDefaultZone()):String = formatDate(occurrence(event,clock).date)+(event.time?.let { " · "+it.format(DateTimeFormatter.ofPattern("HH:mm",Locale.ROOT)) } ?: "")
+    fun shortDate(date:LocalDate):String {
+        val dow=if(Lang.english) when(date.dayOfWeek) {
+            DayOfWeek.MONDAY -> "Mon";DayOfWeek.TUESDAY -> "Tue";DayOfWeek.WEDNESDAY -> "Wed"
+            DayOfWeek.THURSDAY -> "Thu";DayOfWeek.FRIDAY -> "Fri";DayOfWeek.SATURDAY -> "Sat";DayOfWeek.SUNDAY -> "Sun"
+        } else when(date.dayOfWeek) {
+            DayOfWeek.MONDAY -> "T2";DayOfWeek.TUESDAY -> "T3";DayOfWeek.WEDNESDAY -> "T4"
+            DayOfWeek.THURSDAY -> "T5";DayOfWeek.FRIDAY -> "T6";DayOfWeek.SATURDAY -> "T7";DayOfWeek.SUNDAY -> "CN"
+        }
+        return String.format(Locale.ROOT,"%s %02d/%02d",dow,date.dayOfMonth,date.monthValue)
+    }
+    fun shortDateWithYear(date:LocalDate):String = "${shortDate(date)}/${date.year}"
+    fun todayHeaderDate(date:LocalDate=LocalDate.now()):String {
+        if(Lang.english) return shortDate(date)
+        val dow=when(date.dayOfWeek) {
+            DayOfWeek.MONDAY -> "Thứ Hai";DayOfWeek.TUESDAY -> "Thứ Ba";DayOfWeek.WEDNESDAY -> "Thứ Tư"
+            DayOfWeek.THURSDAY -> "Thứ Năm";DayOfWeek.FRIDAY -> "Thứ Sáu";DayOfWeek.SATURDAY -> "Thứ Bảy";DayOfWeek.SUNDAY -> "Chủ nhật"
+        }
+        return String.format(Locale.ROOT,"%s %02d/%02d",dow,date.dayOfMonth,date.monthValue)
+    }
+    fun shortRepeatLabel(event:Event):String = when {
+        event.repeat==RepeatUnit.NONE -> ""
+        event.interval<=1 -> when(event.repeat) {
+            RepeatUnit.HOURS -> tr("mỗi giờ")
+            RepeatUnit.DAYS -> tr("mỗi ngày")
+            RepeatUnit.WEEKS -> tr("mỗi tuần")
+            RepeatUnit.MONTHS -> tr("mỗi tháng")
+            RepeatUnit.YEARS -> tr("mỗi năm")
+            RepeatUnit.NONE -> ""
+        }
+        else -> tr("mỗi %s %s",event.interval,Lang.unit(CountUnit.valueOf(event.repeat.name),event.interval))
+    }
+    fun shortDate(event:Event,clock:Clock=Clock.systemDefaultZone()):String = buildString {
+        append(shortDate(occurrence(event,clock).date))
+        event.time?.let { append(" · ");append(it.format(DateTimeFormatter.ofPattern("HH:mm",Locale.ROOT))) }
+        val rep=shortRepeatLabel(event)
+        if(rep.isNotEmpty()) { append(" · ");append(rep) }
+    }
     fun describe(event:Event,clock:Clock=Clock.systemDefaultZone()):String { val c=counter(event,clock);return "${event.title}, ${c.number} ${c.unit}, ${eventDate(event,clock)}" }
     fun repeatLabel(event:Event):String = if(event.repeat==RepeatUnit.NONE) tr("Không lặp") else tr("Mỗi %s %s",event.interval,Lang.unit(CountUnit.valueOf(event.repeat.name),event.interval))
     fun visible(event:Event,clock:Clock=Clock.systemDefaultZone()):Boolean = !event.archived && !(event.after in setOf(AfterPolicy.HIDE,AfterPolicy.ARCHIVE,AfterPolicy.DELETE) && occurrence(event,clock).past)

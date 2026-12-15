@@ -51,4 +51,40 @@ class CountdownTest {
         assertEquals("3",Countdown.number(-3))
         assertEquals("ngày đã qua",Countdown.caption(-3))
     }
+    @Test fun shortDateFormatsWeekdayTimeAndRepeat() {
+        val c = clock("2026-12-15T06:00:00Z")
+        assertEquals("T3 15/12", Countdown.shortDate(LocalDate.of(2026, 12, 15)))
+        assertEquals("Thứ Ba 15/12", Countdown.todayHeaderDate(LocalDate.of(2026, 12, 15)))
+        assertEquals("CN 20/12", Countdown.shortDate(LocalDate.of(2026, 12, 20)))
+        assertEquals("T5 24/12", Countdown.shortDate(LocalDate.of(2026, 12, 24)))
+        assertEquals("CN 20/12/2026", Countdown.shortDateWithYear(LocalDate.of(2026, 12, 20)))
+        val withTime = Event(1, "Lương", LocalDate.of(2026, 12, 25), time = java.time.LocalTime.of(9, 0))
+        assertEquals("T6 25/12 · 09:00", Countdown.shortDate(withTime, c))
+        val monthly = Event(2, "Thẻ", LocalDate.of(2026, 12, 20), repeat = RepeatUnit.MONTHS)
+        assertEquals("CN 20/12 · mỗi tháng", Countdown.shortDate(monthly, c))
+        val biweekly = Event(3, "Họp", LocalDate.of(2026, 12, 24), repeat = RepeatUnit.WEEKS, interval = 2)
+        assertEquals("T5 24/12 · mỗi 2 tuần", Countdown.shortDate(biweekly, c))
+    }
+    @Test fun dotCycleHandlesMonthlyNonRepeatingOverSixtyAndPast() {
+        val c = clock("2026-12-15T06:00:00Z")
+        // Monthly repeating: Nov 20 -> Dec 20 = 30 days, 25 passed, 5 remaining.
+        val monthly = Event(1, "Hạn thẻ", LocalDate.of(2026, 12, 20), repeat = RepeatUnit.MONTHS)
+        assertEquals(30 to 25, Countdown.dotCycle(monthly, c))
+        // Past-anchor monthly event: still measures between previous and next occurrence.
+        val recurringOld = Event(2, "Hạn thẻ cũ", LocalDate.of(2026, 10, 20), repeat = RepeatUnit.MONTHS)
+        assertEquals(30 to 25, Countdown.dotCycle(recurringOld, c))
+        // Non-repeating: startDate Dec 1 -> target Dec 21 = 20 days, 14 passed.
+        val oneOff = Event(3, "Đi chơi", LocalDate.of(2026, 12, 21), startDate = LocalDate.of(2026, 12, 1))
+        assertEquals(20 to 14, Countdown.dotCycle(oneOff, c))
+        // Over 60 days: capped at 60 dots.
+        val longEarly = Event(4, "Chuyến xa", LocalDate.of(2027, 2, 23), startDate = LocalDate.of(2026, 11, 15)) // 100 days, 30 passed
+        assertEquals(60 to 18, Countdown.dotCycle(longEarly, c))
+        val longNear = Event(5, "Sắp tới", LocalDate.of(2026, 12, 20), startDate = LocalDate.of(2026, 9, 1)) // 110 days, 5 left
+        assertEquals(60 to 55, Countdown.dotCycle(longNear, c))
+        // Past event: all dots passed.
+        val past = Event(6, "Đã xong", LocalDate.of(2026, 12, 10), startDate = LocalDate.of(2026, 12, 1))
+        assertEquals(9 to 9, Countdown.dotCycle(past, c))
+        val pastLong = Event(7, "Đã xong lâu", LocalDate.of(2026, 12, 10), startDate = LocalDate.of(2026, 8, 1))
+        assertEquals(60 to 60, Countdown.dotCycle(pastLong, c))
+    }
 }

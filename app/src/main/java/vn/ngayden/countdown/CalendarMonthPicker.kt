@@ -135,7 +135,7 @@ internal object CalendarMonthPicker {
                                 Countdown.formatDate(date)+if(active) tr(", đã chọn") else "",17f).apply {
                                 tag="calendar_$date"
                                 isSelected=active
-                                setTextColor(when { active -> Color.BLACK; date==today -> ReferenceUi.ACCENT; else -> Color.WHITE })
+                                setTextColor(when { active -> Color.BLACK; date==today -> ReferenceUi.ACCENT; else -> ReferenceUi.TEXT })
                                 if(active || date==today) background=ReferenceUi.shape(context,
                                     if(active) ReferenceUi.ACCENT else ReferenceUi.CONTROL,20f)
                                 setOnClickListener {
@@ -210,11 +210,11 @@ internal object CalendarMonthPicker {
             bindBack(dialog)
             dialog.window?.apply {
                 // Liquid-glass card like the reference: the window itself blurs what is behind it (Android 12+); solid card otherwise.
-                val blur=!DeviceTier.low && Build.VERSION.SDK_INT>=31 && windowManager.isCrossWindowBlurEnabled
+                val blur=ReferenceUi.theme!=AppTheme.LIGHT && !DeviceTier.low && Build.VERSION.SDK_INT>=31 && windowManager.isCrossWindowBlurEnabled
                 setBackgroundDrawable(GradientDrawable().apply {
                     cornerRadius=dp(22).toFloat()
-                    setColor(if(blur) Color.argb(150,46,48,58) else if(ReferenceUi.theme==AppTheme.GLASS) Color.rgb(40,44,66) else ReferenceUi.ELEVATED)
-                    setStroke(dp(1),Color.argb(60,255,255,255))
+                    setColor(if(ReferenceUi.theme==AppTheme.LIGHT) ReferenceUi.SURFACE else if(blur) Color.argb(150,46,48,58) else if(ReferenceUi.theme==AppTheme.GLASS) Color.rgb(40,44,66) else ReferenceUi.ELEVATED)
+                    setStroke(dp(1),if(ReferenceUi.theme==AppTheme.LIGHT) ReferenceUi.SEPARATOR else Color.argb(60,255,255,255))
                 })
                 if(blur) setBackgroundBlurRadius(dp(28))
                 addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)

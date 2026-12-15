@@ -59,7 +59,7 @@ object AppAppearance {
                     cell.isSelected=active
                     tile.isSelected=active
                     tile.invalidate()
-                    caption.setTextColor(if(active) Color.WHITE else ReferenceUi.MUTED)
+                    caption.setTextColor(if(active) ReferenceUi.TEXT else ReferenceUi.MUTED)
                 }
             }
             aliases.indices.chunked(3).forEachIndexed { rowIndex,indices ->
@@ -136,12 +136,12 @@ private class IconTileView(context:Context,mipmapRes:Int):View(context) {
         }
         canvas.restore()
         if(isSelected) {
-            strokePaint.strokeWidth=border;strokePaint.color=Color.WHITE
+            strokePaint.strokeWidth=border;strokePaint.color=ReferenceUi.TEXT
             rect.set(border/2,border/2,s-border/2,s-border/2)
             val outerR=innerR+(inset-border/2)
             canvas.drawRoundRect(rect,outerR,outerR,strokePaint)
         } else {
-            strokePaint.strokeWidth=d;strokePaint.color=Color.argb(42,255,255,255)
+            strokePaint.strokeWidth=d;strokePaint.color=if(ReferenceUi.theme==AppTheme.LIGHT) ReferenceUi.SEPARATOR else Color.argb(42,255,255,255)
             canvas.drawRoundRect(inner,innerR,innerR,strokePaint)
         }
     }

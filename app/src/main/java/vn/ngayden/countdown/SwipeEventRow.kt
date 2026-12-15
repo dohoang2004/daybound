@@ -63,7 +63,7 @@ class SwipeEventRow(
         foreground.setOnClickListener { if(isRevealed || foreground.translationX!=0f) close() else onTap() }
         foreground.setOnLongClickListener { reveal();true }
         addView(foreground,LayoutParams(-1,-1))
-        minimumHeight=dp(74)
+        minimumHeight=dp(64)
     }
 
     private val revealWidth:Float get()=actionBar.width.toFloat()
@@ -133,10 +133,15 @@ class SwipeEventRow(
         foreground.translationX=value
         actionBar.visibility=if(value<0f) View.VISIBLE else View.INVISIBLE
         actionBar.importantForAccessibility=if(value<0f) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        foreground.background=GradientDrawable().apply {
-            setColor(surfaceColor)
-            val r=if(value<0f) dp(22).toFloat() else 0f
-            cornerRadii=floatArrayOf(0f,0f,r,r,r,r,0f,0f)
+        if(value==0f && surfaceColor==Color.TRANSPARENT) {
+            foreground.background=null
+        } else {
+            val fill=if(surfaceColor==Color.TRANSPARENT) ReferenceUi.SURFACE else surfaceColor
+            foreground.background=GradientDrawable().apply {
+                setColor(fill)
+                val r=if(value<0f) dp(22).toFloat() else 0f
+                cornerRadii=floatArrayOf(0f,0f,r,r,r,r,0f,0f)
+            }
         }
     }
     private fun settle(open:Boolean,animated:Boolean=true) {

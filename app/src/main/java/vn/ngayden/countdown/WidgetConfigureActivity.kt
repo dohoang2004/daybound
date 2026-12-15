@@ -193,7 +193,8 @@ class WidgetConfigureActivity:Screen() {
             layout.text=tr("Bố cục\n%s",config.style.label);theme.text=tr("Màu nền\n%s",config.theme.label)
             glassStyle.text=tr("Kiểu kính\n%s",config.glassStyle.label)
             glassSheenRow.text=tr("Ánh phản chiếu\n%s",config.glassSheen.label)
-            glassOptions.visibility=if(config.theme==WidgetTheme.GLASS) View.VISIBLE else View.GONE
+            val isGlass=config.theme==WidgetTheme.GLASS || config.theme==WidgetTheme.GLASS_LIGHT
+            glassOptions.visibility=if(isGlass) View.VISIBLE else View.GONE
             numberFontRow.text=tr("Phông số\n%s",config.numberFont.label)
             borderRow.text=tr("Viền\n%s",config.border.label)
             progressRow.text=tr("Thanh tiến độ\n%s",config.progressBar.label)
@@ -206,7 +207,7 @@ class WidgetConfigureActivity:Screen() {
             val hasOpacity=config.theme in setOf(WidgetTheme.DARK,WidgetTheme.LIGHT,WidgetTheme.GRAY,WidgetTheme.CUSTOM)
             setRowVisible(opacitySlider,hasOpacity)
             // Glass or translucent fills only read against a picture: a stand-in wallpaper lets the level show in the preview.
-            val translucent=config.theme==WidgetTheme.GLASS || (hasOpacity && config.bgOpacity<100)
+            val translucent=isGlass || (hasOpacity && config.bgOpacity<100)
             previewHost.background=if(translucent) android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(64,98,170),Color.rgb(150,84,140),Color.rgb(226,148,96))).apply { cornerRadius=dp(22).toFloat() } else null
             updating=true
             val automatic=config.style==WidgetStyle.AUTO
@@ -246,7 +247,7 @@ class WidgetConfigureActivity:Screen() {
         glassStyle.setOnClickListener {
             val sample=currentEvents().firstOrNull() ?: events.firstOrNull()
             ReferenceUi.choices(this,tr("Kiểu kính"),GlassStyle.entries.map { it.label },config.glassStyle.ordinal,
-                preview={ index -> ReferenceUi.widgetThemePreview(this,WidgetTheme.GLASS,sample,config.glass,GlassStyle.entries[index],config.glassSheen) }) { index ->
+                preview={ index -> ReferenceUi.widgetThemePreview(this,if(config.theme==WidgetTheme.GLASS_LIGHT) WidgetTheme.GLASS_LIGHT else WidgetTheme.GLASS,sample,config.glass,GlassStyle.entries[index],config.glassSheen) }) { index ->
                 config=config.copy(glassStyle=GlassStyle.entries[index]);update()
             }
         }

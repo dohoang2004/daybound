@@ -47,6 +47,7 @@ class BackKeepsChangesTest {
     private fun click(root:View,label:String) = views(root).first {
         (it is Button && it.text.toString().startsWith(label)) ||
             (it is ReferenceRow && it.text.toString().startsWith(label)) ||
+            (it is LineRow && it.title.startsWith(label)) ||
             (it is CircleAction && it.text==label)
     }.performClick()
 
