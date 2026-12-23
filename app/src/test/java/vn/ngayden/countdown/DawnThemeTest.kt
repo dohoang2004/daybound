@@ -250,7 +250,7 @@ class DawnThemeTest {
             views(ReferenceUi.lastMenu!!.contentView).first { it.tag=="home_style_dawn" }.performClick()
             settle()
             val prompt=ShadowDialog.getLatestDialog().window!!.decorView
-            val confirmBtn=views(prompt).filterIsInstance<ReferenceRow>().first { it.titleView.text.toString()==tr("Đổi biểu tượng") }
+            val confirmBtn=views(prompt).filterIsInstance<Button>().first { it.text.toString()==tr("Đổi biểu tượng") }
             confirmBtn.performClick()
             settle()
             assertEquals(0,AppAppearance.selected(activity))

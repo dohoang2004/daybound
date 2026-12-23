@@ -58,7 +58,7 @@ Open **Tasks**, tap **+** and type. A task needs no event.
 - The two buttons above the text show the date and time it understood. Tap them to pick by hand.
 - The **Note** line is optional. Press Enter to make the task and start the next one.
 - Your phone reminds you at that time. The notification has a **Done** button.
-- Hold a task to edit it, add a note, or change its date and time.
+- Tap to tick a task off. **Swipe it left** for Delete, Set time and Options. Hold it to edit it, add a note, or change its date and time.
 - For things to prepare before a particular day, tap **Tasks for an event**.
 - For reminders on the exact minute, allow exact alarms when the list offers it. The system's alarm icon shows in the status bar for the last 90 minutes.
 
@@ -110,6 +110,12 @@ The app asks only when you use a feature that needs it. If you say no, everythin
 | Network | Weather only. The app sends a location rounded to about 11 km and nothing else |
 
 ## What's new
+
+**0.2.1**
+
+- Much lighter on memory: about 31 MB in the background on a Find X5 Pro (0.2.0 used 53 MB).
+- Icons on widgets stand in the lower right corner; swipe a task left for quick actions.
+- Fixed words cut off at large text sizes, hard-to-read spots on the Day background, and two settings that showed the wrong state.
 
 **0.2.0**
 

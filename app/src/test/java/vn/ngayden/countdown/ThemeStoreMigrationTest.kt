@@ -52,6 +52,10 @@ class ThemeStoreMigrationTest {
         assertEquals(AppTheme.LIGHT,light.appTheme())
     }
 
+    private fun androidContrast(a:Int,b:Int):Double {
+        val x=android.graphics.Color.luminance(a)+.05;val y=android.graphics.Color.luminance(b)+.05
+        return maxOf(x,y)/minOf(x,y)
+    }
     @Test fun accentOnlyCustomWhenUserPickedOne() {
         val untouched=fresh("app_theme" to "DAWN")
         ReferenceUi.applyTheme(context)
@@ -60,7 +64,12 @@ class ThemeStoreMigrationTest {
         fresh("app_theme" to "DAWN","app_accent" to 1)
         ReferenceUi.applyTheme(context)
         assertEquals(ReferenceUi.ACCENTS[1].second,ReferenceUi.ACCENT)
-        assertEquals(android.graphics.Color.WHITE,ReferenceUi.ON_ACCENT)
+        // Every accent carries words that can be read, on its buttons and by itself on the page of the day.
+        for(theme in listOf("DAWN","LIGHT","RAIN")) for(index in 0 until ReferenceUi.DAWN_ACCENT_INDEX) {
+            fresh("app_theme" to theme,"app_accent" to index);ReferenceUi.applyTheme(context)
+            val on=androidContrast(ReferenceUi.ON_ACCENT,ReferenceUi.ACCENT);val page=androidContrast(ReferenceUi.ACCENT,ReferenceUi.BACKGROUND)
+            assertTrue("$theme $index $on",on>=3.4);assertTrue("$theme $index $page",page>=3.0)
+        }
         fresh("app_theme" to "DAWN","app_accent" to ReferenceUi.DAWN_ACCENT_INDEX)
         ReferenceUi.applyTheme(context)
         assertNull(ReferenceUi.ACCENT_GRADIENT)

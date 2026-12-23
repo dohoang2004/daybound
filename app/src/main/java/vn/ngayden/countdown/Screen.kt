@@ -20,7 +20,7 @@ internal object ArtworkQueue {
 
     // Only the latest size/configuration for each preview may reach the window.
     fun preview(view:ImageView,draw:()->android.graphics.Bitmap) {
-        render(view,{ draw().apply { prepareToDraw() } }) { view.setImageBitmap(it) }
+        render(view,{ V7PosterView.toGpu(draw()) }) { view.setImageBitmap(it) }
     }
 
     fun cancel(view:View) { pending.remove(view)?.cancel(false) }
@@ -150,7 +150,7 @@ open class Screen:Activity() {
         }
         bar.addView(x,LinearLayout.LayoutParams(dp(40),dp(40)))
         bar.addView(text(title,ReferenceUi.TEXT_PAGE_TITLE,bold=true).apply {
-            tag=ReferenceUi.TAG_PAGE_TITLE;gravity=Gravity.CENTER;maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END
+            tag=ReferenceUi.TAG_PAGE_TITLE;gravity=Gravity.CENTER;maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END;if(!fadeHeaderOnScroll) ReferenceUi.fitLine(this)
         },LinearLayout.LayoutParams(0,-2,1f).apply { marginStart=dp(8);marginEnd=dp(8) })
         if(fadeHeaderOnScroll) ReferenceUi.styleFormHeader(bar)
         if(extraAction!=null) bar.addView(extraAction,LinearLayout.LayoutParams(dp(40),dp(40)).apply { marginEnd=dp(8) })

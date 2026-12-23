@@ -92,6 +92,8 @@ class QuickAddActivity:Activity() {
         val row=LinearLayout(this)
         fun chip(label:String,onClick:()->Unit)=ReferenceUi.text(this,label,14f).apply {
             gravity=Gravity.CENTER;maxLines=1
+            // Five chips share one row: past this size the last ones were cut.
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,14f*resources.configuration.fontScale.coerceAtMost(1.15f))
             isFocusable=true
             setOnClickListener { ReferenceUi.press(this);onClick() }
             setPadding(dp(4),0,dp(4),0)
@@ -104,7 +106,7 @@ class QuickAddActivity:Activity() {
             refresh()
         }
         choices.forEach { (days,label) -> LocalDate.now().plusDays(days).let { day -> chips+=day to chip(label) { pick(day) } } }
-        chips+=null to chip("…") { ReferenceUi.date(this,tr("Ngày sự kiện"),draft().date) { pick(it) } }.apply { contentDescription=tr("Chọn ngày khác") }
+        chips+=null to chip("…") { ReferenceUi.date(this,tr("Ngày sự kiện"),draft().date) { pick(it) } }.apply { contentDescription=tr("Chọn ngày khác");minWidth=dp(36) }
         body.addView(row,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(12) })
         body.addView(summary,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(12) })
         body.addView(ReferenceUi.text(this,tr("Thêm chi tiết"),15f,ReferenceUi.ACCENT).apply {

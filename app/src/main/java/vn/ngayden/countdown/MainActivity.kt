@@ -479,6 +479,7 @@ class MainActivity:Screen() {
                         ReferenceUi.widgetThemePreview(applicationContext,it,sample,ReferenceUi.glassLevel)
                     }
                 }
+                (application as? App)?.tidy(2_500L) // opening the app leaves some 14 MB of scraps
             }
         }
         val focusSearch=pendingFocusSearch
@@ -652,9 +653,10 @@ class MainActivity:Screen() {
     }
     private fun populateV7(parent:LinearLayout,events:List<Event>,isLight:Boolean,changed:()->Unit):(List<Event>)->Unit {
         val container=V7UpcomingListLayout(this,isLight).apply { tag="v7_upcoming_list" }
-        // Under the heading "Đã qua" a row says "5 ngày": saying it twice widened the unit column of the whole list.
+        // Under the heading "Đã qua" a row says "5 ngày". Sorted by name there is no such heading, and the line with the date says it:
+        // in the column of units it pushed every number away from the edge.
         val byName=store.sortByName()
-        val counts=events.associate { it.id to v7RowCount(it,byName) }
+        val counts=events.associate { it.id to v7RowCount(it) }
         val sections=mutableListOf<Pair<View,List<Pair<Long,View>>>>()
         val measurePaint=android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             textSize=android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,12f,resources.displayMetrics)
@@ -669,7 +671,7 @@ class MainActivity:Screen() {
         }
 
         val groups:List<Pair<String,List<Event>>> = if(byName) {
-            listOf(tr("SẮP TỚI") to events)
+            listOf(tr("Theo tên") to events)
         } else {
             val buckets=LinkedHashMap<String,MutableList<Event>>()
             events.forEach { e ->
@@ -752,7 +754,7 @@ class MainActivity:Screen() {
             else if(container.parent==null) parent.addView(container,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(6) })
         }
     }
-    private fun v7RowCount(e:Event,sayPast:Boolean):Triple<String,String,Boolean> {
+    private fun v7RowCount(e:Event):Triple<String,String,Boolean> {
         val occ=Countdown.occurrence(e)
         // The last day counts in hours, like the widgets and the big number.
         posterTimeLeft(e,Countdown.eventClock(e,java.time.Clock.systemDefaultZone()),occ)?.let { return Triple(it.text,it.label,false) }
@@ -763,7 +765,6 @@ class MainActivity:Screen() {
             rawDays==0L && occ.past -> Triple(tr("Đã qua"),"",true)
             rawDays==0L -> Triple(tr(e.todayMessage.ifBlank { "Hôm nay" }),"",true)
             occ.past && e.after==AfterPolicy.ZERO -> Triple("0",Countdown.dayUnit(e,0),false)
-            occ.past -> Triple(absDays.toString(),if(sayPast) "${Countdown.dayUnit(e,absDays)} ${tr("đã qua")}" else Countdown.dayUnit(e,absDays),false)
             else -> Triple(absDays.toString(),Countdown.dayUnit(e,absDays),false)
         }
     }
@@ -782,7 +783,7 @@ class MainActivity:Screen() {
             maxLines=2;ellipsize=TextUtils.TruncateAt.END;setLineSpacing(dp(2).toFloat(),1f)
             if(Build.VERSION.SDK_INT>=29) breakStrategy=android.graphics.text.LineBreaker.BREAK_STRATEGY_HIGH_QUALITY
         })
-        val sub=Countdown.metaLine(e)
+        val sub=Countdown.metaLine(e).let { if(store.sortByName() && Countdown.occurrence(e).past && !count.third) Countdown.passed(it) else it }
         if(sub.isNotBlank()) {
             val line=text(sub,12f,muted).apply { maxLines=1;ellipsize=TextUtils.TruncateAt.END }
             middle.addView(line,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(2) })
@@ -1218,7 +1219,7 @@ class MainActivity:Screen() {
             ReferenceUi.lineRow(group,tr("Điều chỉnh đếm"),if(defaults.excludedWeekdays.isEmpty() && defaults.excludedDates.isEmpty()) tr("Không") else tr("%s thứ · %s ngày",defaults.excludedWeekdays.size,defaults.excludedDates.size)) { showDefaultModifiers { render() } }
             val selected=defaultUnits(defaults)
             ReferenceUi.lineRow(group,tr("Đơn vị"),if(defaults.display==DisplayMode.AUTO) DisplayMode.AUTO.label else selected.joinToString(" + ") { it.label }) {
-                ReferenceUi.multiChoices(this,tr("Đơn vị mặc định"),CountUnit.entries.map { it.label },BooleanArray(CountUnit.entries.size) { CountUnit.entries[it] in defaultUnits(store.defaults()) }) { checked ->
+                ReferenceUi.multiChoices(this,tr("Đơn vị mặc định"),CountUnit.entries.map { it.label.replaceFirstChar(Char::uppercase) },BooleanArray(CountUnit.entries.size) { CountUnit.entries[it] in defaultUnits(store.defaults()) }) { checked ->
                     val units=CountUnit.entries.filterIndexed { i,_ -> checked[i] }.toSet().ifEmpty { setOf(CountUnit.DAYS) }
                     store.setDefaults(store.defaults().copy(display=DisplayMode.CUSTOM,units=units));render()
                 }
@@ -1454,7 +1455,7 @@ class MainActivity:Screen() {
                 val config=store.defaultWidgetConfig()
                 sample.post {
                     val w=sample.width;val h=sample.height;val d=resources.displayMetrics.density
-                    if(w>0 && h>0) ArtworkQueue.render(sample,{ WidgetRenderer.render(shown,w/d,h/d,config,this) }) { sample.setImageBitmap(it) }
+                    if(w>0 && h>0) ArtworkQueue.preview(sample) { WidgetRenderer.render(shown,w/d,h/d,config,this) }
                 }
             }
             val group=ReferenceUi.lineGroup(body).apply { (layoutParams as LinearLayout.LayoutParams).topMargin=dp(16) }
@@ -1749,10 +1750,6 @@ class MainActivity:Screen() {
 
         lateinit var leaveRow:LineRow
         leaveRow=ReferenceUi.lineRow(group,tr("Ngày phép"),LeaveTracker.settingsValue(store.leaveConfig()),R.drawable.ic_line_cal) {
-            if(!store.leaveConfig().enabled) {
-                store.setLeaveConfig(store.leaveConfig().copy(enabled=true))
-                leaveRow.value=LeaveTracker.settingsValue(store.leaveConfig())
-            }
             showLeaveSheet { leaveRow.value=LeaveTracker.settingsValue(store.leaveConfig()) }
         }.apply { tag="settings_leave" }
 
@@ -1885,10 +1882,12 @@ class MainActivity:Screen() {
     }
     private fun reminderOptions(body:LinearLayout) {
         val group=ReferenceUi.lineGroup(body)
-        ReferenceUi.lineToggle(group,tr("Nhắc đúng giờ"),store.preciseReminders(),R.drawable.ic_line_clock) { enabled ->
+        // On only when the phone allows it too: it used to stay on after "Hủy" and do nothing.
+        val allowed=Build.VERSION.SDK_INT<31 || getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
+        ReferenceUi.lineToggle(group,tr("Nhắc đúng giờ"),store.preciseReminders() && allowed,R.drawable.ic_line_clock) { enabled ->
             store.setPreciseReminders(enabled)
-            if(enabled && Build.VERSION.SDK_INT>=31 && !getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) {
-                ReferenceUi.confirm(this,tr("Báo thức và lời nhắc"),tr("Cho phép để app nhắc đúng thời điểm đã chọn. Nếu chưa cho phép, app dùng lịch gần đúng của hệ thống."),tr("Mở cài đặt"),false) {
+            if(enabled && !allowed) {
+                ReferenceUi.confirm(this,tr("Báo thức và lời nhắc"),tr("Cho phép để app nhắc đúng thời điểm đã chọn. Nếu chưa cho phép, app dùng lịch gần đúng của hệ thống."),tr("Mở cài đặt"),false,onCancel={ store.setPreciseReminders(false);settingsFolds?.again("settings_reminders") }) {
                     startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:$packageName")))
                 }
             }
@@ -2190,7 +2189,7 @@ class MainActivity:Screen() {
             body.space(8)
             ReferenceUi.note(body,tr("Muốn tách riêng trên Google: tạo lịch tên Daybound trong Google Lịch, rồi chọn ở đây.")+"\n"+tr("Lịch tạo trên máy chỉ lưu nội bộ, không tự đẩy lên Google."))
 
-            ReferenceUi.lineSection(body,tr("Lấy về từ lịch"),topDp=4f)
+            ReferenceUi.lineSection(body,tr("Lấy về từ lịch"))
             val pullGroup=ReferenceUi.lineGroup(body)
             val pullAll=store.syncPullAll()
             ReferenceUi.lineRow(pullGroup,tr("Mọi sự kiện trong lịch này"),if(pullAll) "✓" else "",chevron=false) {

@@ -331,6 +331,8 @@ object Countdown {
         }
         return String.format(Locale.ROOT,"%s %02d/%02d",dow,date.dayOfMonth,date.monthValue)
     }
+    /** The line with the date of an event that is over. */
+    fun passed(date:String)=if(date.isBlank()) tr("Đã qua") else tr("%s · đã qua",date)
     fun shortDateWithYear(date:LocalDate):String = "${shortDate(date)}/${date.year}"
     fun todayHeaderDate(date:LocalDate=LocalDate.now()):String {
         if(Lang.english) return shortDate(date)

@@ -85,7 +85,7 @@ object AppAppearance {
                             tag="app_icon_$index";contentDescription=names[index]
                             addView(tile(activity,index,ringed=true),LinearLayout.LayoutParams(dp(62f),dp(62f)))
                             addView(ReferenceUi.text(activity,names[index],11f,ReferenceUi.MUTED).apply {
-                                gravity=Gravity.CENTER;maxLines=1;ellipsize=TextUtils.TruncateAt.END
+                                gravity=Gravity.CENTER;maxLines=2;ellipsize=TextUtils.TruncateAt.END
                                 importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
                             },LinearLayout.LayoutParams(-1,-2))
                             setOnClickListener {
@@ -124,7 +124,7 @@ object AppAppearance {
         addView(LinearLayout(context).apply {
             orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_HORIZONTAL
             addView(live,LinearLayout.LayoutParams(dp(44f),dp(44f)))
-            addView(ReferenceUi.text(context,"Daybound",10f,Color.WHITE).apply { setShadowLayer(dp(2f).toFloat(),0f,dp(1f).toFloat(),0x80000000.toInt()) },LinearLayout.LayoutParams(-2,-2).apply { topMargin=dp(4f) })
+            addView(ReferenceUi.text(context,"Daybound",10f,if(ReferenceUi.theme==AppTheme.LIGHT) ReferenceUi.TEXT else Color.WHITE).apply { if(ReferenceUi.theme!=AppTheme.LIGHT) setShadowLayer(dp(2f).toFloat(),0f,dp(1f).toFloat(),0x80000000.toInt()) },LinearLayout.LayoutParams(-2,-2).apply { topMargin=dp(4f) })
         },LinearLayout.LayoutParams(0,-2,1f))
     }
 }
@@ -152,6 +152,9 @@ internal class IconTileView(context:Context,private val ringed:Boolean):View(con
         paint.shader=BitmapShader(icon,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP).apply {
             setLocalMatrix(Matrix().apply { setScale(scale,scale);postTranslate(box.left-box.width()*.25f,box.top-box.height()*.25f) })
         }
+        canvas.drawRoundRect(box,r,r,paint)
+        // A white icon on a white sheet still has an edge.
+        paint.shader=null;paint.style=Paint.Style.STROKE;paint.strokeWidth=d;paint.color=ReferenceUi.SEPARATOR
         canvas.drawRoundRect(box,r,r,paint)
         paint.shader=null
         // [isSelected] comes from the cell, which passes it on to its children.

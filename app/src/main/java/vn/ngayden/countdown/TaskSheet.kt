@@ -39,6 +39,10 @@ import java.time.temporal.ChronoUnit
  */
 internal object TaskSheet {
     private val MEDIUM=Typeface.create("sans-serif-medium",Typeface.NORMAL)
+    /** Red that also reads on the red band of the sky behind this page. */
+    private fun late()=if(ReferenceUi.theme==AppTheme.LIGHT) 0xFFB3261E.toInt() else 0xFFFFB4A8.toInt()
+    /** The task whose buttons show; another swipe puts them away. */
+    private var opened:java.lang.ref.WeakReference<SwipeEventRow>?=null
     private fun thin()=if(ReferenceUi.theme==AppTheme.LIGHT) DawnArt.lightTypeface else DawnArt.thinNumberTypeface
 
     private data class Read(val title:String,val day:LocalDate?,val time:LocalTime?)
@@ -107,7 +111,7 @@ internal object TaskSheet {
                 // Without this right the phone rings when it suits its battery.
                 val late=Build.VERSION.SDK_INT>=31 && items.any { !it.done && StudyPlan.time(it)!=null } && !activity.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
                 note.text=if(late) tr("Máy có thể báo trễ vài phút. Chạm vào đây để cho phép nhắc đúng giờ.")
-                    else if(items.isNotEmpty()) tr("Chạm số ngày để đổi hạn. Giữ một việc để sửa, đặt giờ hoặc xóa.")
+                    else if(items.isNotEmpty()) tr("Vuốt một việc sang trái để đặt giờ, xóa hoặc mở tuỳ chọn. Chạm số ngày để đổi hạn.")
                     else if(own) tr("Gõ như nói: “gọi khách 19:00”, “gửi báo cáo mai 8h30”. Không ghi ngày thì tính là hôm nay.")
                     else tr("Viết từng việc phải xong trước ngày này. Có ngày hoặc giờ trong câu (26/12, thứ 6, mai 8h) thì việc đó có hạn riêng.")
                 if(late) note.setOnClickListener { activity.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+activity.packageName))) }
@@ -120,10 +124,10 @@ internal object TaskSheet {
                 arrange(items.toMutableList().apply { if(item==null) removeAt(index) else set(index,item) })
                 if(item!=null && StudyPlan.time(item)!=null) onTimed()
             }
-            fun row(index:Int):LinearLayout {
+            fun row(index:Int):View {
                 val item=items[index]
                 return row(activity,thread,item,StudyPlan.due(item,end),"","sheet_check_$index",{ move(activity,event,items[index]) { change(index,it) } },
-                    { anchor -> ReferenceUi.menu(activity,anchor,actions(activity,event,items[index]) { change(index,it) }) }) { on -> keep(items.mapIndexed { i,it -> if(i==index) it.copy(done=on) else it }) }
+                    { actions(activity,event,items[index]) { change(index,it) } }) { on -> keep(items.mapIndexed { i,it -> if(i==index) it.copy(done=on) else it }) }
             }
             render={ fresh ->
                 thread.removeAllViews()
@@ -227,7 +231,7 @@ internal object TaskSheet {
     }
 
     /** One task on its thread: the tick, what it is, and the days that are left; on the day itself the hours, if it has a time. */
-    private fun row(context:Context,thread:TaskThread,item:CheckItem,day:LocalDate?,from:String,tag:String,onDays:()->Unit,onHold:(View)->Unit,onTick:(Boolean)->Unit):LinearLayout {
+    private fun row(context:Context,thread:TaskThread,item:CheckItem,day:LocalDate?,from:String,tag:String,onDays:()->Unit,offers:()->List<ReferenceUi.Action>,onTick:(Boolean)->Unit):View {
         fun dp(v:Float)=ReferenceUi.dp(context,v)
         fun sp(v:Float)=android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,v,context.resources.displayMetrics).toInt()
         val name=StudyPlan.stripPrefix(item.text);val left=day?.let { ChronoUnit.DAYS.between(LocalDate.now(),it) }
@@ -242,7 +246,7 @@ internal object TaskSheet {
                 left==null -> visibility=View.GONE
                 left<0L || minutes!=null && minutes<0L -> addView(ReferenceUi.text(context,when {
                     left<0L -> tr("Trễ %s ngày",-left);minutes!!<=-60L -> tr("Trễ %s giờ",-minutes/60);else -> tr("Trễ %s phút",-minutes)
-                },13.5f,ReferenceUi.RED).apply { typeface=MEDIUM })
+                },13.5f,late()).apply { typeface=MEDIUM })
                 left==0L && (minutes==null || minutes==0L) -> addView(ReferenceUi.text(context,tr(if(minutes==null) "Hôm nay" else "Bây giờ"),13.5f,ReferenceUi.TEXT).apply { typeface=MEDIUM })
                 else -> {
                     val unit=if(minutes==null) CountUnit.DAYS else if(minutes>=60L) CountUnit.HOURS else CountUnit.MINUTES
@@ -252,6 +256,7 @@ internal object TaskSheet {
                 }
             }
         }
+        lateinit var swipe:SwipeEventRow
         val box=ReferenceUi.tickBox(context,atStart=true).apply {
             this.tag=tag;minHeight=dp(60f);setLineSpacing(dp(2f).toFloat(),1f);setPadding(dp(4f),dp(10f),dp(8f),dp(10f));isChecked=item.done
         }
@@ -267,11 +272,19 @@ internal object TaskSheet {
             // What is done has no days left to count.
             if(day!=null) days.visibility=if(done) View.INVISIBLE else View.VISIBLE
         }
-        paint(item.done);thread.light(row,item.done,animate=false)
-        box.setOnCheckedChangeListener { _,on -> ReferenceUi.press(box);paint(on);thread.light(row,on);onTick(on) }
-        box.setOnLongClickListener { onHold(box);true }
+        fun menu() { ReferenceUi.menu(context,box,offers()) }
+        fun offer(name:String)=offers().first { it.title==tr(name) }.action()
+        // Q-204: a tap ticks, a swipe shows what else there is, in the order of the home screen. A long press goes straight to the menu.
+        swipe=SwipeEventRow(context,row,listOf(
+            SwipeEventRow.Action(tr("Xóa"),"delete",Color.rgb(235,49,58)) { offer("Xóa") },
+            SwipeEventRow.Action(tr("Đặt giờ"),"clock",Color.rgb(65,96,146)) { offer(if(time==null) "Đặt giờ" else "Đổi giờ") },
+            SwipeEventRow.Action(tr("Tuỳ chọn"),"more",Color.rgb(99,99,102)) { menu() }),Color.TRANSPARENT,Color.TRANSPARENT,
+            onOpen={ now -> opened?.get()?.takeIf { it!==now }?.close();opened=java.lang.ref.WeakReference(now) },onHold={ menu() }) {}
+        paint(item.done);thread.light(swipe,item.done,animate=false)
+        box.setOnCheckedChangeListener { _,on -> ReferenceUi.press(box);paint(on);thread.light(swipe,on);onTick(on) }
+        box.setOnLongClickListener { menu();true }
         row.addView(box,LinearLayout.LayoutParams(0,-2,1f));row.addView(days,LinearLayout.LayoutParams(-2,-1))
-        return row
+        return swipe
     }
 
     /**
@@ -283,7 +296,7 @@ internal object TaskSheet {
         fun dp(v:Float)=ReferenceUi.dp(activity,v)
         val now=LocalDate.now();val light=ReferenceUi.theme==AppTheme.LIGHT
         val tasks=StudyPlan.all(events)
-        fun header(title:String)=body.addView(ReferenceUi.text(activity,title,11.5f,ReferenceUi.MUTED).apply {
+        fun header(title:String)=body.addView(ReferenceUi.text(activity,title,11.5f,if(body.childCount==0) ReferenceUi.TEXT else ReferenceUi.MUTED).apply { // the first one stands on the sky
             typeface=MEDIUM;isAllCaps=true;letterSpacing=.18f;setPadding(dp(4f),dp(if(body.childCount==0) 4f else 22f),dp(4f),dp(4f))
         },LinearLayout.LayoutParams(-1,-2))
         var index=0
@@ -293,8 +306,8 @@ internal object TaskSheet {
             val thread=TaskThread(activity,light);body.addView(thread,LinearLayout.LayoutParams(-1,-2))
             for(task in group) {
                 var item=task.item // as it is stored now, so a second tap finds it
-                thread.addView(row(activity,thread,item,task.day,if(own(task.event)) "" else task.event.title,"task_${index++}",{ move(activity,task.event,item) { change(task.event,item,it) } },{ anchor ->
-                    ReferenceUi.menu(activity,anchor,listOf(ReferenceUi.Action(tr("Mở danh sách"),ReferenceUi.TEXT) { open(task.event,false) })+actions(activity,task.event,item) { change(task.event,item,it) })
+                thread.addView(row(activity,thread,item,task.day,if(own(task.event)) "" else task.event.title,"task_${index++}",{ move(activity,task.event,item) { change(task.event,item,it) } },{
+                    listOf(ReferenceUi.Action(tr("Mở danh sách"),ReferenceUi.TEXT) { open(task.event,false) })+actions(activity,task.event,item) { change(task.event,item,it) }
                 }) { on -> val next=item.copy(done=on);change(task.event,item,next);item=next },LinearLayout.LayoutParams(-1,-2))
             }
         }

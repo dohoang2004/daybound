@@ -181,6 +181,8 @@ private class SwipeActionButton(context:Context,private val action:SwipeEventRow
                 path.reset();path.moveTo(-5f,-1f);path.lineTo(-10f,-1f);path.lineTo(-10f,12f);path.lineTo(10f,12f);path.lineTo(10f,-1f);path.lineTo(5f,-1f);canvas.drawPath(path,paint)
                 canvas.drawLine(0f,5f,0f,-13f,paint);canvas.drawLine(-6f,-7f,0f,-13f,paint);canvas.drawLine(6f,-7f,0f,-13f,paint)
             }
+            "clock" -> { canvas.drawCircle(0f,0f,11.5f,paint);canvas.drawLine(0f,0f,0f,-7f,paint);canvas.drawLine(0f,0f,5f,3f,paint) }
+            "more" -> { paint.style=Paint.Style.FILL;for(x in listOf(-8f,0f,8f)) canvas.drawCircle(x,0f,2.3f,paint) }
             else -> {
                 canvas.drawRoundRect(-11f,-9f,11f,-3f,1.5f,1.5f,paint);canvas.drawRoundRect(-9f,-1f,9f,12f,1.5f,1.5f,paint)
                 if(action.icon=="restore") { canvas.drawLine(0f,8f,0f,1f,paint);canvas.drawLine(-3f,4f,0f,1f,paint);canvas.drawLine(3f,4f,0f,1f,paint) }

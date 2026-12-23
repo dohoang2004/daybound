@@ -298,11 +298,12 @@ object WidgetScenes {
         /** The burning disc itself. */
         private fun Canvas.fire(x:Float,y:Float,r:Float) = drawCircle(x,y,r,ink(halo(x+r*.3f,y-r*.3f,r*1.5f,Stops(0f to rgb(0xfff4dc),.55f to rgb(0xffd596),1f to rgb(0xff9f5e)))))
         /** How far the sun, its moon or its clouds reach beyond the radius. */
-        private fun reach(e:Entry)=(1-phase(e)).let { left -> if(day) 1+.5f*min(1f,left*2.6f) else if(rain) 1.12f else if(e.event.icon.isBlank()) 1+.565f*left else 1+.3f*left }
-        /** Night: the moon slides over the sun until only the ring is left. Day: clouds give the sun free. Rain: a light that breaks through. The icon of the event stands inside. */
-        private fun Canvas.sun(x:Float,y:Float,r:Float,e:Entry,strong:Float=1f) {
+        private fun reach(e:Entry,sign:Boolean=false)=(1-phase(e)).let { left -> if(day) 1+.5f*min(1f,left*2.6f) else if(rain) 1.12f else if(!sign) 1+.565f*left else 1+.3f*left }
+        /** Night: the moon slides over the sun until only the ring is left. Day: clouds give the sun free. Rain: a light that breaks through.
+         * Only the small ones in front of a row carry the icon ([sign]); in the picture nothing stands before the sun (Q-205). */
+        private fun Canvas.sun(x:Float,y:Float,r:Float,e:Entry,strong:Float=1f,sign:Boolean=false) {
             if(sunless) return
-            val near=phase(e);val sign=e.event.icon.isNotBlank();val width=(r*.1f).coerceIn(1.3f,2.6f)
+            val near=phase(e);val width=(r*.1f).coerceIn(1.3f,2.6f)
             if(rain) {
                 if(strong<.5f && !sign) {
                     val drop=Path().apply { moveTo(x,y-r);cubicTo(x+r*.3f,y-r*.45f,x+r*.72f,y-r*.05f,x+r*.72f,y+r*.32f);arcTo(RectF(x-r*.72f,y-r*.4f,x+r*.72f,y+r*1.04f),0f,180f);cubicTo(x-r*.72f,y-r*.05f,x-r*.3f,y-r*.45f,x,y-r);close() }
@@ -565,7 +566,9 @@ object WidgetScenes {
             if(!scenic) card(cells) else {
                 val held=c;c=null;dry=true;words(cells);c=held;dry=false
                 val taken=items.map { RectF(it.box) };items.clear()
-                scenery(plan.scene ?: Scene.LAND,cells,taken)
+                val marks=cells.filter { it.first.role!=WidgetRenderer.Role.COMPACT && it.second.event.icon.isNotBlank() }.mapNotNull { (s,e) -> corner(s,taken)?.let { e to it } }
+                scenery(plan.scene ?: Scene.LAND,cells,taken+marks.map { it.second })
+                marks.forEach { (e,box) -> icon(e,box.centerX(),box.centerY(),box.width(),paper,quiet=true) }
             }
             c?.let { c ->
                 c.save();c.clipPath(pill(0f,0f,w,h,round))
@@ -594,12 +597,20 @@ object WidgetScenes {
             }
         }
 
+        /** Q-205: the icon of a large event stands in the lower right corner of its part, its foot on the line of the date; none where the words need the room. */
+        private fun corner(s:WidgetRenderer.Slot,taken:List<RectF>):RectF? {
+            val pad=if(s.w<112f || w<185f) 13f else 16f;val most=(min(s.w,s.h)*.12f).coerceIn(11.5f,20f) // as small as the widget is
+            return listOf(most,11.5f).map { size -> RectF(s.x+s.w-pad-size,s.y+s.h-pad-size,s.x+s.w-pad,s.y+s.h-pad) }
+                .firstOrNull { box -> taken.none { RectF.intersects(it,RectF(box.left-4,box.top-2,box.right,box.bottom)) } }
+        }
+
         // ---- the places
         private class Spot(val x:Float,val y:Float,val r:Float,val e:Entry)
         /** The largest free disc in [area]; of equal ones the one on the right, above the middle. */
         private fun spot(area:RectF,taken:List<RectF>,most:Float,e:Entry):Spot? {
             var best:Spot?=null;var top=0f
-            for(j in 0..26) for(i in 0..34) {
+            // With an icon in the corner below, the sun keeps to the upper part.
+            for(j in 0..(if(e.event.icon.isBlank()) 26 else 14)) for(i in 0..34) {
                 val x=area.left+area.width()*i/34;val y=area.top+area.height()*j/26
                 val edge=min(min(x-area.left,area.right-x),min(y-area.top,area.bottom-y))-9
                 val text=taken.minOfOrNull { hypot(max(max(it.left-x,x-it.right),0f),max(max(it.top-y,y-it.bottom),0f)) }?.minus(5) ?: most
@@ -641,7 +652,7 @@ object WidgetScenes {
                 if(last>first) ink(fade(0f,first,0f,last,THREAD)).apply { strokeWidth=1.1f;strokeCap=Paint.Cap.ROUND }.let { line ->
                     rows.zipWithNext { (one,_),(two,_) -> c.drawLine(x,one.y+one.h/2+r+3.5f,x,two.y+two.h/2-r-3.5f,line) }
                 }
-                rows.forEach { (s,e) -> c.sun(x,s.y+s.h/2,r/reach(e),e,.45f) }
+                rows.forEach { (s,e) -> e.event.icon.isNotBlank().let { sign -> c.sun(x,s.y+s.h/2,r/reach(e,sign),e,.45f,sign) } }
             }
         }
         /** One of the places, its ground at [y] and lowest at [x]. [suns] go between the far land and the near. */
@@ -866,7 +877,7 @@ object WidgetScenes {
             return m
         }
         /** Glyph of the event's icon. On a landscape it wears the colours of its number (Q-202), kept apart from the disc [on] which it stands; white is for Legacy. An uploaded picture and an emoji without a glyph stay as they are. */
-        private fun icon(e:Entry,x:Float,y:Float,size:Float,on:Int?=null) {
+        private fun icon(e:Entry,x:Float,y:Float,size:Float,on:Int?=null,quiet:Boolean=false) {
             val c=c ?: return
             val picture=if(e.event.iconImage.isNotBlank()) PhotoStorage.bitmap(context,e.event.iconImage) else null
             if(picture!=null) {
@@ -878,11 +889,15 @@ object WidgetScenes {
             val b=Rect();ink.getTextBounds(sign,0,sign.length,b)
             val scale=size/max(b.width()/1.12f,b.height().toFloat()).coerceAtLeast(1f)
             ink.textSize*=scale
+            // In the corner a wide and a tall sign end on the same edge and stand on the same line.
+            val left=x-b.exactCenterX()*scale+(if(quiet) (size-b.width()*scale)/2 else 0f);val base=y-b.exactCenterY()*scale+(if(quiet) (size-b.height()*scale)/2 else 0f)
             if(on!=null && own!=null) WidgetRenderer.colors(e.event).let { (start,end) ->
                 val least=if(day || size>=20f) 4.5f else 6f // small ones need more light on a dark disc
                 ink.shader=fade(x-size/2,y-size/2,x+size*.3f,y+size/2,WidgetRenderer.accessibleAccent(start,rgb(on),least),WidgetRenderer.accessibleAccent(end,rgb(on),least))
             }
-            c.drawText(sign,x-b.exactCenterX()*scale,y-b.exactCenterY()*scale,ink)
+            // Beside the words it brings its own quiet ground, as they do.
+            if(quiet && own!=null) c.drawText(sign,left,base,TextPaint(ink).apply { shader=null;color=rgb(on ?: 0);setShadowLayer(5f,0f,0f,rgb(on ?: 0,.8f)) })
+            c.drawText(sign,left,base,ink)
         }
         /** One size for all names: they shrink together, down to [least], and only then lose their end. */
         private fun even(names:List<Pair<String,Float>>,size:Float,least:Float)=max(READ,size*names.minOf { (name,room) -> room/wide(name,size,600).coerceAtLeast(1f) }.coerceIn(least,1f))
@@ -1065,7 +1080,9 @@ object WidgetScenes {
                 most*min(1f,(room-(if(beside && !e.word) wide(unit(e),NOTE,500)+6 else 0f))/span(e,most))
             }
             cells.forEachIndexed { i,(s,e) ->
-                val x=s.x+pad;lines("title",names[i],x,s.y+max(pad*.85f,8f)+size*.76f,size,room,size*1.21f,shade=shaded)
+                val x=s.x+pad;val line=s.y+max(pad*.85f,8f)+size*.76f
+                // With room for one line only, a short name gets a little smaller before it loses its end.
+                if(flat) text("title",names[i][0],x,line,size,600,room,.84f,shade=shaded) else lines("title",names[i],x,line,size,room,size*1.21f,shade=shaded)
                 val to=s.y+foot-(if(e.word || beside) 0f else 13f);val m=big(e,x,to-(if(e.word) high*WORD else high)/2,high)
                 if(!e.word) text("unit",unit(e),if(beside) x+m+6 else x,s.y+foot,NOTE,500,if(beside) room-m-6 else room,shade=shaded)
             }
@@ -1098,7 +1115,7 @@ object WidgetScenes {
                 // The full name says more than a date where there is room for one of them only.
                 val names=wrap(e.title,size,room,2);val long=names.size>1
                 if(!e.word) text("unit",unit(e,narrow || long),right,foot,small,500,align=RIGHT,color=soft)
-                val date=if(narrow || long && e.ends==null) null else brief(e,small,room)?.let { if(e.past) it+" · "+tr("đã qua") else it } ?: if(e.past) tr("đã qua") else null
+                val date=if(narrow || long && e.ends==null) null else brief(e,small,room)?.let { if(e.past) tr("%s · đã qua",it).takeIf { s -> wide(s,small,500)<=room } ?: tr("đã qua") else it } ?: if(e.past) tr("đã qua") else null
                 if(date!=null) text("title",e.title.trim(),x,top,size,600,room,(LEAST/size).coerceIn(.86f,1f)) // as far as wrap() counted on
                 else lines("title",names,x,if(long) top+size*.03f else middle+size*.36f,size,room,size*1.21f)
                 date?.let { stamp(e,it,x,foot,small,room,soft) }

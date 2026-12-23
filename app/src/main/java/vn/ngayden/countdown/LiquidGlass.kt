@@ -58,7 +58,13 @@ internal object LiquidGlass {
     internal fun tint(level:Int,solid:Int,fill:Int,glass:Boolean):Int {
         if(level==0) return solid
         // Without frost nothing may show through where the control is solid otherwise: words would run into words (BUG-79).
-        if(!glass) return (ArgbEvaluator().evaluate(.4f,solid,fill) as Int).let { if(Color.alpha(solid)==255) it or (0xFF shl 24) else it }
+        if(!glass) {
+            if(Color.alpha(solid)<255) return ArgbEvaluator().evaluate(.4f,solid,fill) as Int
+            // The fill laid over the solid colour: a thin white film stays thin and does not turn a dark button grey.
+            val a=Color.alpha(fill)/255f
+            fun over(top:Int,under:Int)=(top*a+under*(1-a)).toInt()
+            return Color.rgb(over(Color.red(fill),Color.red(solid)),over(Color.green(fill),Color.green(solid)),over(Color.blue(fill),Color.blue(solid)))
+        }
         val alpha=Color.alpha(fill)
         val kept=if(alpha>=200) alpha else (alpha*look(level).tint).toInt().coerceAtMost(235)
         return (fill and 0xFFFFFF) or (kept shl 24)

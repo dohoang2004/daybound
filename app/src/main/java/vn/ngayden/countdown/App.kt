@@ -59,10 +59,15 @@ open class App:Application() {
             override fun onActivitySaveInstanceState(activity:Activity,outState:Bundle) {}
             override fun onActivityDestroyed(activity:Activity) {
                 alive.remove(activity)
-                if(alive.isEmpty()) mainHandler.removeCallbacks(releaseWhenIdle)
+                if(alive.isEmpty()) { mainHandler.removeCallbacks(releaseWhenIdle);tidy(1_000L) }
             }
         })
     }
+    /** What the last screen left behind goes now, on a thread of its own, and not whenever the system next collects: pictures are held by objects too small to hurry it. */
+    internal fun tidy(after:Long) {
+        mainHandler.removeCallbacks(sweep);mainHandler.postDelayed(sweep,after)
+    }
+    private val sweep=Runnable { Thread({ Runtime.getRuntime().gc() },"Daybound-tidy").apply { priority=Thread.MIN_PRIORITY }.start() }
     override fun onConfigurationChanged(newConfig:android.content.res.Configuration) { 
         super.onConfigurationChanged(newConfig);Lang.load(this)
         val mode=newConfig.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK

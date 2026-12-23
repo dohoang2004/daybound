@@ -90,7 +90,7 @@ object ColorPicker {
         fun displayHex(value:Int)=if(Color.alpha(value)==255) String.format(Locale.ROOT,"#%06X",value and 0xffffff) else String.format(Locale.ROOT,"#%08X",value)
         fun update(value:Int) {
             color=value;if(syncing) return
-            syncing=true;hex.setText(displayHex(color));preview.background=ReferenceUi.shape(context,color,10f)
+            syncing=true;hex.setText(displayHex(color));preview.background=ReferenceUi.shape(context,color,10f).apply { setStroke(dp(1f),ReferenceUi.SEPARATOR) } // white on white
             val channels=intArrayOf(Color.red(color),Color.green(color),Color.blue(color),Color.alpha(color))
             sliders.forEachIndexed { i,b -> b.progress=channels[i] };numbers.forEachIndexed { i,n -> if(n.text.toString()!=channels[i].toString()) n.setText(channels[i].toString()) }
             plane.selected=color;plane.invalidate();syncing=false
@@ -103,7 +103,7 @@ object ColorPicker {
             LinearLayout.LayoutParams(dp(38f),dp(5f)).apply { gravity=Gravity.CENTER_HORIZONTAL;bottomMargin=dp(10f) })
         val bar=LinearLayout(context).apply { gravity=Gravity.CENTER_VERTICAL }
         bar.addView(CircleAction(context,"×",ReferenceUi.CONTROL,ReferenceUi.TEXT).apply { text=tr("Hủy");setOnClickListener { dialog.dismiss() } },LinearLayout.LayoutParams(dp(34f),dp(34f)))
-        bar.addView(ReferenceUi.text(context,title,17f,bold=true).apply { gravity=Gravity.CENTER;maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END },LinearLayout.LayoutParams(0,-2,1f).apply { marginStart=dp(8f);marginEnd=dp(8f) })
+        bar.addView(ReferenceUi.text(context,title,17f,bold=true).apply { gravity=Gravity.CENTER;ReferenceUi.fitLine(this) },LinearLayout.LayoutParams(0,-2,1f).apply { marginStart=dp(8f);marginEnd=dp(8f) })
         bar.addView(Button(context).apply {
             text=tr("Áp dụng");isAllCaps=false;textSize=16f;setTextColor(ReferenceUi.ACCENT)
             background=null;minWidth=0;minimumWidth=0;minHeight=0;minimumHeight=0;setPadding(dp(6f),0,0,0)
@@ -125,13 +125,13 @@ object ColorPicker {
             text=resetLabel;isAllCaps=false;textSize=13f;setTextColor(ReferenceUi.ACCENT)
             background=ReferenceUi.shape(context,ReferenceUi.CONTROL,9f)
             minWidth=0;minimumWidth=0;minHeight=0;minimumHeight=0
-            setPadding(dp(10f),dp(6f),dp(10f),dp(6f))
+            setPadding(dp(12f),dp(10f),dp(12f),dp(10f))
             setOnClickListener { onReset();dialog.dismiss() }
         },LinearLayout.LayoutParams(-2,-2).apply { marginStart=dp(6f) })
         body.addView(header,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(12f) })
 
-        val tabBar=LinearLayout(context).apply { background=ReferenceUi.shape(context,ReferenceUi.GROUP,12f);setPadding(dp(3f),dp(3f),dp(3f),dp(3f)) }
-        body.addView(tabBar,LinearLayout.LayoutParams(-1,dp(38f)).apply { bottomMargin=dp(12f) })
+        val tabBar=LinearLayout(context).apply { background=ReferenceUi.shape(context,if(ReferenceUi.theme==AppTheme.LIGHT) ReferenceUi.SEPARATOR else ReferenceUi.GROUP,12f);setPadding(dp(3f),dp(3f),dp(3f),dp(3f)) }
+        body.addView(tabBar,LinearLayout.LayoutParams(-1,dp(44f)).apply { bottomMargin=dp(12f) })
         val planeHolder=FrameLayout(context);body.addView(planeHolder,LinearLayout.LayoutParams(-1,dp(220f)))
         plane=ColorPlane(context) { chosen -> update((chosen and 0xffffff) or (Color.alpha(color) shl 24)) }.apply { tag="color_plane";selected=color }
         planeHolder.addView(plane,FrameLayout.LayoutParams(-1,-1))
@@ -147,11 +147,11 @@ object ColorPicker {
             val button=Button(context).apply { text=label;isAllCaps=false;textSize=13f;setTextColor(ReferenceUi.TEXT);setPadding(0,0,0,0);minWidth=0;minimumWidth=0;setOnClickListener { select(i) } }
             tabs.add(button);tabBar.addView(button,LinearLayout.LayoutParams(0,-1,1f))
         }
-        val channelColors=listOf(Color.rgb(255,90,90),Color.rgb(48,209,88),Color.rgb(10,132,255),Color.WHITE)
+        val channelColors=listOf(Color.rgb(255,90,90),Color.rgb(48,209,88),Color.rgb(10,132,255),if(ReferenceUi.theme==AppTheme.LIGHT) ReferenceUi.MUTED else Color.WHITE)
         listOf(tr("Đỏ"),tr("Lục"),tr("Lam"),tr("Độ mờ")).forEachIndexed { i,label ->
             val row=LinearLayout(context).apply { gravity=Gravity.CENTER_VERTICAL;setPadding(dp(12f),dp(6f),dp(10f),dp(6f)) }
             row.addView(ReferenceUi.text(context,label,13f),LinearLayout.LayoutParams(dp(52f),-2))
-            val barSeek=SeekBar(context).apply { max=255;progressTintList=android.content.res.ColorStateList.valueOf(channelColors[i]);thumbTintList=android.content.res.ColorStateList.valueOf(Color.WHITE) }
+            val barSeek=SeekBar(context).apply { max=255;progressTintList=android.content.res.ColorStateList.valueOf(channelColors[i]);thumbTintList=android.content.res.ColorStateList.valueOf(if(ReferenceUi.theme==AppTheme.LIGHT) channelColors[i] else Color.WHITE) }
             sliders.add(barSeek);row.addView(barSeek,LinearLayout.LayoutParams(0,dp(38f),1f))
             val number=EditText(context).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER;setSingleLine();textSize=14f;setTextColor(ReferenceUi.TEXT);gravity=Gravity.CENTER;background=ReferenceUi.shape(context,if(ReferenceUi.theme==AppTheme.LIGHT) ReferenceUi.CONTROL else Color.rgb(66,66,69),9f);setPadding(0,0,0,0);contentDescription=tr("%s từ 0 đến 255",label) }
             numbers.add(number);row.addView(number,LinearLayout.LayoutParams(dp(48f),dp(34f)));channelGroup.addView(row)
@@ -195,6 +195,14 @@ object ColorPicker {
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             attributes=attributes.apply { dimAmount=.4f;gravity=Gravity.BOTTOM }
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+            // Down to the edge of the screen like the other sheets: the page behind showed in a strip under this one.
+            if(android.os.Build.VERSION.SDK_INT>=30) {
+                ReferenceUi.applySystemBars(this);ReferenceUi.drawBehindBars(this)
+                card.setOnApplyWindowInsetsListener { v,insets ->
+                    val low=insets.getInsets(android.view.WindowInsets.Type.navigationBars() or android.view.WindowInsets.Type.ime()).bottom
+                    v.setPadding(v.paddingLeft,v.paddingTop,v.paddingRight,dp(20f)+low);insets
+                }
+            }
         }
         dialog.show()
         dialog.window?.setLayout(WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.WRAP_CONTENT)

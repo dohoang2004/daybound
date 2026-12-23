@@ -34,7 +34,8 @@ object ReferenceUi {
     private val customAccent get()=accentChoice?.takeIf { it!=DAWN_ACCENT_INDEX }?.let { ACCENTS.getOrNull(it)?.second }
     val DEFAULT_ACCENT get()=if(theme==AppTheme.LIGHT) 0xFF2F48D8.toInt() else if(rain) 0xFFCFDAFF.toInt() else 0xFFECE6DA.toInt()
     val ACCENT get()=customAccent ?: DEFAULT_ACCENT
-    val ON_ACCENT get()=if(customAccent!=null || theme==AppTheme.LIGHT) Color.WHITE else 0xFF111111.toInt()
+    /** Whichever of black and white can be read on the accent. */
+    val ON_ACCENT get()=if(Color.luminance(ACCENT)>.4f) 0xFF111111.toInt() else Color.WHITE
     val ACCENT_GRADIENT:IntArray?=null
     var BACKGROUND=DawnArt.BG; private set
     var CONTROL=DawnArt.CONTROL; private set
@@ -56,9 +57,11 @@ object ReferenceUi {
     internal val rain get()=appTheme==AppTheme.RAIN
     internal val selectedAccent get()=accentChoice ?: DAWN_ACCENT_INDEX
     const val DAWN_ACCENT_INDEX=6
-    val ACCENTS get()=listOf(tr("Xanh dương") to Color.rgb(10,132,255),tr("Cam") to Color.rgb(255,159,10),tr("Xanh lá") to Color.rgb(48,209,88),
-        tr("Tím") to Color.rgb(191,90,242),tr("Hồng") to Color.rgb(255,55,95),tr("Xanh ngọc") to Color.rgb(100,210,255),
-        tr("Bình minh") to DawnArt.ACCENT_SOLID)
+    /** The three pale ones are deeper by day, where they are also the colour of words on cream and white. */
+    val ACCENTS get()=(theme==AppTheme.LIGHT).let { day -> listOf(tr("Xanh dương") to Color.rgb(10,132,255),tr("Cam") to if(day) Color.rgb(218,94,0) else Color.rgb(255,159,10),
+        tr("Xanh lá") to if(day) Color.rgb(26,137,58) else Color.rgb(48,209,88),tr("Tím") to Color.rgb(191,90,242),tr("Hồng") to Color.rgb(255,55,95),
+        tr("Xanh ngọc") to if(day) Color.rgb(0,122,163) else Color.rgb(100,210,255),
+        tr("Bình minh") to DawnArt.ACCENT_SOLID) }
     internal fun glassSurfaceAlpha(level:Int)=(205+level.coerceIn(0,100)*.45f).toInt()
     internal fun glassBlurRadius(level:Int)=(30+level.coerceIn(0,100)*.7f).toInt()
     internal fun glassGroupAlpha(level:Int)=.10f+level.coerceIn(0,100)*.0012f
@@ -508,7 +511,7 @@ object ReferenceUi {
     val LINE_GROUP_BG get()=GROUP
     val LINE_DIVIDER get()=SEPARATOR
     val LINE_ICON get()=MUTED
-    val LINE_CHEVRON get()=if(theme==AppTheme.LIGHT) Color.rgb(0xC7,0xC7,0xCC) else Color.rgb(72,72,74)
+    val LINE_CHEVRON get()=if(theme==AppTheme.LIGHT) Color.rgb(0xC7,0xC7,0xCC) else if(theme==AppTheme.RAIN) Color.rgb(104,114,142) else Color.rgb(78,78,82)
     val LINE_MUTED get()=MUTED
     val SHEET_PAPER=Color.rgb(241,236,226)
     val SHEET_INK=Color.rgb(26,26,26)
@@ -851,7 +854,7 @@ object ReferenceUi {
         val sheetBg=panelBackground(context,dialog.window)
         val bar=LinearLayout(context).apply { gravity=Gravity.CENTER_VERTICAL;setPadding(dp(context,16f),dp(context,9f),dp(context,16f),dp(context,9f)) }
         bar.addView(CircleAction(context,"‹",ELEVATED,TEXT).apply { text=tr("Quay lại");setOnClickListener { dialog.handleBack() } },LinearLayout.LayoutParams(dp(context,40f),dp(context,40f)))
-        bar.addView(text(context,title,TEXT_PAGE_TITLE,bold=true).apply { tag=TAG_PAGE_TITLE;gravity=Gravity.CENTER;maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END },LinearLayout.LayoutParams(0,-2,1f).apply { marginStart=dp(context,8f);marginEnd=dp(context,8f) })
+        bar.addView(text(context,title,TEXT_PAGE_TITLE,bold=true).apply { tag=TAG_PAGE_TITLE;gravity=Gravity.CENTER;fitLine(this) },LinearLayout.LayoutParams(0,-2,1f).apply { marginStart=dp(context,8f);marginEnd=dp(context,8f) })
         bar.addView(Button(context).apply {
             tag="reference_done";text=tr("Xong");isAllCaps=false;textSize=TEXT_ROW;setTextColor(ACCENT)
             typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
@@ -1253,7 +1256,7 @@ object ReferenceUi {
             tag=TAG_ROW_TITLE;typeface=titleFont;maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END
         })
         labels.addView(text(context,subtitle,if(form) 12f else TEXT_SUBTITLE,LINE_MUTED).apply {
-            tag=TAG_ROW_SUBTITLE;maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END
+            tag=TAG_ROW_SUBTITLE;maxLines=if(resources.configuration.fontScale>=1.2f) 4 else 2;ellipsize=android.text.TextUtils.TruncateAt.END
         },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(context,2f) })
         row.addView(labels,LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(context,if(form) 8f else 12f) })
         if(inside) { row.minimumHeight=dp(context,56f);row.setPadding(row.paddingLeft,dp(context,8f),row.paddingRight,dp(context,8f)) }
@@ -1348,7 +1351,7 @@ object ReferenceUi {
         if(icon.isNotBlank()) row.addView(BadgeView(context,icon),LinearLayout.LayoutParams(dp(context,29f),dp(context,29f)).apply { marginEnd=dp(context,13f) })
         val labels=LinearLayout(context).apply { orientation=LinearLayout.VERTICAL }
         labels.addView(text(context,label,TEXT_ROW,TEXT).apply { tag=TAG_ROW_TITLE;maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END;setLineSpacing(dp(context,2f).toFloat(),1f) })
-        labels.addView(text(context,subtitle,TEXT_SUBTITLE,MUTED).apply { tag=TAG_ROW_SUBTITLE;maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END;setLineSpacing(dp(context,2f).toFloat(),1f) },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(context,3f) })
+        labels.addView(text(context,subtitle,TEXT_SUBTITLE,MUTED).apply { tag=TAG_ROW_SUBTITLE;maxLines=if(resources.configuration.fontScale>=1.2f) 4 else 2;ellipsize=android.text.TextUtils.TruncateAt.END;setLineSpacing(dp(context,2f).toFloat(),1f) },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(context,3f) })
         row.addView(labels,LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(context,12f) })
         val control=buildSwitch(context,checked).apply {
             contentDescription=label;setOnCheckedChangeListener { _,v -> onChange(v) }
@@ -1382,8 +1385,15 @@ object ReferenceUi {
             setOnClickListener { popover(this,this.message) }
         }
         val size=LinearLayout.LayoutParams(dp(context,22f),dp(context,22f))
-        if(header!=null) header.addView(button,size)
-        else parent.addView(LinearLayout(context).apply { gravity=Gravity.END;setPadding(0,dp(context,2f),dp(context,8f),dp(context,14f));addView(button,size) },LinearLayout.LayoutParams(-1,-2))
+        if(header!=null) {
+            header.addView(button,size)
+            // The mark stays small; a finger gets the whole end of the heading.
+            header.addOnLayoutChangeListener { v,_,_,_,_,_,_,_,_ -> header.touchDelegate=android.view.TouchDelegate(android.graphics.Rect(button.left-dp(context,22f),0,v.width,v.height),button) }
+        }
+        else parent.addView(LinearLayout(context).apply {
+            gravity=Gravity.END;setPadding(0,dp(context,2f),dp(context,8f),dp(context,14f));addView(button,size)
+            addOnLayoutChangeListener { v,_,_,_,_,_,_,_,_ -> touchDelegate=android.view.TouchDelegate(android.graphics.Rect(button.left-dp(context,22f),0,v.width,v.height),button) }
+        },LinearLayout.LayoutParams(-1,-2))
     }
     private fun popover(anchor:View,message:String) {
         val context=anchor.context;val screen=context.resources.displayMetrics
@@ -1433,11 +1443,17 @@ object ReferenceUi {
         }
         setDone(dialog,tr("Áp dụng")) { onApply(values);dialog.dismiss() };return dialog
     }
-    fun confirm(context:Context,title:String,message:String,positive:String=tr("Xóa"),destructive:Boolean=true,onConfirm:()->Unit):Dialog = sheet(context,title) { body,dismiss ->
-        note(body,message);val group=group(body)
-        row(group,positive,color=if(destructive) RED else ACCENT) { onConfirm();dismiss() }
-        row(group,tr("Hủy"),color=ACCENT) { dismiss() }
+    /** A heading between two buttons gets smaller before it loses letters. */
+    fun fitLine(view:TextView) {
+        view.maxLines=1;view.ellipsize=android.text.TextUtils.TruncateAt.END
+        view.setAutoSizeTextTypeUniformWithConfiguration(11,(view.textSize/view.resources.displayMetrics.scaledDensity).toInt().coerceAtLeast(12),1,android.util.TypedValue.COMPLEX_UNIT_SP)
     }
+    fun confirm(context:Context,title:String,message:String,positive:String=tr("Xóa"),destructive:Boolean=true,onCancel:()->Unit={},onConfirm:()->Unit):Dialog =
+        // One question with two answers: a small sheet, not a page of its own.
+        bottomSheet(context,title,positive,onCancel,onConfirm) { body,dialog ->
+            body.addView(text(context,message,15f,MUTED).apply { gravity=Gravity.CENTER;setLineSpacing(dp(context,3f).toFloat(),1f) },LinearLayout.LayoutParams(-1,-2))
+            if(destructive) dialog.window?.decorView?.findViewWithTag<Button>("sheet_done")?.apply { background=shape(context,Color.rgb(196,43,36),14f);setTextColor(Color.WHITE) }
+        }
     fun showMessage(context:Context,title:String,message:String):Dialog = sheet(context,title) { body,_ -> note(body,message) }
     fun input(context:Context,title:String,value:String,hint:String,onApply:(String)->Unit):Dialog {
         lateinit var input:EditText
@@ -1681,7 +1697,7 @@ object ReferenceUi {
             gravity=Gravity.CENTER_HORIZONTAL;topMargin=dp(context,10f);bottomMargin=dp(context,10f)
         })
         panel.addView(text(context,title,18f,TEXT,bold=true).apply {
-            tag=TAG_PAGE_TITLE;gravity=Gravity.CENTER;maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END
+            tag=TAG_PAGE_TITLE;gravity=Gravity.CENTER;maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END
             setPadding(dp(context,18f),dp(context,2f),dp(context,18f),dp(context,14f))
         },LinearLayout.LayoutParams(-1,-2))
 

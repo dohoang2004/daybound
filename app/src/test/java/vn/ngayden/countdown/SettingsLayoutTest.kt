@@ -280,6 +280,11 @@ class SettingsLayoutTest {
         }
     }
 
+    /** The back button of the editor on a phone without glass: white arrow on #A9A9A9. */
+    @Test fun aThinFilmDoesNotTurnADarkButtonGrey() {
+        val button=LiquidGlass.tint(LiquidGlass.DEFAULT_LEVEL,0xFF1C1C22.toInt(),0x22FFFFFF,false)
+        assertEquals(255,Color.alpha(button));assertTrue(Integer.toHexString(button),Color.red(button)<0x50)
+    }
     @Test fun rainIsAThemeAndLiquidGlassHasASwitchAndSteps() {
         val store=EventStore(context)
         Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->

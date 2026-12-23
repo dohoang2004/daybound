@@ -135,7 +135,7 @@ internal object CalendarMonthPicker {
                                 Countdown.formatDate(date)+if(active) tr(", đã chọn") else "",17f).apply {
                                 tag="calendar_$date"
                                 isSelected=active
-                                setTextColor(when { active -> Color.BLACK; date==today -> ReferenceUi.ACCENT; else -> ReferenceUi.TEXT })
+                                setTextColor(when { active -> ReferenceUi.ON_ACCENT; date==today -> ReferenceUi.ACCENT; else -> ReferenceUi.TEXT })
                                 if(active || date==today) background=ReferenceUi.shape(context,
                                     if(active) ReferenceUi.ACCENT else ReferenceUi.CONTROL,20f)
                                 setOnClickListener {
@@ -282,15 +282,15 @@ internal object CalendarMonthPicker {
             quickPicks.forEachIndexed { idx,(d,label) ->
                 val chip=Button(context).apply {
                     tag="date_quick_$idx";text=label;isAllCaps=false;textSize=13f
-                    minWidth=0;minimumWidth=0;minHeight=0;minimumHeight=0
-                    setPadding(dp(14),dp(7),dp(14),dp(7))
+                    minWidth=0;minimumWidth=0;minHeight=0;minimumHeight=dp(34) // grows with large text instead of cutting its feet
+                    setPadding(dp(14),dp(6),dp(14),dp(6))
                     setOnClickListener {
                         ReferenceUi.press(this)
                         selected=d;month=YearMonth.from(d);render()
                     }
                 }
                 quickButtons.add(d to chip)
-                chipRow.addView(chip,LinearLayout.LayoutParams(-2,dp(34)).apply { if(idx>0) marginStart=dp(8) })
+                chipRow.addView(chip,LinearLayout.LayoutParams(-2,-2).apply { if(idx>0) marginStart=dp(8) })
             }
             body.addView(android.widget.HorizontalScrollView(context).apply {
                 isHorizontalScrollBarEnabled=false;clipToPadding=false

@@ -59,7 +59,7 @@ Vào thẻ **Việc**, chạm **+** rồi gõ. Việc này là **việc riêng**
 - Hai nút ngay trên ô gõ cho thấy app hiểu ngày và giờ nào. Chạm vào để chọn bằng tay.
 - Dòng **Ghi chú** dưới tên việc có thể bỏ trống: bấm Enter là tạo việc luôn, gõ tiếp việc sau.
 - Tới giờ máy nhắc. Trên thông báo có nút **Đã xong**.
-- Giữ một việc để sửa, ghi chú, đổi hạn, đổi giờ hoặc xóa.
+- Chạm để gạch xong. **Vuốt sang trái** ra ba nút Xóa, Đặt giờ, Tuỳ chọn. Giữ một việc thì mở đủ các lựa chọn: sửa, ghi chú, đổi hạn, đổi giờ, xóa.
 - Việc chuẩn bị cho một ngày cụ thể: chạm **Việc cho một sự kiện**.
 - Để nhắc đúng từng phút, chạm dòng "Máy có thể báo trễ vài phút" và cho phép báo thức chính xác. Trong 90 phút trước giờ hẹn, thanh trạng thái có hình đồng hồ của máy.
 
@@ -108,7 +108,13 @@ App chỉ hỏi khi bạn dùng tới, từ chối thì phần còn lại vẫn 
 | Vị trí gần đúng | Thời tiết. Có thể chọn thành phố thay thế |
 | Mạng | Chỉ dùng cho Thời tiết. App gửi vị trí làm tròn khoảng 11 km, không gửi gì khác |
 
-## Có gì mới ở 0.2.0
+## Có gì mới ở 0.2.1
+
+- Nhẹ RAM hơn hẳn: chạy nền khoảng 31 MB trên Find X5 Pro (0.2.0 là 53 MB).
+- Icon trên widget về góc dưới bên phải; vuốt một việc sang trái ra nút nhanh.
+- Sửa chữ bị cắt khi đặt cỡ chữ lớn, chữ khó đọc ở nền Ngày, vài công tắc trong Cài đặt bật sai.
+
+### Ở 0.2.0
 
 - Việc riêng, việc có giờ và ghi chú, nhắc đúng giờ; widget Việc cần làm.
 - Vẽ lại mọi cỡ widget: mỗi hình dạng một phong cảnh, cảnh đổi dần theo thời gian còn lại.

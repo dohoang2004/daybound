@@ -30,7 +30,7 @@ class ReferenceRow(context:Context):LinearLayout(context) {
     }
     private var hasSubtitle=false
     internal val subtitleView:TextView by lazy(LazyThreadSafetyMode.NONE) { ReferenceUi.text(context,"",ReferenceUi.TEXT_SUBTITLE,ReferenceUi.MUTED).apply {
-        tag=ReferenceUi.TAG_ROW_SUBTITLE;maxLines=2;ellipsize=TextUtils.TruncateAt.END
+        tag=ReferenceUi.TAG_ROW_SUBTITLE;maxLines=if(resources.configuration.fontScale>=1.2f) 4 else 2;ellipsize=TextUtils.TruncateAt.END
         setLineSpacing(ReferenceUi.dp(context,2f).toFloat(),1f);visibility=GONE
         hasSubtitle=true;labels.addView(this,LayoutParams(-1,-2).apply { topMargin=ReferenceUi.dp(context,3f) })
     } }
@@ -39,7 +39,7 @@ class ReferenceRow(context:Context):LinearLayout(context) {
         background=ReferenceUi.shape(context,if(ReferenceUi.theme==AppTheme.LIGHT) Color.argb(18,0,0,0) else Color.argb(36,255,255,255),17f) // translucent: stays visible on GROUP and ELEVATED cards in every theme
         setPadding(ReferenceUi.dp(context,12f),ReferenceUi.dp(context,6f),ReferenceUi.dp(context,12f),ReferenceUi.dp(context,6f))
         visibility=GONE
-        if(resources.configuration.fontScale>=1.2f) maxWidth=resources.displayMetrics.widthPixels/3
+        if(resources.configuration.fontScale>=1.2f) maxWidth=resources.displayMetrics.widthPixels*46/100 // a whole date, still leaving the name its room
         parts.put(1,this,LayoutParams(-2,-2).apply { marginStart=ReferenceUi.dp(context,12f) })
     } }
     internal val checkView:TextView by lazy(LazyThreadSafetyMode.NONE) { ReferenceUi.text(context,"✓",ReferenceUi.TEXT_ROW,checkColor,bold=true).apply {
@@ -206,7 +206,7 @@ class LineRow(
     }
     private var hasSubtitle=false
     internal val subtitleView:TextView by lazy(LazyThreadSafetyMode.NONE) { ReferenceUi.text(context,this.subtitle,subtitleSize,ReferenceUi.LINE_MUTED).apply {
-        tag=ReferenceUi.TAG_ROW_SUBTITLE;maxLines=2;ellipsize=TextUtils.TruncateAt.END
+        tag=ReferenceUi.TAG_ROW_SUBTITLE;maxLines=if(resources.configuration.fontScale>=1.2f) 4 else 2;ellipsize=TextUtils.TruncateAt.END
         setLineSpacing(ReferenceUi.dp(context,1.5f).toFloat(),1f)
         visibility=if(text.isBlank()) GONE else VISIBLE
         hasSubtitle=true;labels.addView(this,LayoutParams(-1,-2).apply { topMargin=ReferenceUi.dp(context,2f) })
@@ -214,7 +214,11 @@ class LineRow(
     internal val valueView:TextView by lazy(LazyThreadSafetyMode.NONE) { ReferenceUi.text(context,"",valueSize,ReferenceUi.LINE_MUTED).apply {
         tag=ReferenceUi.TAG_ROW_VALUE;maxLines=1;ellipsize=TextUtils.TruncateAt.END
         visibility=GONE
-        if(resources.configuration.fontScale>=1.2f) maxWidth=resources.displayMetrics.widthPixels/3
+        if(resources.configuration.fontScale>=1.2f) {
+            // A whole date fits, and the longest word of the name is not broken for it.
+            val screen=resources.displayMetrics.widthPixels;val word=titleView.text.split(' ').maxOf { titleView.paint.measureText(it) }.toInt()
+            maxWidth=(screen-ReferenceUi.dp(context,150f)-word).coerceIn(screen*3/10,screen*46/100);maxLines=2;gravity=Gravity.END
+        }
         parts.put(1,this,LayoutParams(-2,-2).apply { marginStart=ReferenceUi.dp(context,10f) })
     } }
     internal val chevronView by lazy(LazyThreadSafetyMode.NONE) { ChevronView(context,ReferenceUi.LINE_CHEVRON).apply {
@@ -1176,7 +1180,7 @@ internal fun v7PosterCount(context:Context,event:Event,day:Boolean,clock:java.ti
         listOf(tomorrow,Countdown.shortRepeatLabel(event)).filter { it.isNotBlank() }.joinToString(" · ")
     } else Countdown.metaLine(event.copy(checklist=emptyList()),local)
     // How the tasks stand goes on a line of its own, never wrapped into the date.
-    row.addView(ReferenceUi.text(context,listOf(date,Countdown.checklistBadge(event,local)).filter { it.isNotBlank() }.joinToString("\n"),13f,ReferenceUi.MUTED).apply {
+    row.addView(ReferenceUi.text(context,listOf(if(occ.past && days>0L) Countdown.passed(date) else date,Countdown.checklistBadge(event,local)).filter { it.isNotBlank() }.joinToString("\n"),13f,ReferenceUi.MUTED).apply {
         tag="v7_hero_date";maxWidth=dp(152);gravity=Gravity.END;setLineSpacing(dp(2).toFloat(),1f)
     })
     hero.addView(row,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(22) })
@@ -1240,6 +1244,12 @@ internal class V7PosterView(context:Context,private val day:Boolean,private val 
         private val blurred=java.util.WeakHashMap<Bitmap,Pair<Float,Bitmap?>>()
         /** Q-187: a finished sky moves to the GPU, ready to draw, and the copy in RAM is dropped. Tests draw on the CPU and cannot. */
         internal var onGpu=true
+        /** A finished picture lives on the GPU only; without this it is held twice. [keep]: the caller still reads the copy in RAM. */
+        internal fun toGpu(drawn:Bitmap,keep:Boolean=false):Bitmap {
+            val ready=if(onGpu && !DeviceTier.low) drawn.copy(Bitmap.Config.HARDWARE,false) else null
+            if(ready!=null && !keep) drawn.recycle()
+            return ready ?: drawn.apply { prepareToDraw() }
+        }
         fun clearSkies() {
             skies.evictAll()
             synchronized(blurred) { blurred.clear() }
@@ -1390,7 +1400,7 @@ internal class V7PosterView(context:Context,private val day:Boolean,private val 
             if(cache) skies.get(key)?.let { return it }
             val drawn=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
             if(wet) drawRainSky(Canvas(drawn),bg,w,h) else if(form) drawFormSky(Canvas(drawn),sky,bg) else drawSky(Canvas(drawn),w,h)
-            val ready=(if(onGpu && cache) drawn.copy(Bitmap.Config.HARDWARE,false) else null) ?: drawn.apply { prepareToDraw() }
+            val ready=toGpu(drawn,keep=true)
             val frost=LiquidGlass.look(LiquidGlass.level).frost
             if(LiquidGlass.supported && LiquidGlass.level>0 && frost>0f) soften(ready,density,frost,drawn)
             if(cache) skies.put(key,ready)

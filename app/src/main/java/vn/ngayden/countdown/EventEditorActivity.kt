@@ -166,6 +166,7 @@ class EventEditorActivity:Screen() {
         val wrap=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_HORIZONTAL
             setPadding(0,dp(6),0,dp(10))
+            clipToPadding=false;clipChildren=false;body.clipChildren=false // the shadow of the card ended in a straight line
         }
         squareImage=ImageView(this).apply { scaleType=ImageView.ScaleType.FIT_XY }
         val card=FrameLayout(this).apply {
@@ -782,7 +783,7 @@ class EventEditorActivity:Screen() {
                 val btn=Button(this).apply {
                     tag="study_buffer_$days"
                     text=if(days==0) tr("Đúng ngày") else tr("%s ngày",days)
-                    isAllCaps=false;textSize=12.5f;minWidth=0;minimumWidth=0;minHeight=0;minimumHeight=0
+                    isAllCaps=false;setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,12.5f*resources.configuration.fontScale.coerceAtMost(1.05f));minWidth=0;minimumWidth=0;minHeight=0;minimumHeight=0 // four in one row
                     setPadding(dp(4),dp(10),dp(4),dp(10));maxLines=1;ellipsize=TextUtils.TruncateAt.END
                     setOnClickListener { ReferenceUi.press(this);bufferDays=days;refreshButtons() }
                 }
@@ -868,7 +869,7 @@ class EventEditorActivity:Screen() {
 
     private fun colorOptions() {
         val (first,last)=WidgetRenderer.colors(draft);val middle=draft.colorMid ?: ColorHarmony.blend(first,last)
-        fun swatch(color:Int)=ReferenceUi.shape(this,color,10f)
+        fun swatch(color:Int)=ReferenceUi.shape(this,color,10f).apply { setStroke(dp(1),ReferenceUi.SEPARATOR) }
         fun blend(style:GradientStyle)=WidgetRenderer.gradientDrawable(first,last,style,dp(10).toFloat(),mid=draft.colorMid)
         // Ready-made sets first, then one colour at a time; each row shows what the event has now.
         val items=listOf(

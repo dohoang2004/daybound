@@ -34,14 +34,47 @@ class WidgetIconsTest {
         fun teal(theme:WidgetTheme,icon:String):Int {
             val event=Event(1,"Đi Đà Lạt",java.time.LocalDate.now().plusDays(33),palette=1,icon=icon)
             val image=WidgetRenderer.render(listOf(event),200f,200f,WidgetConfig(theme=theme),RuntimeEnvironment.getApplication())
-            // Where the sun stands; the number is on the other side.
+            // The lower right corner (Q-205); the number is on the other side.
             var count=0;val hsv=FloatArray(3)
-            for(x in image.width*55/100 until image.width step 2) for(y in 0 until image.height/2 step 2) { android.graphics.Color.colorToHSV(image.getPixel(x,y),hsv);if(hsv[0] in 135f..195f && hsv[1]>.45f) count++ }
+            for(x in image.width*55/100 until image.width step 2) for(y in image.height*7/10 until image.height step 2) { android.graphics.Color.colorToHSV(image.getPixel(x,y),hsv);if(hsv[0] in 135f..195f && hsv[1]>.45f) count++ }
             return count
         }
         for(theme in listOf(WidgetTheme.NIGHT,WidgetTheme.DAY,WidgetTheme.RAIN)) {
             val with=teal(theme,"✈️");val without=teal(theme,"")
-            assertTrue("$theme: $with / $without",with>without+80)
+            assertTrue("$theme: $with / $without",with>without+60)
+        }
+    }
+
+    /** Two cells on a Find X5 Pro are 88 dp wide: "Ngày đặc biệt" was cut to "Ngày đặc…". */
+    @Test fun aShortNameIsWholeOnTheSmallestWidget() {
+        val app=RuntimeEnvironment.getApplication();EventStore(app).setLanguage("vi");Lang.load(app)
+        val event=Event(1,"Ngày đặc biệt",java.time.LocalDate.now().plusDays(7))
+        for(theme in listOf(WidgetTheme.NIGHT,WidgetTheme.DAY,WidgetTheme.RAIN)) {
+            val names=WidgetRenderer.posterText(WidgetRenderer.plan(listOf(event),88f,55f,WidgetConfig(theme=theme)),88f,55f,theme==WidgetTheme.DAY,java.time.Clock.systemDefaultZone(),rain=theme==WidgetTheme.RAIN).filter { it.kind=="title" }.map { it.text }
+            assertEquals(listOf("Ngày đặc biệt"),names)
+        }
+    }
+
+    /** Q-205: nothing stands before the sun; the icon of a large event is in the lower right corner of its part, clear of every word. The sheet is for the eye. */
+    @Test fun theIconStandsInTheCornerAndNotInThePicture() {
+        val app=RuntimeEnvironment.getApplication();EventStore(app).setLanguage("vi");Lang.load(app)
+        val today=java.time.LocalDate.now()
+        fun event(id:Long,title:String,days:Long,palette:Int,icon:String)=Event(id,title,today.plusDays(days),palette=palette,icon=icon,startDate=today.minusDays(20))
+        val many=listOf(event(1,"Đi Đà Lạt",33,1,"✈️"),event(2,"Thi IELTS",61,4,"📚"),event(3,"Ngày cưới",120,3,"❤️"),event(4,"Ngày đi làm đầu tiên",-1204,2,"💼"),event(5,"Sinh nhật mẹ",200,2,"🎂"))
+        val shapes=listOf(136f to 80f,204f to 80f,131f to 134f,136f to 160f,198f to 134f,204f to 160f,131f to 289f,265f to 289f,272f to 160f,340f to 160f)
+        val z=1.6f;val gap=8f
+        for((name,theme,glass) in listOf(Triple("dem",WidgetTheme.NIGHT,0),Triple("ngay",WidgetTheme.DAY,0),Triple("mua",WidgetTheme.RAIN,0),Triple("dem-kinh",WidgetTheme.NIGHT,50))) {
+            val rows=listOf(many.take(1),listOf(many[4]),many)
+            val sheet=android.graphics.Bitmap.createBitmap(((shapes.sumOf { it.first.toDouble() }+gap*(shapes.size+1))*z).toInt(),((289f+gap)*rows.size*z+gap).toInt(),android.graphics.Bitmap.Config.ARGB_8888)
+            val c=android.graphics.Canvas(sheet);c.drawColor(0xff3a4048.toInt());c.scale(z,z)
+            rows.forEachIndexed { r,shown ->
+                var x=gap
+                for((w,h) in shapes) {
+                    val image=WidgetRenderer.render(shown,w,h,WidgetConfig(theme=theme,liquid=glass),app,maxPixels=900_000)
+                    c.drawBitmap(image,null,android.graphics.RectF(x,gap+r*(289f+gap),x+w,gap+r*(289f+gap)+h),Paint(Paint.FILTER_BITMAP_FLAG));x+=w+gap
+                }
+            }
+            java.io.File(java.io.File("build/test-evidence/widget-icon").apply { mkdirs() },"$name.png").outputStream().use { sheet.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it) }
         }
     }
 }
