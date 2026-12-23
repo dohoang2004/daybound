@@ -1,0 +1,5 @@
+<!-- A ring of a fifth of the square that is tapped, as WidgetScenes draws it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="100" android:viewportHeight="100">
+    <path android:fillColor="#FF7A5C" android:pathData="M50,50m-20.8,0a20.8,20.8 0 1,0 41.6,0a20.8,20.8 0 1,0 -41.6,0" />
+    <path android:strokeColor="#1B1033" android:strokeWidth="3.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M41.8,50.7L47.8,56.5L58.4,44.4" />
+</vector>

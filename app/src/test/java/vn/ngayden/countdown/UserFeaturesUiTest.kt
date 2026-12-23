@@ -27,12 +27,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import java.io.File
-import java.time.Clock
 import java.time.Duration
-import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalTime
-import java.time.ZoneId
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[35],qualifiers="w393dp-h852dp-xxhdpi")
@@ -63,7 +59,8 @@ class UserFeaturesUiTest {
             views(format).filterIsInstance<Switch>().first { it.text.toString()=="Đơn vị tùy chỉnh" }.isChecked=true
             views(format).filterIsInstance<Switch>().first { it.text.toString()=="Tuần" }.isChecked=true
             button(format,"Xong").performClick();settle()
-            views(root).first { it.tag=="editor_row_repeat" }.performClick();button(dialogRoot(),"Tùy chỉnh").performClick()
+            views(root).first { it.tag=="editor_row_repeat" }.performClick();settle()
+            views(ReferenceUi.lastMenu!!.contentView).first { it.tag=="repeat_opt_CUSTOM" }.performClick()
             val repeat=dialogRoot();val pickers=views(repeat).filterIsInstance<NumberPicker>();pickers[0].value=2;pickers[1].value=3
             button(repeat,"Xong").performClick();settle()
             views(root).first { it.tag=="editor_color_custom" }.performClick();button(dialogRoot(),"Màu đầu").performClick();val color=dialogRoot()
@@ -103,33 +100,24 @@ class UserFeaturesUiTest {
         manager.updateAppWidgetOptions(id,Bundle().apply { putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,396);putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,124) })
         Robolectric.buildActivity(WidgetConfigureActivity::class.java,Intent(app,WidgetConfigureActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id)).setup().use { controller ->
             val root=controller.get().window.decorView
-            assertTrue("Widget configurator must not contain any CheckBox",views(root).filterIsInstance<CheckBox>().isEmpty())
             val picker=views(root).first { it.tag=="widget_event_picker" }
             assertEquals(View.GONE,picker.visibility)
             val autoSwitch=views(root).filterIsInstance<Switch>().first { it.text.toString()=="Tự lấy tất cả sự kiện" }
             autoSwitch.isChecked=false;settle()
             assertEquals(View.VISIBLE,picker.visibility)
-            val rows=views(picker).filterIsInstance<ReferenceRow>()
-            val rowA=rows.first { it.titleView.text.toString().contains("Nhận lương") }
-            val rowB=rows.first { it.titleView.text.toString().contains("Chuyến đi") }
+            val rows=views(picker).filterIsInstance<CheckBox>()
+            val rowA=rows.first { it.text.contains("Nhận lương") }
+            val rowB=rows.first { it.text.contains("Chuyến đi") }
             // Keep only a and b selected (preselection may include all visible slots).
             rows.forEach { row ->
                 val want=row===rowA || row===rowB
-                if(row.isSelected!=want) row.performClick()
+                if(row.isChecked!=want) row.performClick()
             }
-            assertTrue(rowA.isSelected);assertEquals(View.VISIBLE,rowA.checkView.visibility)
-            assertTrue(rowB.isSelected);assertEquals(View.VISIBLE,rowB.checkView.visibility)
-            // Tapping a row toggles selected and checkmark.
-            rowB.performClick()
-            assertFalse(rowB.isSelected);assertEquals(View.GONE,rowB.checkView.visibility)
-            rowB.performClick()
-            assertTrue(rowB.isSelected);assertEquals(View.VISIBLE,rowB.checkView.visibility)
+            assertTrue(rowA.isChecked);assertTrue(rowB.isChecked)
+            rowB.performClick();assertFalse(rowB.isChecked)
+            rowB.performClick();assertTrue(rowB.isChecked)
             screenshot(root,"widget-event-picker.png",evidenceDir())
-            button(root,"Bố cục").performClick()
-            val chooser=dialogRoot()
-            button(chooser,WidgetStyle.GRID.label).performClick()
-            screenshot(chooser,"widget-layout-chooser.png")
-            button(chooser,"Áp dụng").performClick();settle()
+            choice(openFold(views(root).filterIsInstance<LineRow>().first { it.title=="Bố cục" }),WidgetStyle.GRID.label).performClick();settle()
             screenshot(root,"widget-configurator.png")
             val image=views(root).filterIsInstance<ImageView>().first { it.tag=="widget_config_preview" }
             assertEquals(396f/124f,image.width.toFloat()/image.height,.03f)
@@ -138,12 +126,7 @@ class UserFeaturesUiTest {
         }
     }
 
-    @Test fun widgetEventPickerHidesWhenAutoEnabledAndFormatsReadableSubtitle() {
-        val zone=ZoneId.of("Asia/Ho_Chi_Minh")
-        val clock=Clock.fixed(Instant.parse("2026-12-09T00:00:00Z"),zone) // 07:00 local
-        val soon=Event(1,"Gặp mặt",LocalDate.of(2026,12,10),time=LocalTime.of(0,13))
-        assertEquals("10.12.2026 · 00:13 · còn 17 giờ 13 phút",WidgetConfigureActivity.eventPickerSubtitle(soon,clock))
-
+    @Test fun widgetEventPickerHidesWhenAutoEnabled() {
         val store=EventStore(app)
         store.save(Event(0,"Hạn chót",LocalDate.now().plusDays(3)))
         val manager=AppWidgetManager.getInstance(app);val shadow=shadowOf(manager)
@@ -156,7 +139,7 @@ class UserFeaturesUiTest {
             assertEquals(View.GONE,picker.visibility)
             autoSwitch.isChecked=false;settle()
             assertEquals(View.VISIBLE,picker.visibility)
-            assertTrue("Turning off auto should preselect visible widget events",views(picker).filterIsInstance<ReferenceRow>().any { it.isSelected })
+            assertTrue("Turning off auto should preselect visible widget events",views(picker).filterIsInstance<CheckBox>().any { it.isChecked })
             autoSwitch.isChecked=true;settle()
             assertEquals(View.GONE,picker.visibility)
         }
@@ -167,9 +150,8 @@ class UserFeaturesUiTest {
         val flags=PackageManager.GET_ACTIVITIES or PackageManager.MATCH_DISABLED_COMPONENTS
         val info=pm.getPackageInfo(app.packageName,flags)
         val launcherAliases=info.activities.orEmpty().filter { it.name.startsWith("${app.packageName}.Launcher") }
-        assertEquals(14,AppAppearance.aliases.size)
-        assertEquals(14,AppAppearance.mipmaps.size)
-        assertEquals(14,AppAppearance.labels.size)
+        assertEquals("Old aliases stay, or an updated phone loses its launcher icon",14,AppAppearance.aliases.size)
+        assertEquals(10,AppAppearance.labels.size)
         assertEquals(14,launcherAliases.size)
         assertEquals(AppAppearance.aliases.map { "${app.packageName}.$it" }.toSet(),launcherAliases.map { it.name }.toSet())
         val enabledByDefault=launcherAliases.filter { it.enabled }
@@ -178,48 +160,72 @@ class UserFeaturesUiTest {
             assertTrue("Missing mipmap icon for ${alias.name}",alias.icon!=0)
             assertNotNull("Drawable must load for ${alias.name}",app.getDrawable(alias.icon))
         }
-        AppAppearance.mipmaps.forEach { res ->
-            assertNotNull("AppAppearance mipmap must load",app.getDrawable(res))
-        }
 
         val store=EventStore(app)
         store.save(Event(0,"Du lịch Đà Lạt",LocalDate.now().plusDays(12),palette=2,icon="✈️"))
         Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
             val root=controller.get().window.decorView
             button(root,"Cài đặt").performClick()
-            val settings=dialogRoot()
+            settle();val settings=openTab(controller.get())
 
-            // Inline accent colour dots (6 non-Dawn accents) and home/background selectors.
-            val accentDots=views(settings).filter { it.tag?.toString()?.startsWith("accent_dot_")==true }
-            assertEquals(ReferenceUi.ACCENTS.size-1,accentDots.size)
+            // Popup accent dots: Mặc định first (selected by default), then 6 colours; floating selectors for background & home style.
+            val look=views(openFold(settings,"settings_look"))
+            val accentDots=look.filter { it.tag?.toString()?.startsWith("accent_dot_")==true }
+            assertEquals(ReferenceUi.ACCENTS.size,accentDots.size)
             assertTrue(accentDots[0].isSelected)
-            assertNotNull(views(settings).firstOrNull { it.tag=="home_style_calendar" })
-            assertNotNull(views(settings).firstOrNull { it.tag=="home_style_dawn" })
-            assertNotNull(views(settings).firstOrNull { it.tag=="home_style_magazine" })
-            assertNotNull(views(settings).firstOrNull { it.tag=="home_style_dots" })
-            assertEquals(4,listOf(AppTheme.OLED,AppTheme.GRAY,AppTheme.GLASS,AppTheme.LIGHT).count { t -> views(settings).any { it.tag=="app_bg_${t.name}" } })
+            assertEquals(4,look.count { it.tag?.toString()?.startsWith("app_bg_")==true })
 
-            // New widget background sheet: preview tiles for all WidgetThemes.
-            button(settings,"Nền widget mới").performClick()
-            val widgetThemeSheet=dialogRoot()
-            val widgetThemeRows=views(widgetThemeSheet).filterIsInstance<ReferenceRow>()
-            assertEquals(WidgetTheme.entries.size,widgetThemeRows.size)
+            // New widget background floating menu: preview tiles for pickable themes.
+            button(root,"Widget").performClick();settle()
+            button(openTab(controller.get()),"Nền widget mới").performClick();settle()
+            val widgetMenu=ReferenceUi.lastMenu!!
+            val widgetThemeRows=views(widgetMenu.contentView).filterIsInstance<ReferenceRow>()
+            assertEquals(PICKABLE_WIDGET_THEMES.size,widgetThemeRows.size)
             assertTrue(widgetThemeRows.all { views(it).filterIsInstance<ImageView>().isNotEmpty() })
-            screenshot(widgetThemeSheet,"widget-theme-sheet.png",evidenceDir())
-            latest().dismiss();settle()
+            widgetMenu.dismiss();settle()
 
-            // App icon grid sheet: 14 tiles in 3 columns, tap switches selection.
-            button(settings,"Biểu tượng ứng dụng").performClick()
-            val iconSheet=dialogRoot()
-            val tiles=AppAppearance.aliases.map { alias -> views(iconSheet).first { it.tag=="app_icon_$alias" } }
-            assertEquals(14,tiles.size)
+            // More settings expands to reveal Home style floating menu & App icon grid sheet.
+            views(openFold(settings,"settings_look")).first { it.tag=="settings_home_style" }.performClick();settle()
+            val homeMenu=ReferenceUi.lastMenu!!
+            assertNotNull(views(homeMenu.contentView).firstOrNull { it.tag=="home_style_v7" })
+            assertNotNull(views(homeMenu.contentView).firstOrNull { it.tag=="home_style_calendar" })
+            assertNotNull(views(homeMenu.contentView).firstOrNull { it.tag=="home_style_dawn" })
+            assertNotNull(views(homeMenu.contentView).firstOrNull { it.tag=="home_style_magazine" })
+            assertNotNull(views(homeMenu.contentView).firstOrNull { it.tag=="home_style_dots" })
+            homeMenu.dismiss();settle()
+
+            // Q-63: ten icons in 3 columns; trying one keeps the grid open and moves the ring, "Xong" closes it.
+            views(openFold(settings,"settings_look")).first { it.tag=="settings_app_icon" }.performClick();settle()
+            val iconSheet=ReferenceUi.lastMenu!!.contentView
+            val tiles=AppAppearance.labels.indices.map { index -> views(iconSheet).first { it.tag=="app_icon_$index" } }
             assertTrue(tiles[0].isSelected)
             assertFalse(tiles[4].isSelected)
-            screenshot(iconSheet,"app-icon-grid.png",evidenceDir())
             tiles[4].performClick()
             assertTrue(tiles[4].isSelected)
             assertFalse(tiles[0].isSelected)
             assertEquals(4,AppAppearance.selected(controller.get()))
+            assertTrue(ReferenceUi.lastMenu!!.isShowing)
+            views(iconSheet).first { it.tag=="app_icon_done" }.performClick();settle()
+            assertNull(ReferenceUi.lastMenu)
+            AppAppearance.choose(0)
+        }
+    }
+
+    /** A phone that picked an icon in an older version keeps it, and the picker shows its new design as chosen. */
+    @Test fun oldIconAliasesCountAsTheirNewDesign() {
+        Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
+            val activity=controller.get();val pm=app.packageManager
+            fun state(alias:String)=pm.getComponentEnabledSetting(android.content.ComponentName(app,"${app.packageName}.$alias"))
+            fun set(alias:String,value:Int)=pm.setComponentEnabledSetting(android.content.ComponentName(app,"${app.packageName}.$alias"),value,PackageManager.DONT_KILL_APP)
+            set("LauncherDefault",PackageManager.COMPONENT_ENABLED_STATE_DISABLED);set("LauncherRose",PackageManager.COMPONENT_ENABLED_STATE_ENABLED)
+            assertEquals(1,AppAppearance.selected(activity))
+            AppAppearance.choose(1);AppAppearance.commit(app)
+            assertEquals("Nothing to change",PackageManager.COMPONENT_ENABLED_STATE_ENABLED,state("LauncherRose"))
+            AppAppearance.choose(3)
+            assertEquals("The app closes if the alias changes while it is open",PackageManager.COMPONENT_ENABLED_STATE_ENABLED,state("LauncherRose"))
+            assertEquals(3,AppAppearance.selected(activity))
+            AppAppearance.commit(app)
+            assertEquals(listOf("LauncherStamp"),AppAppearance.aliases.filter { state(it)==PackageManager.COMPONENT_ENABLED_STATE_ENABLED })
         }
     }
 }

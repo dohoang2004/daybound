@@ -62,6 +62,11 @@ class WidgetCellsTest {
             Triple(189f,87f,3 to 1),
             Triple(190f,87f,3 to 1),
             Triple(413f,528f,5 to 6),
+            // BUG-65: Find X5 Pro, as the launcher reports them.
+            Triple(105.75f,110.8f,2 to 2),Triple(90f,55.7f,2 to 1),Triple(131.6f,308f,2 to 4),Triple(198f,134f,3 to 2),
+            Triple(141f,55.7f,3 to 1),Triple(201.75f,221.25f,3 to 3),Triple(203.6f,308f,3 to 4),Triple(275.6f,308f,4 to 4),
+            // Find X9 Pro, five columns.
+            Triple(136f,80f,2 to 1),Triple(204f,80f,3 to 1),Triple(136f,160f,2 to 2),Triple(204f,240f,3 to 3),Triple(272f,300f,4 to 4),
         )
         cases.forEach { (w,h,expected) ->
             assertEquals("ColorOS ${w.toInt()}×${h.toInt()}",expected,WidgetEngine.cells(w,h,colorOs=true))
@@ -98,13 +103,13 @@ class WidgetCellsTest {
             ReferenceUi.lastMenu!!.dismiss()
             assertNull("Dismissing menu must clear lastMenu",ReferenceUi.lastMenu)
 
-            // Open Settings -> Language (opens a choices sheet over Settings).
+            // Open Settings -> Cài đặt chung -> Đã lưu trữ (a sheet over the page).
+            EventStore(first).let { it.archive(it.save(Event(0,"Chuyến đi mẫu",java.time.LocalDate.now().plusDays(3))),true) }
             views(first.window.decorView).filterIsInstance<Button>().first { it.text.toString()=="Cài đặt" }.performClick()
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
-            val settings=ShadowDialog.getLatestDialog().window!!.decorView
-            views(settings).filterIsInstance<LineRow>().first { row -> views(row).filterIsInstance<android.widget.TextView>().any { it.text.toString()=="Ngôn ngữ" } }.performClick()
+            views(openFold(openTab(first),"settings_general")).first { it.tag=="settings_archive" }.performClick()
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
-            assertTrue("Expected Settings + choices sheets open",ReferenceUi.openSheets.count { activityOf(it.context)===first }>=2)
+            assertTrue("Expected the sheet open",ReferenceUi.openSheets.any { activityOf(it.context)===first })
 
             // Recreate the activity while both sheets are still in openSheets.
             controller.recreate()
@@ -144,5 +149,15 @@ class WidgetCellsTest {
         val reloaded=PhotoStorage.bitmap(context,name)
         assertNotNull(reloaded)
         assertNotSame("UI_HIDDEN must evict PhotoStorage cache",cached,reloaded)
+    }
+
+    /** BUG-63: Find X5 Pro, home screen at 480 dpi while the phone runs at 640. */
+    @Test fun launcherWithItsOwnDensityGivesRealSizes() {
+        assertEquals(.75f,WidgetEngine.launcherScale(true,480,640),.001f)
+        assertEquals(1f,WidgetEngine.launcherScale(true,480,480),.001f)
+        assertEquals(1f,WidgetEngine.launcherScale(false,480,640),.001f)
+        // A 200 dp slot is 267 of its dp, laid out at the density of the phone: the last pixel of the widget is 200 times this.
+        assertEquals(200f/.75f*4f,200f*WidgetEngine.hostDensity(4f,.75f),.01f);assertEquals(4f,WidgetEngine.hostDensity(4f,1f),0f)
+        assertEquals(3 to 2,WidgetEngine.cells(264f*.75f,178.7f*.75f,colorOs=true))
     }
 }

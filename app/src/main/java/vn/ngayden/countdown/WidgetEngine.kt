@@ -27,8 +27,11 @@ enum class WidgetPreset(val columns: Int, val rows: Int, val provider: Class<out
     SQUARE(2,2,Widget2x2::class.java), SMALL_BAR(2,1,Widget2x1::class.java),
     TALL(2,4,Widget2x4::class.java), MEDIUM(3,2,Widget3x2::class.java),
     BAR(3,1,Widget3x1::class.java), LARGE_SQUARE(3,3,Widget3x3::class.java),
-    LARGE_TALL(3,4,Widget3x4::class.java), DASHBOARD(4,4,Widget4x4::class.java);
-    val label: String get() = "${columns}×${rows}"
+    LARGE_TALL(3,4,Widget3x4::class.java), DASHBOARD(4,4,Widget4x4::class.java),
+    /** Q-182: not another size but another widget, see [TaskWidget]. */
+    TASKS(3,3,WidgetTasks::class.java);
+    val label: String get() = if(this==TASKS) tr("Việc cần làm") else "${columns}×${rows}"
+    companion object { val days get()=entries.filter { it!=TASKS } }
 }
 
 object WidgetEngine {
@@ -49,6 +52,27 @@ object WidgetEngine {
         return minOf(maxSingle,maxRemote/count)
     }
 
+    private val changes by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+    private var pendingRefresh:Runnable?=null
+    /** Widgets are drawn here and nowhere else: a dozen of them take half a second, and on the UI thread that froze the open screen (BUG-73). */
+    internal val painter get()=Lanes.widgets
+    internal fun paint(receiver:BroadcastReceiver?=null,work:()->Unit) = paint(receiver?.let { runCatching { it.goAsync() }.getOrNull() },work)
+    internal fun paint(pending:BroadcastReceiver.PendingResult?,work:()->Unit) = painter.execute {
+        try { runCatching(work).onFailure { android.util.Log.w("Daybound","Widget refresh failed",it) } }
+        finally { runCatching { pending?.finish() } }
+    }
+    /** For everything the user does in the app: what was saved is already visible in memory, so one drawing off the UI thread covers a whole burst. */
+    internal fun refreshSoon(context:Context,reason:String,wait:Long=300L) {
+        val app=context.applicationContext
+        pendingRefresh?.let { changes.removeCallbacks(it) }
+        val work=Runnable {
+            pendingRefresh=null
+            paint { refreshAll(app,reason) }
+        }
+        pendingRefresh=work
+        changes.postDelayed(work,wait)
+    }
+
     fun refreshAll(context: Context, reason: String = "Cập nhật", clock: Clock = Clock.systemDefaultZone()) {
         val store=EventStore(context)
         store.processExpired(clock)
@@ -56,9 +80,17 @@ object WidgetEngine {
         val visible=if(widgets.isEmpty()) emptyList() else store.events().filter { Countdown.visible(it) }
         widgets.forEach { (preset,id) -> update(context,id,preset,reason,visible=visible) }
         store.markFullRefreshDay(LocalDate.now(clock).toEpochDay())
+        Weather.painted(context)
         store.setMinutePending(false)
         schedule(context,clock,widgets,visible)
     }
+    // Poster widgets always switch to time in the last day, independently of the in-app display mode.
+    private fun EventStore.timedEvents(id:Int,visible:List<Event>?=null):List<Event> {
+        val events=selectedEvents(id,visible)
+        // Keep explicit live/custom counters (they need their own minute ticks); only coarse modes fall back to AUTO.
+        return if(config(id).theme.poster) events.map { if(it.display==DisplayMode.LIVE || it.display==DisplayMode.CUSTOM) it else it.copy(display=DisplayMode.AUTO) } else events
+    }
+
     /** Refresh only widgets that actually change per minute, or all widgets on a new day. Returns true on a full refresh. */
     fun refreshDue(context: Context, clock: Clock = Clock.systemDefaultZone()): Boolean {
         val store=EventStore(context)
@@ -67,10 +99,11 @@ object WidgetEngine {
             refreshAll(context,"Đổi ngày",clock)
             return true
         }
-        val widgets=active(context)
+        if(Weather.repaint(context)) { refreshAll(context,"Đổi trời",clock);return false }
+        val widgets=active(context).filter { it.first!=WidgetPreset.TASKS } // tasks count days
         val power=context.getSystemService(PowerManager::class.java)
         if(power?.isInteractive==false) {
-            if(widgets.isNotEmpty() && (store.minutePending() || widgets.any { (_,id) -> store.selectedEvents(id).any { needsMinuteTick(it,clock,marginSeconds=90) } })) {
+            if(widgets.isNotEmpty() && (store.minutePending() || widgets.any { (_,id) -> store.timedEvents(id).any { needsMinuteTick(it,clock,marginSeconds=90) } })) {
                 store.setMinutePending(true)
                 setRefreshAlarm(context,nextMinute(clock))
             } else {
@@ -83,7 +116,7 @@ object WidgetEngine {
             store.setMinutePending(false)
         } else {
             widgets.forEach { (preset,id) ->
-                if(store.selectedEvents(id).any { needsMinuteTick(it,clock,marginSeconds=90) }) {
+                if(store.timedEvents(id).any { needsMinuteTick(it,clock,marginSeconds=90) }) {
                     update(context,id,preset,"Nhịp phút",log=false)
                 }
             }
@@ -91,10 +124,16 @@ object WidgetEngine {
         schedule(context,clock)
         return false
     }
+    /** Tests draw the very views they were handed. */
+    internal var keepDrawn=false
+    /** Q-170: a widget with a single day lists the open tasks of that day below it, next deadline first. */
+    fun withTasks(events:List<Event>,config:WidgetConfig):List<Event> =
+        if(config.theme.poster && events.size==1) events+StudyPlan.open(events[0]) else events
     fun update(context:Context,id:Int,preset:WidgetPreset,reason:String,newOptions:Bundle?=null,log:Boolean=true,visible:List<Event>?=null) {
         val manager=AppWidgetManager.getInstance(context)
         val store=EventStore(context)
-        val events=store.selectedEvents(id,visible)
+        val own=store.selectedEvents(id,visible,tasks=preset==WidgetPreset.TASKS)
+        val events=withTasks(own,store.config(id));val tasks=events.size>own.size
         val resolved=resolveSizes(context,id,preset,newOptions)
         val sizes=resolved.sizes
         val config=store.config(id)
@@ -110,35 +149,55 @@ object WidgetEngine {
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val openEvents=PendingIntent.getActivity(context,id,showEvents,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         fun eventTap(event:Event):PendingIntent {
+            val task=tasks && event.title!=own[0].title
             val intent=Intent(context,MainActivity::class.java)
-                .setData(android.net.Uri.parse("ngayden://widget/$id/event/${event.id}"))
-                .putExtra("event_id",event.id)
+                .setData(android.net.Uri.parse("ngayden://widget/$id/event/${event.id}"+(if(task) "/tasks" else "")))
+                .putExtra("event_id",event.id).putExtra("tasks",task)
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             return PendingIntent.getActivity(context,id,intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }
         // Cap the complete responsive RemoteViews payload as well as every individual bitmap.
         val pixelBudget=pixelBudget(sizes.size)
+        val drawn=mutableListOf<android.graphics.Bitmap>()
         fun view(size:SizeF):RemoteViews {
+            if(preset==WidgetPreset.TASKS) return TaskWidget.view(context,id,own,size,config,pixelBudget,drawn)
             val plan=WidgetRenderer.plan(events,size.width,size.height,config,context)
             val slots=plan.slots
-            if(slots.size<=1) return RemoteViews(context.packageName,R.layout.widget_countdown).apply {
-                fitContent(size)
-                setImageViewBitmap(R.id.widget_image,WidgetRenderer.render(events,size.width,size.height,config,context,maxPixels=pixelBudget))
+            fun RemoteViews.bindImage(image:Int) {
+                removeAllViews(R.id.widget_rows)
+                val density=hostDensity(context.resources.displayMetrics.density)
+                val bitmap=WidgetRenderer.render(events,size.width,size.height,config,context,maxPixels=pixelBudget) { item ->
+                    val child=RemoteViews(context.packageName,if(item.alignRight) R.layout.widget_clock_end else R.layout.widget_clock)
+                    val b=RectF(item.box)
+                    if(item.alignRight) b.offset(-1f,0f) // the spare dp goes to the side the text does not touch
+                    child.setViewPadding(R.id.clock_host,(b.left*density).roundToInt(),(b.top*density).roundToInt(),
+                        ((size.width-b.right)*density).roundToInt(),((size.height-b.bottom)*density).roundToInt())
+                    child.setTextColor(R.id.widget_clock,item.ink.color)
+                    child.setTextViewTextSize(R.id.widget_clock,TypedValue.COMPLEX_UNIT_PX,item.ink.textSize*density)
+                    child.setChronometerCountDown(R.id.widget_clock,true)
+                    val base=android.os.SystemClock.elapsedRealtime()+requireNotNull(item.deadline)-System.currentTimeMillis()
+                    child.setChronometer(R.id.widget_clock,base,null,true)
+                    addView(R.id.widget_rows,child)
+                }
+                setImageViewBitmap(image,bitmap);drawn+=bitmap
+            }
+            if(slots.size<=1 && plan.footer==null) return RemoteViews(context.packageName,R.layout.widget_countdown).apply {
+                fitContent(this,size)
+                bindImage(R.id.widget_image)
                 val displayed = slots.firstOrNull()?.event
                 val displayedTap=if(displayed==null || config.tapToConfigure) configure else eventTap(displayed)
                 val description=displayed?.let { Countdown.describe(it) } ?: tr("Chạm để cấu hình widget")
-                setContentDescription(R.id.widget_image,description+if(plan.style !in setOf(WidgetStyle.SINGLE,WidgetStyle.RING,WidgetStyle.MINIMAL) && plan.hidden>0) tr(". Còn %s sự kiện",plan.hidden) else "")
+                setContentDescription(R.id.widget_image,description+if(plan.style !in setOf(WidgetStyle.SINGLE,WidgetStyle.RING,WidgetStyle.MINIMAL) && plan.hidden>0) tr(if(tasks) ". Còn %s việc" else ". Còn %s sự kiện",plan.hidden) else "")
                 setOnClickPendingIntent(R.id.widget_image,displayedTap)
             }
             return RemoteViews(context.packageName,R.layout.widget_overlay).apply {
-                fitContent(size)
+                fitContent(this,size)
                 // One combined bitmap guarantees identical preview/native clipping and shared artwork.
-                setImageViewBitmap(R.id.widget_background,WidgetRenderer.render(events,size.width,size.height,config,context,maxPixels=pixelBudget))
+                bindImage(R.id.widget_background)
                 setContentDescription(R.id.widget_root,tr("Cấu hình widget"))
                 setOnClickPendingIntent(R.id.widget_root,configure)
-                removeAllViews(R.id.widget_rows)
-                val density=context.resources.displayMetrics.density
+                val density=hostDensity(context.resources.displayMetrics.density)
                 fun target(bounds:RectF,label:String,action:PendingIntent) {
                     val child=RemoteViews(context.packageName,R.layout.widget_overlay_cell)
                     child.setViewPadding(R.id.widget_cell_host,(bounds.left*density).roundToInt(),(bounds.top*density).roundToInt(),
@@ -148,29 +207,45 @@ object WidgetEngine {
                     child.setOnClickPendingIntent(R.id.widget_cell_image,action)
                     addView(R.id.widget_rows,child)
                 }
-                slots.forEach { slot ->
-                    target(RectF(slot.x,slot.y,slot.x+slot.w,slot.y+slot.h),Countdown.describe(slot.event),
+                slots.forEachIndexed { i,slot ->
+                    // Rows of a list touch each other, so a tap between two never lands on the widget settings.
+                    val bottom=if(plan.style==WidgetStyle.LIST && plan.scene==null) slots.getOrNull(i+1)?.y ?: plan.footer?.top ?: size.height else slot.y+slot.h
+                    target(RectF(slot.x,slot.y,slot.x+slot.w,bottom),Countdown.describe(slot.event),
                         if(config.tapToConfigure) configure else eventTap(slot.event))
                 }
                 plan.footer?.let { target(it,tr("Còn %s sự kiện. Mở danh sách.",plan.hidden),if(config.tapToConfigure) configure else openEvents) }
             }
         }
         val rendered=if(Build.VERSION.SDK_INT>=31 && sizes.size>1) {
-            RemoteViews(sizes.associateWith { view(it) })
+            val k=launcherScale();RemoteViews(sizes.associate { SizeF(it.width/k,it.height/k) to view(it) })
         } else if(sizes.size>1) RemoteViews(view(sizes[1]),view(sizes[0])) else view(sizes.first())
         manager.updateAppWidget(id,rendered)
+        if(!keepDrawn) drawn.forEach { it.recycle() } // the launcher has its own copy; a dozen widgets held 60 MB until the next collection
         if(log) {
             val timestamp=ZonedDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM HH:mm:ss z"))
             store.log(id,"$timestamp · $reason\n${sizes.joinToString { "${it.width.toInt()}×${it.height.toInt()} dp" }}")
         }
     }
 
-    private fun RemoteViews.fitContent(size:SizeF) {
+    internal fun fitContent(views:RemoteViews,size:SizeF) {
         if(Build.VERSION.SDK_INT>=31) {
-            setViewLayoutWidth(R.id.widget_content,size.width,TypedValue.COMPLEX_UNIT_DIP)
-            setViewLayoutHeight(R.id.widget_content,size.height,TypedValue.COMPLEX_UNIT_DIP)
+            val k=launcherScale()
+            views.setViewLayoutWidth(R.id.widget_content,size.width/k,TypedValue.COMPLEX_UNIT_DIP)
+            views.setViewLayoutHeight(R.id.widget_content,size.height/k,TypedValue.COMPLEX_UNIT_DIP)
         }
     }
+
+    /**
+     * BUG-63: ColorOS lays its home screen out at the factory density, whatever display size the phone is set to. A slot it calls 264 dp
+     * wide can be 198 dp for the rest of the phone, so texts came out a quarter too small and taps landed on another row.
+     * How many real dp one dp of the launcher is worth.
+     */
+    internal fun launcherScale(colorOs:Boolean=isColorOs(),factory:Int=android.util.DisplayMetrics.DENSITY_DEVICE_STABLE,
+        current:Int=android.content.res.Resources.getSystem().displayMetrics.densityDpi):Float =
+        if(!colorOs || factory<=0 || current<=0) 1f else (factory.toFloat()/current).coerceIn(.6f,1.6f)
+
+    /** Pixels the launcher lays out for one real dp: it draws the widget at its own size and then shrinks the whole of it, so what is placed in pixels has to grow first (BUG-72). */
+    internal fun hostDensity(density:Float,scale:Float=launcherScale())=density/scale
 
     private data class ResolvedSizes(val sizes:List<SizeF>,val exact:Boolean)
     private data class ObservedSizes(val observed:ResolvedSizes,val liveSnapshot:List<SizeF>?)
@@ -181,7 +256,7 @@ object WidgetEngine {
         val supplied=options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
         return supplied.orEmpty()
             .filter { it.width in 40f..1200f && it.height in 30f..1400f }
-            .map { WidgetRenderer.normalizeSize(it.width,it.height) }.distinct().take(16)
+            .map { val k=launcherScale();WidgetRenderer.normalizeSize(it.width*k,it.height*k) }.distinct().take(16)
     }
 
     // shortcut: falls back to preset 72dp-cell estimate when launcher omits all size options; upgrade once host reports real dimensions.
@@ -203,7 +278,7 @@ object WidgetEngine {
             listOf(minW to minH,minW to maxH,maxW to minH,maxW to maxH)
         } else {
             listOf(minW to maxH,maxW to minH)
-        }.map { (w,h) -> WidgetRenderer.normalizeSize(w.toFloat(),h.toFloat()) }.distinct()
+        }.map { (w,h) -> val k=launcherScale();WidgetRenderer.normalizeSize(w*k,h*k) }.distinct()
         return ResolvedSizes(candidates,exact=false)
     }
 
@@ -267,8 +342,12 @@ object WidgetEngine {
     private fun isColorOs():Boolean =
         Build.MANUFACTURER.orEmpty().lowercase(java.util.Locale.ROOT) in setOf("oppo","realme","oneplus")
 
+    // Between the sizes measured on Find X9 Pro and Find X5 Pro for 1 to 5 columns and 1 to 6 rows.
+    private val COLOR_OS_WIDTHS=floatArrayOf(75f,138.5f,255f,350f)
+    private val COLOR_OS_HEIGHTS=floatArrayOf(98f,195f,264f,365f,450f)
     fun cells(widthDp:Float,heightDp:Float,colorOs:Boolean=isColorOs()):Pair<Int,Int> = if(colorOs) {
-        ((widthDp+16f)/80f).roundToInt().coerceIn(1,5) to ((heightDp+16f)/88f).roundToInt().coerceIn(1,6)
+        // Small widgets are drawn smaller there, in line with the icons, so an even grid counts them short (BUG-65).
+        1+COLOR_OS_WIDTHS.count { widthDp>it } to 1+COLOR_OS_HEIGHTS.count { heightDp>it }
     } else {
         ((widthDp+15f)/100f).roundToInt().coerceIn(1,6) to ((heightDp+12f)/112f).roundToInt().coerceIn(1,8)
     }
@@ -325,7 +404,8 @@ object WidgetEngine {
         else {
             val store=EventStore(context)
             val all=visible ?: store.events().filter { Countdown.visible(it) }
-            setRefreshAlarm(context,nextRefresh(widgets.flatMap { store.selectedEvents(it.second,all) },clock))
+            val next=nextRefresh(widgets.flatMap { if(it.first==WidgetPreset.TASKS) emptyList() else store.timedEvents(it.second,all) },clock)
+            setRefreshAlarm(context,minOf(next,Weather.nextChange(clock.instant()) ?: next))
         }
     }
 }
@@ -333,19 +413,24 @@ object WidgetEngine {
 open class BaseWidgetProvider:AppWidgetProvider() {
     private fun preset() = WidgetPreset.entries.first { it.provider==javaClass }
     override fun onUpdate(context:Context,manager:AppWidgetManager,ids:IntArray) {
-        ids.forEach { WidgetEngine.update(context,it,preset(),"Định kỳ / thêm widget") }
-        WidgetEngine.schedule(context)
+        WidgetEngine.paint(this) {
+            ids.forEach { WidgetEngine.update(context,it,preset(),"Định kỳ / thêm widget") }
+            WidgetEngine.schedule(context)
+        }
     }
     override fun onAppWidgetOptionsChanged(context:Context,manager:AppWidgetManager,id:Int,options:Bundle) {
-        WidgetEngine.update(context,id,preset(),"Đổi kích thước",options)
+        WidgetEngine.paint(this) { WidgetEngine.update(context,id,preset(),"Đổi kích thước",options) }
     }
-    override fun onDeleted(context:Context,ids:IntArray) { ids.forEach { EventStore(context).deleteWidget(it) } }
-    override fun onDisabled(context:Context) { WidgetEngine.schedule(context) }
+    // In line behind a drawing that may still be on its way, so nothing of a removed widget is written back.
+    override fun onDeleted(context:Context,ids:IntArray) { WidgetEngine.paint(this) { ids.forEach { EventStore(context).deleteWidget(it) } } }
+    override fun onDisabled(context:Context) { WidgetEngine.paint(this) { WidgetEngine.schedule(context) } }
     override fun onRestored(context:Context,oldIds:IntArray,newIds:IntArray) {
         val store=EventStore(context)
         oldIds.zip(newIds).forEach { (old,new) -> store.setConfig(new,store.config(old));store.deleteWidget(old) }
-        newIds.forEach { WidgetEngine.update(context,it,preset(),"Khôi phục widget") }
-        WidgetEngine.schedule(context)
+        WidgetEngine.paint(this) {
+            newIds.forEach { WidgetEngine.update(context,it,preset(),"Khôi phục widget") }
+            WidgetEngine.schedule(context)
+        }
     }
 }
 class Widget2x2:BaseWidgetProvider()
@@ -356,20 +441,27 @@ class Widget3x1:BaseWidgetProvider()
 class Widget3x3:BaseWidgetProvider()
 class Widget3x4:BaseWidgetProvider()
 class Widget4x4:BaseWidgetProvider()
+class WidgetTasks:BaseWidgetProvider()
 
 class RefreshReceiver:BroadcastReceiver() {
     override fun onReceive(context:Context,intent:Intent) {
-        if(intent.action==WidgetEngine.ACTION_REFRESH) {
-            if(WidgetEngine.refreshDue(context)) ReminderScheduler.reschedule(context)
-            return
+        if(intent.action==TaskWidget.ACTION_TICK) { TaskWidget.tick(context,intent);return }
+        WidgetEngine.paint(this) {
+            if(intent.action==WidgetEngine.ACTION_REFRESH) {
+                if(WidgetEngine.refreshDue(context)) {
+                    ReminderScheduler.reschedule(context)
+                    CalendarSync.syncAndWait(context,"Đổi ngày")
+                }
+            } else {
+                WidgetEngine.refreshAll(context,when(intent.action) {
+                    Intent.ACTION_BOOT_COMPLETED -> "Khởi động máy"
+                    Intent.ACTION_TIMEZONE_CHANGED -> "Đổi múi giờ"
+                    Intent.ACTION_TIME_CHANGED -> "Đổi giờ"
+                    Intent.ACTION_MY_PACKAGE_REPLACED -> "Cập nhật APK"
+                    else -> "Đổi ngày"
+                })
+                ReminderScheduler.reschedule(context)
+            }
         }
-        WidgetEngine.refreshAll(context,when(intent.action) {
-            Intent.ACTION_BOOT_COMPLETED -> "Khởi động máy"
-            Intent.ACTION_TIMEZONE_CHANGED -> "Đổi múi giờ"
-            Intent.ACTION_TIME_CHANGED -> "Đổi giờ"
-            Intent.ACTION_MY_PACKAGE_REPLACED -> "Cập nhật APK"
-            else -> "Đổi ngày"
-        })
-        ReminderScheduler.reschedule(context)
     }
 }

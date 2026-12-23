@@ -1,6 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
+        android:shortcutId="add_event"
+        android:enabled="true"
+        android:icon="@drawable/ic_line_plus"
+        android:shortcutShortLabel="@string/shortcut_add_event"
+        android:shortcutLongLabel="@string/shortcut_add_event">
+        <intent
+            android:action="vn.ngayden.countdown.ADD_EVENT"
+            android:targetPackage="vn.ngayden.countdown"
+            android:targetClass="vn.ngayden.countdown.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="search_events"
+        android:enabled="true"
+        android:icon="@drawable/ic_line_search"
+        android:shortcutShortLabel="@string/shortcut_search_events"
+        android:shortcutLongLabel="@string/shortcut_search_events">
+        <intent
+            android:action="vn.ngayden.countdown.SEARCH_EVENTS"
+            android:targetPackage="vn.ngayden.countdown"
+            android:targetClass="vn.ngayden.countdown.MainActivity" />
+    </shortcut>
+    <shortcut
         android:shortcutId="widget_settings"
         android:enabled="true"
         android:icon="@mipmap/ic_launcher"

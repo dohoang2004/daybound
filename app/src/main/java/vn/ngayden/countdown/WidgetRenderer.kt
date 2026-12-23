@@ -71,7 +71,9 @@ object WidgetRenderer {
     fun isDawnPalette(e:Event):Boolean = e.palette==DAWN_PALETTE_INDEX && e.colorStart==null && e.colorEnd==null && e.colorMid==null
     /** Near-duplicate indices hidden from the picker while kept in [palettes] so existing events keep rendering identically. */
     val HIDDEN_PALETTES=setOf(7,9,11)
-    data class Plan(val slots:List<Slot>,val style:WidgetStyle,val hidden:Int,val footer:RectF?) {
+    /** [scene] and [glass]: a poster widget drawn as one place in the landscape (Q-153). */
+    data class Plan(val slots:List<Slot>,val style:WidgetStyle,val hidden:Int,val footer:RectF?,val scene:WidgetScenes.Scene?=null,val glass:Int=0) {
+        val label get()=scene?.takeIf { it!=WidgetScenes.Scene.LAND && it!=WidgetScenes.Scene.CARDS }?.label ?: style.label
         val count get()=slots.size
     }
     enum class Role { FEATURE,COMPACT }
@@ -194,6 +196,7 @@ object WidgetRenderer {
     fun plan(events:List<Event>,w:Float,h:Float,config:WidgetConfig,context:Context?=null):Plan {
         val size=normalizeSize(w,h)
         val minText=minTextSize(context)
+        if(config.theme.poster && events.isNotEmpty()) return WidgetScenes.plan(if(config.style==WidgetStyle.MINIMAL) events.map { it.copy(showDate=false) } else events,size.width,size.height,config.style,config.expandToList,config.theme.scenic,config.liquid)
         val automatic=config.style==WidgetStyle.AUTO
         val mode=resolvedStyle(events.size,size.width,size.height,config,minText)
         val listHeader=dawnListHeaderHeight(size.width,size.height,config.theme,mode)
@@ -338,7 +341,7 @@ object WidgetRenderer {
         else -> Color.BLACK
     }
     internal fun isLightSurface(theme:WidgetTheme,bgColor:Int=0xFF1C1C1E.toInt()):Boolean=when(theme) {
-        WidgetTheme.LIGHT,WidgetTheme.GLASS_LIGHT -> true
+        WidgetTheme.LIGHT,WidgetTheme.GLASS_LIGHT,WidgetTheme.DAY -> true
         WidgetTheme.CUSTOM -> Color.luminance(opaque(bgColor))>.22f
         else -> false
     }
@@ -476,7 +479,7 @@ object WidgetRenderer {
         }
     }
     internal fun lightAccent(color:Int,surfaceColor:Int):Int = accessibleAccent(darken(color,.30f),opaque(surfaceColor))
-    internal fun accessibleAccent(color:Int,surface:Int):Int {
+    internal fun accessibleAccent(color:Int,surface:Int,least:Float=4.5f):Int {
         val background=Color.luminance(surface)
         fun contrast(value:Int):Float {
             val foreground=Color.luminance(value)
@@ -488,12 +491,12 @@ object WidgetRenderer {
             (Color.green(color)+(endpoint-Color.green(color))*fraction).roundToInt(),
             (Color.blue(color)+(endpoint-Color.blue(color))*fraction).roundToInt()
         )
-        if(contrast(color)>=4.5f) return color
+        if(contrast(color)>=least) return color
         var low=0f
         var high=1f
         repeat(7) {
             val mid=(low+high)/2
-            if(contrast(mix(mid))>=4.5f) high=mid else low=mid
+            if(contrast(mix(mid))>=least) high=mid else low=mid
         }
         return mix(high)
     }
@@ -884,10 +887,13 @@ object WidgetRenderer {
             c.restore()
         }
     }
-    internal fun resolvedTheme(theme:WidgetTheme,context:Context?,multiple:Boolean):WidgetTheme {
+    internal fun resolvedTheme(theme:WidgetTheme,context:Context?):WidgetTheme {
         if(theme!=WidgetTheme.AUTO) return theme
-        if(!multiple) return WidgetTheme.EVENT
-        return if(context?.resources?.configuration?.uiMode?.and(Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_NO) WidgetTheme.LIGHT else WidgetTheme.DARK
+        if(context==null) return WidgetTheme.NIGHT
+        val app=EventStore(context).shownTheme()
+        if(app==AppTheme.RAIN) return WidgetTheme.RAIN
+        val night=context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK!=Configuration.UI_MODE_NIGHT_NO
+        return if(app.resolve(night)==AppTheme.LIGHT) WidgetTheme.DAY else WidgetTheme.NIGHT
     }
     private fun dawnCornerRadius(w:Float,h:Float)=minOf(24f,h/3f,w/3f)
     private fun dawnOutline(w:Float,h:Float)=Path().apply { val r=dawnCornerRadius(w,h);addRoundRect(RectF(0f,0f,w,h),r,r,Path.Direction.CW) }
@@ -1437,12 +1443,62 @@ object WidgetRenderer {
         }
     }
 
-    fun render(events:List<Event>,widthDp:Float,heightDp:Float,config:WidgetConfig=WidgetConfig(theme=WidgetTheme.EVENT),context:Context?=null,liveSeconds:Boolean=false,maxPixels:Int=MAX_BITMAP_PIXELS,clock:Clock=Clock.systemDefaultZone()):Bitmap {
+    data class PosterText(val kind:String,val text:String,val box:RectF,val ink:TextPaint,
+                                   val deadline:Long?=null,val marker:Int?=null,val alignRight:Boolean=false)
+
+    private val nightAccents=intArrayOf(0x4f8bff,0x1fb894,0xff5a65,0xa274f2,0xe8902f,0x45c2dc)
+    private val dayAccents=intArrayOf(0x2457d6,0x0b7f68,0xcf3743,0x7a45c9,0xad5f10,0x17819c)
+    internal fun posterAccent(e:Event,day:Boolean):Int {
+        if(e.colorStart==null && e.palette in nightAccents.indices)
+            return opaque((if(day) dayAccents else nightAccents)[e.palette])
+        return accessibleAccent(opaque(colors(e).first),if(day) 0xfff5ebdd.toInt() else 0xff121935.toInt())
+    }
+
+    /** What a poster widget says about a day: [ends] only when its last hours tick. */
+    internal class PosterCount(val value:String,val unit:String,val past:Boolean,val ends:Long?,val rest:String="")
+    internal fun posterCount(e:Event,clock:Clock):PosterCount {
+        val occ=Countdown.occurrence(e,clock)
+        val ms=occ.instant.toEpochMilli()-clock.millis()
+        val live=ms in 1L until 86400000L
+        val days=abs(Countdown.countedDays(e,clock))
+        // Whole hours left, the same as inside the app.
+        val n=if(live) (ms/3600000).coerceAtLeast(1) else if(occ.past && e.after==AfterPolicy.ZERO) 0L else days
+        val today=occ.date==java.time.LocalDate.now(Countdown.eventClock(e,clock))
+        if(occ.past && today) return PosterCount(tr("Đã qua"),"",false,null)
+        // Same words as in the app; a long custom message has no room beside a title.
+        if(!live && !occ.past && days==0L && today)
+            return PosterCount(tr(e.todayMessage.trim().takeIf { it.length in 1..9 } ?: "Hôm nay"),"",false,null)
+        if(!live && n>0) Countdown.far(e,clock)?.let { (value,unit,rest) -> return PosterCount(value.toString(),Lang.unit(unit,value),occ.past,null,rest) }
+        return PosterCount(n.toString(),Lang.unit(if(live) CountUnit.HOURS else CountUnit.DAYS,n),occ.past && n>0,
+            if(live && (e.liveLastDay || e.display==DisplayMode.LIVE)) occ.instant.toEpochMilli() else null)
+    }
+    internal fun posterText(plan:Plan,w:Float,h:Float,day:Boolean,clock:Clock,rain:Boolean=false):List<PosterText> =
+        WidgetScenes.texts(plan,w,h,if(rain) WidgetTheme.RAIN else if(day) WidgetTheme.DAY else WidgetTheme.NIGHT,clock)
+
+    /** The square beside the editor: the widget itself. */
+    internal fun editorPoster(event:Event,side:Float,pixels:Int,config:WidgetConfig,context:Context?=null):Bitmap {
+        val size=sqrt(pixels.toDouble()).toInt().coerceAtLeast(1)
+        val bitmap=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888)
+        val clock=Clock.systemDefaultZone()
+        WidgetScenes.draw(bitmap,plan(listOf(event),side,side,config),side,side,config.theme,ProgressStyle.BAR,Clock.fixed(clock.instant(),clock.zone),null,context)
+        return bitmap
+    }
+
+    fun render(events:List<Event>,widthDp:Float,heightDp:Float,config:WidgetConfig=WidgetConfig(theme=WidgetTheme.EVENT),context:Context?=null,liveSeconds:Boolean=false,maxPixels:Int=MAX_BITMAP_PIXELS,clock:Clock=Clock.systemDefaultZone(),onClock:((PosterText)->Unit)?=null):Bitmap {
         val size=normalizeSize(widthDp,heightDp);val w=size.width;val h=size.height
         val minText=minTextSize(context)
         val plan=plan(events,w,h,config,context)
         val layout=plan.slots
-        val selectedTheme=resolvedTheme(config.theme,context,layout.size>1)
+        val selectedTheme=resolvedTheme(config.theme,context)
+        if(selectedTheme.poster) {
+            val still=Clock.fixed(clock.instant(),clock.zone)
+            // As sharp as the screen where the budget allows it; launchers scale anything smaller up.
+            val scale=min((context?.resources?.displayMetrics?.density ?: 2f).coerceIn(2f,4f),sqrt(maxPixels.coerceAtLeast(1)/(w*h)))
+            val out=Bitmap.createBitmap(max(1,floor(w*scale).toInt()),max(1,floor(h*scale).toInt()),Bitmap.Config.ARGB_8888)
+            if(layout.isEmpty()) WidgetScenes.drawEmpty(out,w,h,selectedTheme,config.liquid,still,context)
+            else WidgetScenes.draw(out,plan,w,h,selectedTheme,if(config.style==WidgetStyle.RING) ProgressStyle.CONSTELLATION else config.progressBar,still,onClock,context)
+            return out
+        }
         if(layout.size<=1) return cell(events.firstOrNull(),w,h,selectedTheme,context,liveSeconds,maxPixels=maxPixels,glass=config.glass,glassStyle=config.glassStyle,glassSheen=config.glassSheen,clock=clock,style=plan.style,progressBar=config.progressBar,bgColor=config.bgColor,bgOpacity=config.bgOpacity,border=config.border,numberFont=config.numberFont)
         return bitmap(w,h,maxPixels) { c,px ->
             val stampBorder=config.border==WidgetBorder.STAMP
@@ -1520,9 +1576,10 @@ object WidgetRenderer {
             }
         }
     }
-    fun cell(e:Event?,widthDp:Float,heightDp:Float,theme:WidgetTheme=WidgetTheme.EVENT,context:Context?=null,liveSeconds:Boolean=false,seamless:Boolean=false,role:Role=Role.FEATURE,maxPixels:Int=MAX_BITMAP_PIXELS,glass:Int=55,glassStyle:GlassStyle=GlassStyle.EVEN,glassSheen:GlassSheen=GlassSheen.SOFT,clock:Clock=Clock.systemDefaultZone(),style:WidgetStyle=WidgetStyle.SINGLE,progressBar:ProgressStyle=ProgressStyle.NONE,bgColor:Int=0xFF1C1C1E.toInt(),bgOpacity:Int=100,border:WidgetBorder=WidgetBorder.NONE,numberFont:NumberFont=NumberFont.DEFAULT):Bitmap {
+    fun cell(e:Event?,widthDp:Float,heightDp:Float,theme:WidgetTheme=WidgetTheme.EVENT,context:Context?=null,liveSeconds:Boolean=false,seamless:Boolean=false,role:Role=Role.FEATURE,maxPixels:Int=MAX_BITMAP_PIXELS,glass:Int=55,glassStyle:GlassStyle=GlassStyle.EVEN,glassSheen:GlassSheen=GlassSheen.SOFT,clock:Clock=Clock.systemDefaultZone(),style:WidgetStyle=WidgetStyle.SINGLE,progressBar:ProgressStyle=ProgressStyle.NONE,bgColor:Int=0xFF1C1C1E.toInt(),bgOpacity:Int=100,border:WidgetBorder=WidgetBorder.NONE,numberFont:NumberFont=NumberFont.DEFAULT,liquid:Int=0):Bitmap {
         val size=normalizeSize(widthDp,heightDp)
-        return bitmap(size.width,size.height,maxPixels) { c,_ -> drawCell(c,e,size.width,size.height,resolvedTheme(theme,context,seamless),context,liveSeconds,seamless,role,glass=glass,glassStyle=glassStyle,glassSheen=glassSheen,clock=clock,style=style,progressBar=progressBar,bgColor=bgColor,bgOpacity=bgOpacity,border=border,numberFont=numberFont) }
+        if(theme.poster && e!=null) return render(listOf(e),widthDp,heightDp,WidgetConfig(theme=theme,style=style,liquid=liquid),context,liveSeconds,maxPixels,clock)
+        return bitmap(size.width,size.height,maxPixels) { c,_ -> drawCell(c,e,size.width,size.height,resolvedTheme(theme,context),context,liveSeconds,seamless,role,glass=glass,glassStyle=glassStyle,glassSheen=glassSheen,clock=clock,style=style,progressBar=progressBar,bgColor=bgColor,bgOpacity=bgOpacity,border=border,numberFont=numberFont) }
     }
 
     /** Ink regions are used directly by the renderer, including the reserved footer. */
@@ -2234,7 +2291,7 @@ object WidgetRenderer {
             c.save();c.clipPath(Path().apply { addRoundRect(dest,8f,8f,Path.Direction.CW) });drawPhoto(c,photo,dest);c.restore()
         }
     }
-    private fun drawPhoto(c:Canvas,photo:Bitmap,dest:RectF) {
+    internal fun drawPhoto(c:Canvas,photo:Bitmap,dest:RectF) {
         val ratio=max(dest.width()/photo.width,dest.height()/photo.height);val pw=photo.width*ratio;val ph=photo.height*ratio
         c.drawBitmap(photo,null,RectF(dest.centerX()-pw/2,dest.centerY()-ph/2,dest.centerX()+pw/2,dest.centerY()+ph/2),null)
     }
@@ -2288,13 +2345,13 @@ object WidgetRenderer {
         c.restore()
     }
     private fun pattern(c:Canvas,w:Float,h:Float,kind:Int,color:Int) {
-        drawPattern(c,w,h,kind,Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color=Color.argb(22,Color.red(color),Color.green(color),Color.blue(color));strokeWidth=1.1f })
+        drawPattern(c,w,h,kind,if(kind>=WidgetPatterns.FIRST) WidgetPatterns.ink(kind,color) else Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color=Color.argb(22,Color.red(color),Color.green(color),Color.blue(color));strokeWidth=1.1f })
     }
     /** Names in stored index order; the editor tiles draw the same shapes at half scale. */
     val PATTERNS get()=listOf(tr("Không"),tr("Sọc chéo"),tr("Chấm bi"),tr("Vòng tròn"),tr("Lưới"),tr("Sóng"),tr("Răng cưa"),tr("Dấu cộng"),tr("Lấp lánh"),tr("Tổ ong"),
-        tr("Tết"),tr("Giáng sinh"),tr("Sinh nhật"),tr("Trung thu"),"Valentine",tr("Năm mới"),tr("Tuyết"),tr("Sao"),tr("Hoa"))
+        tr("Tết"),tr("Giáng sinh"),tr("Sinh nhật"),tr("Trung thu"),"Valentine",tr("Năm mới"),tr("Tuyết"),tr("Sao"),tr("Hoa"))+WidgetPatterns.NAMES.map { tr(it) }
     /** A themed pattern that suits the chosen icon, for events that have none yet. */
-    fun themeFor(icon:String):Int? = when(icon) { "🎂","🎁" -> 12;"❤️","💍" -> 14;"🎉" -> 15;"🎄","❄","❄️" -> 16;"⭐" -> 17;"🌸" -> 18;else -> null }
+    fun themeFor(icon:String):Int? = when(icon) { "🎂","🎁" -> 12;"❤️","💍" -> 14;"🎉" -> 15;"🎄","❄","❄️" -> 16;"⭐" -> 17;"🌸" -> 18;"🌳","🌲" -> 19;"🌷","🌻","🍀" -> 21;"🌴" -> 24;"🌹" -> 25;else -> null }
     internal fun drawPattern(c:Canvas,w:Float,h:Float,kind:Int,p:Paint) {
         fun rows(step:Float,each:(Float)->Unit) { var y=step/2;while(y<h+step){each(y);y+=step} }
         fun cols(step:Float,each:(Float)->Unit) { var x=step/2;while(x<w+step){each(x);x+=step} }
@@ -2310,6 +2367,7 @@ object WidgetRenderer {
                 c.drawLine(x+ox-s,y,x+ox+s,y,p);c.drawLine(x+ox,y-s,x+ox,y+s,p) } } }
             9 -> { p.style=Paint.Style.STROKE;var row=0;rows(15f) { y -> val shift=if(row++%2==0) 0f else 9f
                 cols(18f) { x -> c.drawPath(Path().apply { val cx=x+shift;moveTo(cx-9,y);lineTo(cx-4.5f,y-7.5f);lineTo(cx+4.5f,y-7.5f);lineTo(cx+9,y);lineTo(cx+4.5f,y+7.5f);lineTo(cx-4.5f,y+7.5f);close() },p) } } }
+            in WidgetPatterns.FIRST..99 -> WidgetPatterns.draw(c,w,h,kind,p)
             in THEMES.keys -> themed(c,w,h,THEMES.getValue(kind),p)
         }
     }

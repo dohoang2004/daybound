@@ -2,64 +2,120 @@
 
 <img src="docs/icon.png" width="96" alt="Biểu tượng Daybound">
 
-# Daybound — đếm ngược ngày quan trọng cho Android
+# Daybound: đếm ngược ngày quan trọng cho Android
 
-Daybound giúp bạn theo dõi những ngày đáng nhớ: sinh nhật, ngày lương, chuyến đi, lễ Tết, hạn thanh toán. Mỗi sự kiện có màu, biểu tượng và họa tiết riêng, hiện ngay trên màn hình chính bằng widget đủ mọi cỡ.
+Daybound đếm tới những ngày đáng nhớ (sinh nhật, Tết, chuyến đi, kỳ thi) và nhắc những việc phải xong trước đó. Mỗi widget là một phong cảnh: ngày càng gần, nhật thực càng khép lại.
 
-Chạy trên mọi điện thoại và máy tính bảng **Android 8.0 trở lên**. Không cần tài khoản, không quảng cáo, không cần mạng, dữ liệu nằm trên máy của bạn. File cài chỉ khoảng 0,5 MB, máy RAM 2 GB vẫn chạy mượt.
+Chạy trên **Android 8.0 trở lên**. Không cần tài khoản, không quảng cáo, dữ liệu nằm trên máy của bạn. File cài khoảng 1 MB.
 
-| Widget ngoài màn hình chính | Danh sách sự kiện | Chỉnh sửa sự kiện | Cài đặt |
+| Nền Đêm | Nền Ngày | Nền Mưa | Việc cần làm |
 | :---: | :---: | :---: | :---: |
-| ![Widget danh sách trên màn hình chính](docs/screenshots/1-widget.jpg) | ![Danh sách sự kiện](docs/screenshots/2-danh-sach.jpg) | ![Chỉnh sửa sự kiện, xem trước widget](docs/screenshots/3-chinh-sua.jpg) | ![Cài đặt giao diện](docs/screenshots/4-cai-dat.jpg) |
+| ![Trang chủ nền Đêm](docs/screenshots/trang-chu-dem.jpg) | ![Trang chủ nền Ngày](docs/screenshots/trang-chu-ngay.jpg) | ![Trang chủ nền Mưa](docs/screenshots/trang-chu-mua.jpg) | ![Trang Việc](docs/screenshots/viec.jpg) |
+
+![Widget Đêm, Ngày, Mưa, Kính lỏng, Legacy và Việc cần làm](docs/screenshots/widget.jpg)
+
+Hình chụp trên máy ảo với dữ liệu mẫu.
 
 ## Tải và cài đặt
 
 1. Mở trang [bản mới nhất](../../releases/latest) trên điện thoại.
 2. Ở mục **Assets**, bấm tệp `.apk` để tải về. Hai mục "Source code" là mã nguồn, không dùng để cài.
 3. Mở tệp vừa tải. Nếu Android hỏi, cho phép cài ứng dụng từ nguồn này.
-4. Bản mới cài đè lên bản cũ, giữ nguyên sự kiện và widget.
+4. Bản mới cài đè lên bản cũ, giữ nguyên sự kiện và widget. Đừng gỡ bản cũ trước: gỡ là mất dữ liệu.
 
-## Thêm widget ra màn hình chính
+## Hướng dẫn dùng
 
-1. Nhấn giữ vào chỗ trống trên màn hình chính → **Tiện ích / Widget** → **Daybound**.
-2. Chọn cỡ widget (từ 2×1 đến 4×4) rồi kéo ra màn hình.
-3. Chọn sự kiện và bố cục: một thẻ, nổi bật, chia đôi, lưới, danh sách, vòng tiến độ hoặc tối giản. Chế độ **Tự động** tự chọn theo kích thước.
-4. Kéo giãn widget để hiện nhiều hoặc ít sự kiện hơn. Chạm vào từng ô để mở đúng sự kiện.
+Bốn thẻ ở đáy màn hình: **Sự kiện**, **Việc**, **Widget**, **Cài đặt**. Nút **+** bên cạnh thêm đúng thứ của trang đang mở.
 
-## Tính năng
+### 1. Thêm sự kiện
 
-| Tính năng | Ở đâu trong app |
+| Nút + | Gõ nhanh một câu | Sửa sự kiện |
+| :---: | :---: | :---: |
+| ![Menu của nút cộng](docs/screenshots/nut-them.jpg) | ![Gõ nhanh một câu](docs/screenshots/go-mot-cau.jpg) | ![Màn sửa sự kiện](docs/screenshots/sua-su-kien.jpg) |
+
+- **Gõ nhanh một câu:** "họp mai 9h", "sinh nhật Lan 20/5", "giỗ ông 12/3 âm". App tự tách tên, ngày, giờ.
+- **Từ ghi chú:** dán danh sách từ Google Keep, Docs, Samsung Notes. Mỗi dòng thành một việc có hạn.
+- **Nhập từ lịch**, **Từ tệp hoặc ảnh QR:** lấy sự kiện có sẵn.
+- **Thêm sự kiện:** điền đủ chi tiết: màu, icon, ảnh, hoạ tiết, lặp lại, âm lịch, nhắc trước.
+
+Ở trang chủ, giữ một sự kiện để chia sẻ, ghi việc hoặc lưu trữ; vuốt sang trái ra nút nhanh.
+
+### 2. Việc cần làm
+
+| Trang Việc | Gõ một việc |
+| :---: | :---: |
+| ![Trang Việc xếp theo hạn](docs/screenshots/viec.jpg) | ![Gõ việc, app hiểu ngày và giờ](docs/screenshots/viec-go.jpg) |
+
+Vào thẻ **Việc**, chạm **+** rồi gõ. Việc này là **việc riêng**, không cần gắn với sự kiện nào.
+
+| Gõ | App hiểu |
 | --- | --- |
-| Đếm theo ngày, tuần, tháng, năm hoặc giờ, phút, giây | Chỉnh sửa → Định dạng |
-| Lặp lại theo giờ, ngày, tuần, tháng, năm, mỗi N lần | Chỉnh sửa → Lặp lại |
-| Nhiều mốc ngày trong một sự kiện | Chỉnh sửa → Nhiều mốc ngày |
-| 13 bảng màu, 9 kiểu gradient (chéo, dọc, ngang, toả tròn, màu đơn, ba màu, lưới màu, cực quang, xoay vòng), phối màu tự động, màu chữ, mã RGB/HEX | Chỉnh sửa → Màu |
-| Biểu tượng có sẵn hoặc **ảnh của bạn**, ảnh nền, 18 kiểu họa tiết (có Tết, Giáng sinh, sinh nhật, Trung thu) | Chỉnh sửa → Biểu tượng, Khung ảnh, Họa tiết |
-| Giao diện app Đen OLED, Xám hoặc Kính mờ, 6 màu nhấn, chỉnh độ mờ kính, xem trước trước khi chọn | Cài đặt → Giao diện |
-| 14 biểu tượng ứng dụng, chọn trong lưới xem trước, có Tem và Nhật thực | Cài đặt → Biểu tượng ứng dụng |
-| Tiếng Việt, English hoặc theo ngôn ngữ máy | Cài đặt → Ngôn ngữ |
-| Nền widget theo màu sự kiện, đen, xám, sáng, theo hệ thống, kính mờ (3 kiểu kính) hoặc màu tự chọn; chỉnh độ đậm, viền, 5 phông số cho từng widget | Cài đặt widget |
-| Nhắc khi đến hạn và nhắc trước nhiều mốc | Chỉnh sửa → Bật thông báo, Nhắc trước |
-| Bỏ qua thứ trong tuần hoặc ngày nghỉ khỏi số ngày đếm | Chỉnh sửa → Điều chỉnh bộ đếm |
-| Sau khi đến hạn: đếm tiếp, giữ 0, ẩn hoặc lưu trữ | Chỉnh sửa → Sau khi đến hạn |
-| Nhập sự kiện từ lịch Android, file hoặc ảnh QR | Nút ＋ → Nhập sự kiện |
-| Sao lưu và khôi phục toàn bộ (kèm ảnh), chia sẻ một sự kiện | Cài đặt → Nhập và sao lưu |
-| Tìm kiếm, sắp xếp, nhân bản, lưu trữ sự kiện | Màn hình chính và menu ••• |
+| gọi khách 19:00 | hôm nay lúc 19:00 (đã qua giờ thì là ngày mai) |
+| gửi báo cáo mai 8h30 | ngày mai, 08:30 |
+| họp nhóm thứ 6 3h | thứ Sáu, 15:00 |
+| ra sân bay 26/12 3h sáng | 26/12, 03:00 |
+| dọn bàn | hôm nay, không có giờ |
+
+- Hai nút ngay trên ô gõ cho thấy app hiểu ngày và giờ nào. Chạm vào để chọn bằng tay.
+- Dòng **Ghi chú** dưới tên việc có thể bỏ trống: bấm Enter là tạo việc luôn, gõ tiếp việc sau.
+- Tới giờ máy nhắc. Trên thông báo có nút **Đã xong**.
+- Giữ một việc để sửa, ghi chú, đổi hạn, đổi giờ hoặc xóa.
+- Việc chuẩn bị cho một ngày cụ thể: chạm **Việc cho một sự kiện**.
+- Để nhắc đúng từng phút, chạm dòng "Máy có thể báo trễ vài phút" và cho phép báo thức chính xác. Trong 90 phút trước giờ hẹn, thanh trạng thái có hình đồng hồ của máy.
+
+### 3. Widget
+
+<img src="docs/screenshots/trang-widget.jpg" alt="Trang Widget" width="280">
+
+1. Thẻ **Widget** → **Thêm widget**, hoặc giữ chỗ trống ngoài màn hình chính → **Tiện ích** → **Daybound**.
+2. Tám cỡ từ 2×1 đến 4×4, cộng widget **Việc cần làm** tích xong ngay ngoài màn hình chính.
+3. Chạm một widget trong thẻ **Widget** để đổi nền (Đêm, Ngày, Mưa, Legacy…), bố cục, chọn sự kiện.
+4. **Kính lỏng:** gạt công tắc để hình nền máy lộ qua widget, chọn 25, 50, 75 hoặc 100 %. Chữ và số vẫn nét.
+
+### 4. Cài đặt và các tính năng khác
+
+| Cài đặt | Khám phá tính năng | Ảnh động để chia sẻ |
+| :---: | :---: | :---: |
+| ![Cài đặt](docs/screenshots/cai-dat.jpg) | ![Trang Khám phá tính năng](docs/screenshots/kham-pha.jpg) | <img src="docs/screenshots/tem.gif" alt="Tem đếm ngược dạng ảnh động" width="260"> |
+
+**Cài đặt → Khám phá tính năng** liệt kê những việc app làm được, chạm dòng nào mở đúng chỗ đó. Đáng thử:
+
+- **Thời tiết:** trời của đúng ngày sự kiện, lấy từ Open-Meteo hai lần mỗi ngày (tắt sẵn).
+- **Tóm tắt buổi sáng:** sự kiện, việc và thời tiết trong ngày gộp thành một thông báo im lặng.
+- **Chỉ tính ngày làm việc:** bỏ thứ Bảy, Chủ nhật và ngày lễ.
+- **Mốc tròn:** báo khi đủ 100 ngày, 1 năm.
+- **Kế hoạch ôn:** chia bài theo ngày tới hôm thi, báo khi chậm.
+- **Ngày phép:** còn mấy ngày, nhắc trước khi hết hạn.
+- **Chia sẻ:** ảnh tem, ảnh động GIF, Story, mã QR.
+- **Đồng bộ lịch:** hai chiều với app Lịch của máy.
+- **Nhập và sao lưu:** một tệp chứa mọi sự kiện, việc và ảnh. Nên lưu trước khi đổi máy.
 
 ## Cách đếm ngày
 
 - Sự kiện cả ngày tính theo ngày lịch ở múi giờ của máy. Từ 07/12 đến 10/12 là 3 ngày.
 - Lặp tháng giữ ngày gốc: 31/01 → 28/02 → 31/03. Sự kiện 29/02 về ngày cuối tháng ở năm không nhuận.
-- Widget tự cập nhật theo lịch của hệ thống, không cần mở app.
+- Widget tự cập nhật, không cần mở app.
 
 ## Quyền ứng dụng
 
-- **Thông báo:** chỉ hỏi khi bạn bật nhắc nhở cho một sự kiện.
-- **Báo thức chính xác:** tùy chọn, giúp nhắc đúng giờ hơn. Chế độ tiết kiệm pin của máy vẫn có thể làm nhắc trễ một chút.
-- **Lịch:** chỉ hỏi khi bạn nhập sự kiện từ lịch. App chỉ đọc, không sửa lịch của bạn.
-- Ảnh và file sao lưu được chọn qua trình chọn tệp của Android. App không cần quyền Internet.
+App chỉ hỏi khi bạn dùng tới, từ chối thì phần còn lại vẫn chạy.
 
-## Có gì mới
+| Quyền | Để làm gì |
+| --- | --- |
+| Thông báo | Nhắc sự kiện và việc có giờ |
+| Báo thức chính xác | Nhắc đúng từng phút. Không cho phép thì có thể trễ vài phút |
+| Lịch | Nhập sự kiện từ lịch và đồng bộ hai chiều |
+| Vị trí gần đúng | Thời tiết. Có thể chọn thành phố thay thế |
+| Mạng | Chỉ dùng cho Thời tiết. App gửi vị trí làm tròn khoảng 11 km, không gửi gì khác |
+
+## Có gì mới ở 0.2.0
+
+- Việc riêng, việc có giờ và ghi chú, nhắc đúng giờ; widget Việc cần làm.
+- Vẽ lại mọi cỡ widget: mỗi hình dạng một phong cảnh, cảnh đổi dần theo thời gian còn lại.
+- Kính lỏng bốn mức; nền Legacy với icon và hoạ tiết riêng.
+- Thanh thẻ ở đáy, Cài đặt xoè tại chỗ, trang Khám phá tính năng.
+- Gõ nhanh một câu, nhập từ ghi chú, ảnh tem động.
+- Mở app và bấm mượt hơn, nhẹ RAM hơn.
 
 | Bản | Thay đổi |
 | --- | --- |
@@ -68,9 +124,9 @@ Chạy trên mọi điện thoại và máy tính bảng **Android 8.0 trở lê
 | 0.1.1 | Icon mới: vòng các ngày phát sáng xanh, đỏ, kem trên nền đen. |
 | 0.1.0 | Bản công khai đầu tiên: widget đếm ngược 8 cỡ, 7 bố cục, 13 bảng màu, gradient và hoa văn, sự kiện lặp lại, nhắc nhở, chia sẻ bằng mã QR, sao lưu và khôi phục, tiếng Anh và tiếng Việt. |
 
-## Dành cho nhà phát triển
+## Dựng từ mã nguồn
 
-Ứng dụng viết bằng Kotlin với Android View gốc, chỉ dùng thêm ZXing để đọc mã QR. Yêu cầu JDK 21, Android SDK 36; min SDK 26.
+Kotlin, Android View gốc; phần tính ngày nằm trong module `shared`. Cần JDK 21 và Android SDK 36, chạy từ Android 8.0 (API 26).
 
 ```bash
 ./gradlew assembleDebug testDebugUnitTest lintDebug
@@ -78,4 +134,4 @@ Chạy trên mọi điện thoại và máy tính bảng **Android 8.0 trở lê
 
 ## Giấy phép
 
-Bản quyền © 2026 dohoang2004. Bảo lưu mọi quyền. Xem [LICENSE](LICENSE) về điều khoản sử dụng và [NOTICE](NOTICE) về phần mềm bên thứ ba.
+© 2026 dohoang2004. Bảo lưu mọi quyền. Điều khoản dùng ở [LICENSE](LICENSE), phần mềm của bên thứ ba ở [NOTICE](NOTICE).

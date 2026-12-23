@@ -1,4 +1,5 @@
-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" tools:ignore="MonochromeLauncherIcon">
-    <background android:drawable="@drawable/icon_bg_aurora" />
-    <foreground android:drawable="@drawable/icon_foreground_aurora" />
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/icon_eclipse" />
+    <foreground android:drawable="@android:color/transparent" />
+    <monochrome android:drawable="@drawable/icon_mono" />
 </adaptive-icon>

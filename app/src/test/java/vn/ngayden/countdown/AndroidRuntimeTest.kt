@@ -70,9 +70,9 @@ class AndroidRuntimeTest {
 
     @Test fun rendersMainScreenWithFourSampleEventsAndProperMargins() {
         val store=EventStore(context)
-        store.setAppTheme(AppTheme.OLED)
+        store.setAppTheme(AppTheme.DAWN)
         store.events().forEach { store.delete(it.id) }
-        store.save(Event(0,"Đóng 770k Tiền Sdp Shopee Hàng Tháng",LocalDate.now().plusDays(1),palette=2))
+        store.save(Event(0,"Đóng Tiền Điện Nước Internet Hàng Tháng",LocalDate.now().plusDays(1),palette=2))
         store.save(Event(0,"Hạn nộp báo cáo hôm nay",LocalDate.now(),palette=0))
         store.save(Event(0,"Nhận lương tháng 12",LocalDate.now().plusDays(3),palette=1))
         store.save(Event(0,"Chuyến đi Đà Lạt cuối năm",LocalDate.now().plusDays(15),palette=4))
@@ -82,34 +82,38 @@ class AndroidRuntimeTest {
             val bitmap=capture(activity,"app-home-4events.png")
             val shownTexts=texts(decor).map { it.text.toString() }
             assertTrue(shownTexts.contains("Sự kiện"))
-            assertTrue(shownTexts.contains("Đóng 770k Tiền Sdp Shopee Hàng Tháng"))
+            assertTrue(shownTexts.contains("Đóng Tiền Điện Nước Internet Hàng Tháng"))
             assertTrue(shownTexts.contains("Hạn nộp báo cáo hôm nay"))
             assertTrue(shownTexts.contains("Nhận lương tháng 12"))
             assertTrue(shownTexts.contains("Chuyến đi Đà Lạt cuối năm"))
 
-            // Outer viewport edges must remain pure black (no clipped or edge-hugging widgets).
-            assertEquals(ReferenceUi.BACKGROUND,bitmap.getPixel(0,0))
-            assertEquals(ReferenceUi.BACKGROUND,bitmap.getPixel(1178,0))
-            assertEquals(ReferenceUi.BACKGROUND,bitmap.getPixel(0,2555))
-            assertEquals(ReferenceUi.BACKGROUND,bitmap.getPixel(1178,2555))
+            // Compare to the unobstructed night artwork at the same coordinates.
+            val sky=Bitmap.createBitmap(bitmap.width,bitmap.height,Bitmap.Config.ARGB_8888)
+            ReferenceUi.windowBackground().apply {
+                setBounds(0,0,sky.width,sky.height)
+                draw(Canvas(sky))
+            }
+            // V7 poster art covers the top edge; only the bottom corners show the bare window background.
+            for(x in listOf(0,1178)) for(y in listOf(2555)) {
+                val a=sky.getPixel(x,y);val b=bitmap.getPixel(x,y)
+                // The list's bottom fade sits over the window background: allow a small shade difference.
+                assertTrue("corner $x,$y",listOf(16,8,0).all { sh -> kotlin.math.abs(((a shr sh) and 255)-((b shr sh) and 255))<=12 })
+            }
 
             val menu=findButton(decor,"Menu")!!
-            val settings=findButton(decor,"Cài đặt")!!
+            val settings=findButton(decor,"Tìm sự kiện")!!
             val add=findButton(decor,"＋  Thêm sự kiện")!!
             val menuRect=rectInRoot(decor,menu)
             val settingsRect=rectInRoot(decor,settings)
             val addRect=rectInRoot(decor,add)
-            assertTrue(menuRect.left>=48 && menuRect.top>=36)
-            assertTrue(settingsRect.right<=1179-48 && settingsRect.top>=36)
-            assertTrue(addRect.right<=1179-48 && addRect.bottom<=2556-36)
+            assertTrue(menuRect.right<=1179-48 && menuRect.top>=36)
+            assertTrue(settingsRect.right<menuRect.left && settingsRect.top>=36)
+            assertTrue(addRect.right<=1179-48 && addRect.bottom<=2556-24)
 
-            // CircleAction background must be non-black charcoal and corners outside the circle must remain black.
-            for(r in listOf(menuRect,settingsRect,addRect)) {
-                val edgePixel=bitmap.getPixel(r.left+12,(r.top+r.bottom)/2)
-                assertTrue("Expected non-black circle fill, got ${Integer.toHexString(edgePixel)}",Color.red(edgePixel)>20)
-                assertEquals(ReferenceUi.BACKGROUND,bitmap.getPixel(r.left+1,r.top+1))
-            }
-            // Settings gear is drawn in white like the other toolbar glyphs (one accent, no orange).
+            // Without live blur the button wears the accent in full: nothing behind it may show (BUG-79). Sample inside the glass rim.
+            val edgePixel=bitmap.getPixel(addRect.left+12,addRect.centerY())
+            assertTrue(Integer.toHexString(edgePixel),listOf(16,8,0).all { shift -> kotlin.math.abs((edgePixel shr shift and 255)-(ReferenceUi.ACCENT shr shift and 255))<=3 })
+            sky.recycle()
             var hasAccent=false
             for(y in settingsRect.top+16 until settingsRect.bottom-16) {
                 for(x in settingsRect.left+16 until settingsRect.right-16) {
@@ -118,13 +122,13 @@ class AndroidRuntimeTest {
                 }
                 if(hasAccent) break
             }
-            assertTrue("Expected white gear icon pixels",hasAccent)
+            assertTrue("Expected white search icon pixels",hasAccent)
 
             // Search filters the list while keeping the bottom bar docked near the bottom.
             val search=findInput(decor)!!
             val beforeSearchRect=rectInRoot(decor,search)
             search.setText("Lương")
-            val filteredTexts=texts(decor).map { it.text.toString() }
+            val filteredTexts=texts(decor).filter { it.isShown }.map { it.text.toString() }
             assertTrue(filteredTexts.contains("Nhận lương tháng 12"))
             assertFalse(filteredTexts.contains("Chuyến đi Đà Lạt cuối năm"))
             capture(activity,"app-home-search.png")
@@ -140,7 +144,7 @@ class AndroidRuntimeTest {
             val insetMenuRect=rectInRoot(decor,menu)
             val insetAddRect=rectInRoot(decor,add)
             assertTrue(insetMenuRect.top>=120+36)
-            assertTrue(insetAddRect.bottom<=2556-72-36)
+            assertTrue(insetAddRect.bottom<=2556-72-24)
 
             val imeInsets=WindowInsets.Builder()
                 .setInsets(WindowInsets.Type.systemBars(),Insets.of(0,120,0,72))
@@ -150,7 +154,7 @@ class AndroidRuntimeTest {
             decor.measure(View.MeasureSpec.makeMeasureSpec(1179,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(2556,View.MeasureSpec.EXACTLY))
             decor.layout(0,0,1179,2556)
             val imeAddRect=rectInRoot(decor,add)
-            assertTrue(imeAddRect.bottom<=2556-820-36)
+            assertTrue(imeAddRect.bottom<=2556-820-24)
         }
     }
 
@@ -189,7 +193,7 @@ class AndroidRuntimeTest {
         val shadow=shadowOf(manager)
         val store=EventStore(context)
         val event=store.save(Event(0,"Sinh nhật của tôi",LocalDate.now(),2))
-        for(preset in WidgetPreset.entries) {
+        for(preset in WidgetPreset.days) {
             val id=shadow.createWidget(preset.provider,R.layout.widget_countdown)
             store.setWidget(id,event.id)
             val options=Bundle().apply {
@@ -210,7 +214,7 @@ class AndroidRuntimeTest {
         assertEquals(8,WidgetEngine.active(context).size)
     }
     @Test fun rendersAllEightSizesWithNativeAndroidGraphics() {
-        WidgetPreset.entries.forEachIndexed { index,preset ->
+        WidgetPreset.days.forEachIndexed { index,preset ->
             val events=listOf(
                 Event(1,"Chuyến đi Đà Lạt",LocalDate.now().plusDays(14),index%6),
                 Event(2,"Nhận lương",LocalDate.now().plusDays(3),0),

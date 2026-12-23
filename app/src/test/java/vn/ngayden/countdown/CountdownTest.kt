@@ -10,6 +10,33 @@ import org.junit.Test
 class CountdownTest {
     private fun clock(instant: String, zone: String = "Asia/Ho_Chi_Minh") = Clock.fixed(Instant.parse(instant), ZoneId.of(zone))
 
+    @Test fun posterPicksOneUnitAcrossMidnightAndNeverShowsZeroHours() {
+        val now=clock("2026-12-21T16:45:00Z")
+        fun timed(seconds:Long):Event {
+            val target=now.instant().plusSeconds(seconds).atZone(now.zone)
+            return Event(1,"A",target.toLocalDate(),time=target.toLocalTime())
+        }
+        for(seconds in listOf(30L,60L,420L,2100L,3599L)) {
+            val part=requireNotNull(posterTimeLeft(timed(seconds),now))
+            assertEquals(CountUnit.MINUTES,part.unit)
+            assertEquals((seconds/60).coerceAtLeast(1).toString(),part.text)
+        }
+        assertEquals(CountUnit.HOURS,posterTimeLeft(timed(3600),now)?.unit)
+        assertNull(posterTimeLeft(timed(-60),now))
+        assertNull(posterTimeLeft(timed(120).copy(time=null),now))
+        assertEquals(CountUnit.HOURS,posterTimeLeft(timed(-3600).copy(repeat=RepeatUnit.DAYS),now)?.unit)
+    }
+
+    @Test fun weeksOnlyShortWaitShowsDaysAndHeroSpeaksDays() {
+        val c = clock("2026-12-07T06:00:00Z")
+        val e = Event(1, "Thi", LocalDate.parse("2026-12-13"), display = DisplayMode.CUSTOM, units = setOf(CountUnit.WEEKS))
+        val parts = Countdown.components(e, c)
+        assertEquals(1, parts.size); assertEquals(CountUnit.DAYS, parts[0].unit); assertEquals(6L, parts[0].value)
+        val twoWeeks = e.copy(date = LocalDate.parse("2026-12-21"))
+        assertEquals(CountUnit.WEEKS, Countdown.components(twoWeeks, c)[0].unit)
+        val auto = Event(2, "Xa", LocalDate.parse("2027-12-07"))
+        assertTrue(Countdown.describeDays(auto, c).contains("365"))
+    }
     @Test fun countsCalendarDaysFromVietnam() {
         val c = clock("2026-12-07T06:00:00Z")
         assertEquals(3, Countdown.daysUntil(LocalDate.parse("2026-12-10"), c))

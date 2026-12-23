@@ -8,11 +8,20 @@ import android.os.Handler
 import android.os.Looper
 
 /** Loads the chosen language before any screen, widget or reminder builds text. */
-class App:Application() {
+open class App:Application() {
     companion object {
         const val NHA_NEN_MS=45_000L
         const val NHA_NEN_LOW_MS=15_000L
+        /** Goes up whenever something the user can see was saved. A screen that comes back to the same number has nothing to rebuild. */
+        internal var changes=0
+            private set
         internal fun releaseDelayMs():Long = if(DeviceTier.low) NHA_NEN_LOW_MS else NHA_NEN_MS
+    }
+    private var night=0
+    private val notes=setOf("minute_pending","last_full_refresh_day","cal_map","cal_sync_last_time","cal_sync_last_count","painted")
+    // Held here: the preferences keep only a weak hold on it. What widgets, the calendar and the weather note for themselves does not count.
+    private val saved=android.content.SharedPreferences.OnSharedPreferenceChangeListener { _,key ->
+        if(key==null || !key.endsWith("_diag") && !key.endsWith("_sizes") && key !in notes) changes++
     }
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     private val alive=mutableSetOf<Activity>()
@@ -28,6 +37,9 @@ class App:Application() {
         super.onCreate()
         DeviceTier.init(this)
         Lang.load(this)
+        Weather.load(this)
+        EventStore(this).loadUnits()
+        for(name in listOf("ngayden_v1","weather")) getSharedPreferences(name,MODE_PRIVATE).registerOnSharedPreferenceChangeListener(saved)
         registerActivityLifecycleCallbacks(object:ActivityLifecycleCallbacks {
             override fun onActivityCreated(activity:Activity,state:Bundle?) { alive.add(activity) }
             override fun onActivityStarted(activity:Activity) {
@@ -39,6 +51,7 @@ class App:Application() {
             override fun onActivityStopped(activity:Activity) {
                 started=(started-1).coerceAtLeast(0)
                 if(started==0) {
+                    AppAppearance.commit(activity.applicationContext)
                     mainHandler.removeCallbacks(releaseWhenIdle)
                     mainHandler.postDelayed(releaseWhenIdle,releaseDelayMs())
                 }
@@ -50,12 +63,20 @@ class App:Application() {
             }
         })
     }
-    override fun onConfigurationChanged(newConfig:android.content.res.Configuration) { super.onConfigurationChanged(newConfig);Lang.load(this) }
+    override fun onConfigurationChanged(newConfig:android.content.res.Configuration) { 
+        super.onConfigurationChanged(newConfig);Lang.load(this)
+        val mode=newConfig.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
+        if(night!=mode && EventStore(this).let { it.appTheme()==AppTheme.SYSTEM || it.legacyCard()==0 }) WidgetEngine.refreshSoon(this,"Đổi sáng tối")
+        night=mode
+    }
     override fun onTrimMemory(level:Int) {
         super.onTrimMemory(level)
         if(level>=ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
             PhotoStorage.clearCache()
             ReferenceUi.dropShots()
+            V7PosterView.clearSkies()
+            ReferenceUi.clearPreviews()
+            DawnArt.clearCache()
         }
     }
 }

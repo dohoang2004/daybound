@@ -1,0 +1,6 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/clock_host" android:layout_width="match_parent" android:layout_height="match_parent">
+    <Chronometer android:id="@+id/widget_clock" android:layout_width="match_parent"
+        android:layout_height="match_parent" android:fontFamily="sans-serif" android:textStyle="bold"
+        android:gravity="start|center_vertical" android:fontFeatureSettings="tnum" android:includeFontPadding="false" android:singleLine="true" />
+</FrameLayout>

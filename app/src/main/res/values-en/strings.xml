@@ -10,6 +10,14 @@
     <string name="widget_3x3">Coming up</string>
     <string name="widget_3x4">Vertical list</string>
     <string name="widget_4x4">Overview board</string>
+    <string name="widget_tasks">To do</string>
+    <string name="widget_tasks_description">Tick tasks off right on the home screen.</string>
     <string name="widget_loading">Preparing events…</string>
     <string name="shortcut_widget_settings">Widget settings</string>
+    <string name="tile_add_day">Add day</string>
+    <string name="shortcut_add_event">Add event</string>
+    <string name="shortcut_search_events">Search events</string>
+    <plurals name="tile_subtitle_days"><item quantity="one">%2$d day · %1$s</item><item quantity="other">%2$d days · %1$s</item></plurals>
+    <string name="tile_subtitle_today">Today · %1$s</string>
+    <string name="count_tasks">Count down to this</string>
 </resources>

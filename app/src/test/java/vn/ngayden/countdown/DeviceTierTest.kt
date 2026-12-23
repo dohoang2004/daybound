@@ -46,16 +46,13 @@ class DeviceTierTest {
         ReferenceUi.dropShots()
     }
 
-    @Test fun glassPanelsWithoutBlurAreOpaqueSoTheScreenBehindNeverShowsThrough() {
+    @Test fun savedGlassPreferenceKeepsBasePanelOpaqueWithoutBlur() {
         DeviceTier.override=true
-        EventStore(context).setAppTheme(AppTheme.GLASS)
+        EventStore(context).setAppTheme(AppTheme.LIGHT)
         Robolectric.buildActivity(EventEditorActivity::class.java).setup().use { controller ->
             val activity=controller.get()
-            assertFalse(ReferenceUi.canBlur(activity.window))
             val panel=ReferenceUi.panelBackground(activity,activity.window) as android.graphics.drawable.GradientDrawable
-            val colors=panel.colors
-            assertNotNull("Fallback must be the glass gradient",colors)
-            assertTrue("Every stop must be opaque",colors!!.all { android.graphics.Color.alpha(it)==255 })
+            assertEquals(255,android.graphics.Color.alpha(panel.color!!.defaultColor))
         }
     }
 
@@ -75,7 +72,6 @@ class DeviceTierTest {
             assertTrue("Must finish after 15s on low-end",activity.isFinishing)
         }
 
-        EventStore(context).setAppTheme(AppTheme.GLASS)
         Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
             val activity=controller.get()
             val decor=activity.window.decorView as FrameLayout
@@ -157,6 +153,7 @@ class DeviceTierTest {
 
             val card=views(decor).first { it.tag=="editor_preview_card" } as ViewGroup
             val squareImage=card.getChildAt(0) as ImageView
+            awaitArtwork()
             val squareBmp=(squareImage.drawable as BitmapDrawable).bitmap
             val viewPixels=squareImage.width*squareImage.height
             assertEquals(viewPixels,activity.previewPixels(squareImage,200f,200f))
@@ -168,4 +165,11 @@ class DeviceTierTest {
             assertTrue("Live seconds ticker must keep refreshing preview",activity.previewRenderCount>beforeTick)
         }
     }
+}
+
+internal fun awaitArtwork() {
+    val main=org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+    main.idle()
+    ArtworkQueue.worker.submit {}.get(10,java.util.concurrent.TimeUnit.SECONDS)
+    main.idle()
 }

@@ -59,7 +59,7 @@ class DeviceSmokeTest {
 
     @Test fun rendersEveryPresetIncludingTodayAndPast() {
         val dates=listOf(LocalDate.now(),LocalDate.now().plusDays(14),LocalDate.now().minusDays(2))
-        WidgetPreset.entries.forEachIndexed { index,preset ->
+        WidgetPreset.days.forEachIndexed { index,preset ->
             val events=dates.mapIndexed { i,date -> Event((i+1).toLong(),if(i==0) "Một sự kiện có tên tiếng Việt khá dài" else "Ngày đặc biệt ${i+1}",date,index%6) }
             val bitmap=WidgetRenderer.render(events,preset.columns*72f-16,preset.rows*72f-16)
             assertTrue(bitmap.width>0 && bitmap.height>0)
@@ -73,7 +73,7 @@ class DeviceSmokeTest {
         val manager=AppWidgetManager.getInstance(context)
         val installed=manager.installedProviders.filter { it.provider.packageName==context.packageName }
         assertEquals(8,installed.size)
-        WidgetPreset.entries.forEach { preset -> assertTrue(installed.any { it.provider==ComponentName(context,preset.provider) }) }
+        WidgetPreset.days.forEach { preset -> assertTrue(installed.any { it.provider==ComponentName(context,preset.provider) }) }
         val store=EventStore(context)
         val e=store.save(Event(0,"Lưu dữ liệu thử",LocalDate.now().plusDays(3)))
         try {

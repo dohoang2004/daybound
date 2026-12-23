@@ -23,6 +23,10 @@ class LanguageTest {
     private fun english(on:Boolean) { EventStore(context).setLanguage(if(on) "en" else "vi");Lang.load(context) }
     private fun views(root:View):List<View> = listOf(root)+if(root is ViewGroup) (0 until root.childCount).flatMap { views(root.getChildAt(it)) } else emptyList()
     private fun slots(text:String)=Regex("%[0-9]*[sd]").findAll(text).count()
+    @Test fun searchWithoutAccentsFindsAccentedNames() {
+        assertTrue(Lang.finds("Họp tổ","hop to"));assertTrue(Lang.finds("Đi Đà Lạt","da l"));assertTrue(Lang.finds("Thử","thu"))
+        assertTrue(Lang.finds("Thử","thử"));assertFalse(Lang.finds("Thu tiền","thử"));assertFalse(Lang.finds("Họp","hat"))
+    }
     @Before fun clear() { context.getSharedPreferences("ngayden_v1",Context.MODE_PRIVATE).edit().clear().commit();Lang.load(context) }
     @After fun back() = english(false)
 

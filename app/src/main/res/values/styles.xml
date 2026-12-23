@@ -12,6 +12,15 @@
         <item name="android:windowIsTranslucent">true</item><item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowAnimationStyle">@style/ReferenceActivityAnimation</item>
     </style>
+    <style name="QuickAddTheme" parent="EditorTheme">
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:statusBarColor">@android:color/transparent</item><item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <!-- A switch that brings no pictures of its own: ReferenceUi.buildSwitch draws it. -->
+    <style name="BareSwitch">
+        <item name="android:thumb">@null</item><item name="android:track">@null</item><item name="android:background">@null</item>
+        <item name="android:clickable">true</item><item name="android:focusable">true</item><item name="android:gravity">center_vertical|start</item>
+    </style>
     <style name="ReferenceActivityAnimation">
         <item name="android:activityOpenEnterAnimation">@anim/reference_sheet_enter</item><item name="android:activityOpenExitAnimation">@anim/reference_stay</item>
         <item name="android:activityCloseEnterAnimation">@anim/reference_stay</item><item name="android:activityCloseExitAnimation">@anim/reference_sheet_exit</item>

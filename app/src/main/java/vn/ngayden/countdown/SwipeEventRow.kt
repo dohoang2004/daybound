@@ -26,6 +26,8 @@ class SwipeEventRow(
     private val surfaceColor:Int=ReferenceUi.SURFACE,
     revealColor:Int=ReferenceUi.BACKGROUND,
     private val onOpen:(SwipeEventRow)->Unit={},
+    /** A long press; without it the row shows the buttons of a swipe. */
+    private val onHold:((SwipeEventRow)->Unit)?=null,
     private val onTap:()->Unit
 ):FrameLayout(context) {
     data class Action(val title:String,val icon:String,val color:Int,val action:()->Unit)
@@ -61,7 +63,7 @@ class SwipeEventRow(
         foreground.setBackgroundColor(surfaceColor)
         foreground.isClickable=true
         foreground.setOnClickListener { if(isRevealed || foreground.translationX!=0f) close() else onTap() }
-        foreground.setOnLongClickListener { reveal();true }
+        foreground.setOnLongClickListener { if(onHold!=null) onHold(this) else reveal();true }
         addView(foreground,LayoutParams(-1,-1))
         minimumHeight=dp(64)
     }

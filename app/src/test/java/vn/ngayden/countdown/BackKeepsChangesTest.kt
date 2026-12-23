@@ -206,9 +206,7 @@ class BackKeepsChangesTest {
 
         Robolectric.buildActivity(WidgetConfigureActivity::class.java,Intent(context,WidgetConfigureActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id)).setup().use { controller ->
             val activity=controller.get()
-            views(activity.window.decorView).filterIsInstance<ReferenceRow>().first { it.text.toString().startsWith(tr("Viền")) }.performClick()
-            shadowOf(Looper.getMainLooper()).idle()
-            views(ShadowDialog.getLatestDialog().window!!.decorView).filterIsInstance<ReferenceRow>().first { it.text.toString().startsWith(WidgetBorder.THIN.label) }.performClick()
+            choice(openFold(views(activity.window.decorView).filterIsInstance<LineRow>().first { it.title==tr("Viền") }),WidgetBorder.THIN.label).performClick()
             shadowOf(Looper.getMainLooper()).idle()
             @Suppress("DEPRECATION") activity.onBackPressed()
             assertTrue(activity.isFinishing)
@@ -218,9 +216,7 @@ class BackKeepsChangesTest {
 
         Robolectric.buildActivity(WidgetConfigureActivity::class.java,Intent(context,WidgetConfigureActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id)).setup().use { controller ->
             val activity=controller.get()
-            views(activity.window.decorView).filterIsInstance<ReferenceRow>().first { it.text.toString().startsWith(tr("Viền")) }.performClick()
-            shadowOf(Looper.getMainLooper()).idle()
-            views(ShadowDialog.getLatestDialog().window!!.decorView).filterIsInstance<ReferenceRow>().first { it.text.toString().startsWith(WidgetBorder.NONE.label) }.performClick()
+            choice(openFold(views(activity.window.decorView).filterIsInstance<LineRow>().first { it.title==tr("Viền") }),WidgetBorder.NONE.label).performClick()
             shadowOf(Looper.getMainLooper()).idle()
             click(activity.window.decorView,tr("Hủy"))
             assertTrue(activity.isFinishing)
@@ -265,12 +261,11 @@ class BackKeepsChangesTest {
             val activity=controller.get()
             click(activity.window.decorView,tr("Cài đặt"))
             shadowOf(Looper.getMainLooper()).idle()
-            val settings=ShadowDialog.getLatestDialog()
-            click(settings.window!!.decorView,tr("Mặc định cho sự kiện mới"))
+            click(openTab(activity),tr("Cài đặt chung"))
             shadowOf(Looper.getMainLooper()).idle()
-            val defaults=ShadowDialog.getLatestDialog()
+            val defaults=openFold(openTab(activity),"settings_defaults")
 
-            click(defaults.window!!.decorView,tr("Nhắc trước"))
+            click(defaults,tr("Nhắc trước"))
             shadowOf(Looper.getMainLooper()).idle()
             val reminders=ShadowDialog.getLatestDialog()
             views(reminders.window!!.decorView).filterIsInstance<CheckBox>().first { it.text.toString()==tr("1 ngày") }.isChecked=true
@@ -278,13 +273,13 @@ class BackKeepsChangesTest {
             assertFalse(reminders.isShowing)
             assertEquals(listOf(86400L),EventStore(context).defaults().reminders)
 
-            click(defaults.window!!.decorView,tr("Điều chỉnh đếm"))
+            click(defaults,tr("Điều chỉnh đếm"))
             shadowOf(Looper.getMainLooper()).idle()
             val modifiers=ShadowDialog.getLatestDialog()
             val addRow=views(modifiers.window!!.decorView).filterIsInstance<ReferenceRow>().first { it.text.toString()==tr("Thêm ngày") }
             assertEquals("+",addRow.leadingIcon)
             assertFalse(addRow.text.toString().contains("＋"))
-            modifiers.dismiss();defaults.dismiss();settings.dismiss();settle()
+            modifiers.dismiss();settle()
         }
     }
 }

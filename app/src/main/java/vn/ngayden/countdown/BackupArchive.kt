@@ -7,8 +7,13 @@ import org.json.JSONObject
 import java.util.UUID
 
 object BackupArchive {
-    fun export(context:Context,events:List<Event> = EventStore(context).events()):String {
+    fun export(context:Context,events:List<Event> = EventStore(context).events(),includeLeave:Boolean=true):String {
         val root=JSONObject().put("app","NgayDen").put("schema",2).put("events",org.json.JSONArray(events.map { EventCodec.encode(it) }))
+        if(includeLeave) {
+            EventStore(context).inbox().checklist.let { if(it.isNotEmpty()) root.put("tasks",EventCodec.encodeChecklist(it)) }
+            val leave=EventStore(context).leaveConfig()
+            if(leave.enabled || leave.entries.isNotEmpty()) root.put("leave",LeaveTracker.encode(leave))
+        }
         val photos=JSONObject();var total=0
         events.flatMap { listOf(it.photo,it.iconImage) }.filter { it.isNotBlank() }.distinct().forEach { name ->
             PhotoStorage.file(context,name)?.takeIf { it.exists() }?.let { file ->

@@ -9,8 +9,8 @@ android {
         applicationId = "vn.ngayden.countdown"
         minSdk = 26
         targetSdk = 36
-        versionCode = 34
-        versionName = "0.1.3"
+        versionCode = 35
+        versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     // Official key lives outside the repo (tools/new-release-key.ps1); without it the release falls back to the debug key.
@@ -37,11 +37,12 @@ android {
         // -PofficialDebug: debug build with the official key, to move app data onto a release install.
         if (project.hasProperty("officialDebug")) getByName("debug") { signingConfig = signingConfigs.findByName("official") }
     }
-    testOptions { unitTests { isIncludeAndroidResources = true } }
+    testOptions { unitTests { isIncludeAndroidResources = true; all { it.maxParallelForks = 7 } } }
     lint { abortOnError = true }
 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 dependencies {
+    implementation(project(":shared"))
     implementation("com.google.zxing:core:3.5.3")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.16.1")

@@ -76,7 +76,7 @@ class MainFlowRegressionTest {
     }
 
     @Test fun swipeTracksFingerAndCancellationRestoresForeground() {
-        EventStore(context).apply { setAppTheme(AppTheme.OLED);save(Event(0,"Vuốt sự kiện",LocalDate.now().plusDays(20))) }
+        EventStore(context).apply { setAppTheme(AppTheme.DAWN);setHomeStyle(HomeStyle.CALENDAR);save(Event(0,"Vuốt sự kiện",LocalDate.now().plusDays(20))) }
         Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
             val root=controller.get().window.decorView
             layout(root)
@@ -94,7 +94,7 @@ class MainFlowRegressionTest {
     }
 
     @Test fun actionTapOffersCancelOrArchiveInsteadWithoutDeleting() {
-        val store=EventStore(context).apply { setAppTheme(AppTheme.OLED) }
+        val store=EventStore(context).apply { setAppTheme(AppTheme.DAWN) }
         val event=store.save(Event(0,"Giữ sự kiện",LocalDate.now().plusDays(20)))
         Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
             val root=controller.get().window.decorView;layout(root)
@@ -107,13 +107,13 @@ class MainFlowRegressionTest {
             button(latest().window!!.decorView,"Lưu trữ thay thế").performClick()
             assertTrue(EventStore(context).events().first { it.id==event.id }.archived)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400)) // the row shrinks away first
-            assertFalse(views(root).filterIsInstance<TextView>().any { it.text.toString()==event.title })
+            assertFalse(views(root).filterIsInstance<TextView>().any { it.isShown && it.text.toString()==event.title }) // the pages behind catch up when they are opened
         }
     }
 
     @Test fun openingAnotherRowClosesTheFirstAndForegroundTapOnlyCloses() {
         EventStore(context).apply {
-            setAppTheme(AppTheme.OLED)
+            setAppTheme(AppTheme.DAWN)
             save(Event(0,"Một",LocalDate.now().plusDays(2)))
             save(Event(0,"Hai",LocalDate.now().plusDays(3)))
         }
@@ -131,7 +131,7 @@ class MainFlowRegressionTest {
     }
 
     @Test fun calendarSheetHomeShowsHeroCardTapLongPressAndHidesWhenEmpty() {
-        val store=EventStore(context).apply { setAppTheme(AppTheme.OLED) }
+        val store=EventStore(context).apply { setAppTheme(AppTheme.DAWN);setHomeStyle(HomeStyle.CALENDAR) }
         store.events().forEach { store.delete(it.id) }
         val nearest=store.save(Event(0,"Credit card payment due",LocalDate.now().plusDays(5),repeat=RepeatUnit.MONTHS))
         store.save(Event(0,"Giáng sinh",LocalDate.now().plusDays(9)))
@@ -180,12 +180,12 @@ class MainFlowRegressionTest {
         val intent=Intent(context,EventEditorActivity::class.java).putExtra("event_id",nearest.id)
         Robolectric.buildActivity(EventEditorActivity::class.java,intent).setup().use { controller ->
             val root=controller.get().window.decorView;layout(root)
-            assertNotNull("Editor preview in Magazine mode must render editor_magazine_card",views(root).firstOrNull { it.tag=="editor_magazine_card" })
+            assertNotNull("Editor preview in Magazine mode must render editor_preview_card",views(root).firstOrNull { it.tag=="editor_preview_card" })
         }
     }
 
     @Test fun dotsHomeAndEditorPreviewRenderDotGridAndSmallDotRows() {
-        val store=EventStore(context).apply { setHomeStyle(HomeStyle.DOTS);setAppTheme(AppTheme.OLED) }
+        val store=EventStore(context).apply { setHomeStyle(HomeStyle.DOTS);setAppTheme(AppTheme.DAWN) }
         store.events().forEach { store.delete(it.id) }
         val nearest=store.save(Event(0,"Hạn thẻ tín dụng",LocalDate.now().plusDays(5),repeat=RepeatUnit.MONTHS))
         val upcoming=store.save(Event(0,"Tết Đinh Mùi",LocalDate.now().plusDays(75),palette=4))
@@ -206,7 +206,7 @@ class MainFlowRegressionTest {
         val intent=Intent(context,EventEditorActivity::class.java).putExtra("event_id",nearest.id)
         Robolectric.buildActivity(EventEditorActivity::class.java,intent).setup().use { controller ->
             val root=controller.get().window.decorView;layout(root)
-            assertNotNull("Editor preview in Dots mode must render editor_dots_card",views(root).firstOrNull { it.tag=="editor_dots_card" })
+            assertNotNull("Editor preview in Dots mode must render editor_preview_card",views(root).firstOrNull { it.tag=="editor_preview_card" })
         }
     }
 
@@ -261,7 +261,8 @@ class MainFlowRegressionTest {
         Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
             val root=controller.get().window.decorView;layout(root)
             button(root,"Cài đặt").performClick()
-            button(latest().window!!.decorView,"Đã lưu trữ").performClick()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400));button(root,"Cài đặt chung").performClick()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600));button(root,"Đã lưu trữ").performClick()
             val archive=latest().window!!.decorView;layout(archive)
             val row=views(archive).filterIsInstance<SwipeEventRow>().single { it.foreground.contentDescription==e.title }
             row.reveal(false);button(row,"Khôi phục").performClick()

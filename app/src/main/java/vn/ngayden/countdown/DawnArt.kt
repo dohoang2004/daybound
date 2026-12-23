@@ -22,21 +22,21 @@ import kotlin.random.Random
 
 /** Shared procedural renderer and visual motifs for the Dawn ("Bình minh — Đĩa lệch") theme. */
 object DawnArt {
-    const val BG = 0xFF050507.toInt()
+    const val BG = 0xFF060608.toInt()
     const val BLUE = 0xFF2F6BFF.toInt()
     const val ORANGE = 0xFFFF4A2A.toInt()
     const val CREAM = 0xFFFFE9D6.toInt()
     const val STAR_CREAM = 0xFFFFF4EA.toInt()
     const val PAPER_CREAM = 0xFFF5F4F1.toInt()
-    const val MUTED = 0xFF9A9AA2.toInt()
+    const val MUTED = 0xFF8E8C96.toInt()
     const val ACCENT_SOLID = 0xFFFF6A3D.toInt()
     // Blue -> orange -> warm peach (never purple).
     val ACCENT_GRADIENT = intArrayOf(BLUE, ORANGE, 0xFFFFB38A.toInt())
-    val CARD_BG = Color.argb(235, 0x12, 0x12, 0x16)
-    val CARD_ELEVATED = Color.argb(238, 0x14, 0x14, 0x1A)
-    val CARD_STROKE = Color.argb(26, 255, 255, 255)
-    val SURFACE = Color.rgb(0x09, 0x09, 0x0D)
-    val CONTROL = Color.argb(228, 0x16, 0x16, 0x1C)
+    const val CARD_BG = 0xFF121216.toInt()
+    const val CARD_ELEVATED = 0xFF141418.toInt()
+    const val CARD_STROKE = 0x14FFFFFF
+    const val SURFACE = CARD_ELEVATED
+    const val CONTROL = CARD_ELEVATED
 
     // v4-B2 "Đĩa lệch" approved palette.
     const val DISC_BLUE = 0xFF3D7BFF.toInt()
@@ -81,13 +81,22 @@ object DawnArt {
     }
 
     /** Semibold typeface (weight 600) for DAWN card titles and kickers. */
+    val mediumTypeface: Typeface by lazy {
+        if (Build.VERSION.SDK_INT >= 28) Typeface.create(Typeface.SANS_SERIF, 500, false)
+        else Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    }
     val semiboldTypeface: Typeface by lazy {
         if (Build.VERSION.SDK_INT >= 28) Typeface.create(Typeface.SANS_SERIF, 600, false)
         else Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
 
     private const val GRAIN_SIZE = 128
-    private var cachedGrain: Bitmap? = null
+    @Volatile private var cachedGrain: Bitmap? = null
+
+    fun clearCache() {
+        // A worker may still be drawing through a BitmapShader that owns this tile.
+        cachedGrain = null
+    }
 
     private fun grainBitmap(): Bitmap {
         cachedGrain?.takeIf { !it.isRecycled }?.let { return it }
@@ -167,7 +176,7 @@ object DawnArt {
         val occ = Countdown.occurrence(event, c)
         val parts = Countdown.components(event, c, seconds = seconds)
         if (occ.past && event.after == AfterPolicy.ZERO) {
-            return StampCounter("0", Lang.unit(CountUnit.DAYS, 0), "", "", false)
+            return StampCounter("0", Countdown.dayUnit(event, 0), "", "", false)
         }
         if (parts.isEmpty()) {
             val customMsg = event.todayMessage.trim()
@@ -729,7 +738,7 @@ object DawnArt {
         drawFourPointStar(canvas, cx, cy, r, p)
     }
 
-    private fun drawDust(canvas: Canvas, w: Float, h: Float, count: Int, seed: Int) {
+    internal fun drawDust(canvas: Canvas, w: Float, h: Float, count: Int, seed: Int) {
         val rng = Random(seed * 9301 + 17)
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         val scale = (min(w, h) / 160f).coerceIn(0.65f, 1.45f)
@@ -940,6 +949,63 @@ object DawnArt {
         drawGrain(canvas, w, h, if (lowTier || quiet || widget) 10 else 12)
     }
 
+    /** Shared disc placement for Night eclipse and Day sun inside stamp artwork. */
+    data class StampDiscGeometry(val cx: Float, val cy: Float, val r: Float, val peakDeg: Float)
+
+    fun stampDiscGeometry(w: Float, h: Float, mini: Boolean = false): StampDiscGeometry {
+        val unit = min(w, h)
+        val isMini = mini || unit < 56f
+        val aspect = if (h > 0f) w / h else 1f
+        return when {
+            aspect > 1.35f -> StampDiscGeometry(w - h * 0.50f, h * 0.50f, min(h * 0.36f, w * 0.21f), 156f)
+            aspect < 0.78f -> StampDiscGeometry(w * 0.50f, h * 0.40f, min(w * 0.36f, h * 0.23f), 148f)
+            else -> StampDiscGeometry(w * 0.50f, if (isMini) h * 0.50f else h * 0.42f, unit * 0.30f, 148f)
+        }
+    }
+
+    /** Day stamp sun disc (Q-123): cream #FFFAF0 core, crisp orange rims (#FFC98A, #FF9A5CCC), soft rose-peach halo. */
+    fun drawDaySunDisc(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+        if (r <= 2f) return
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
+        val peachR = r + max(26f, r * 0.95f)
+        p.shader = RadialGradient(
+            cx, cy, peachR,
+            intArrayOf(0x33FFB47E, 0x33FFB47E, 0x00FFB47E),
+            floatArrayOf(0f, (r / peachR).coerceIn(0f, 0.95f), 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(cx, cy, peachR, p)
+
+        val roseR = r + max(18f, r * 0.58f)
+        p.shader = RadialGradient(
+            cx, cy, roseR,
+            intArrayOf(0x45F07899, 0x40F07899, 0x00F07899),
+            floatArrayOf(0f, ((r + 5f) / roseR).coerceIn(0f, 0.95f), 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(cx, cy, roseR, p)
+
+        val softOrangeR = r + 8f
+        p.shader = RadialGradient(
+            cx, cy, softOrangeR,
+            intArrayOf(0x44FF9A5C, 0x44FF9A5C, 0x00FF9A5C),
+            floatArrayOf(0f, ((r + 3.5f) / softOrangeR).coerceIn(0f, 0.95f), 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(cx, cy, softOrangeR, p)
+
+        p.shader = null
+        p.color = 0xCCFF9A5C.toInt()
+        canvas.drawCircle(cx, cy, r + 3.5f, p)
+
+        p.color = 0xFFFFC98A.toInt()
+        canvas.drawCircle(cx, cy, r + 1.5f, p)
+
+        p.color = 0xFFFFFAF0.toInt()
+        canvas.drawCircle(cx, cy, r, p)
+    }
+
     /**
      * Unified Dawn ("Đĩa lệch") background artwork shared across GradientStyle.STAMP,
      * Bình minh swatches, editor wallpaper export, and previews: deep night sky gradient,
@@ -963,30 +1029,11 @@ object DawnArt {
         val isMini = mini || unit < 56f
         val aspect = w / h
 
-        val discCx: Float
-        val discCy: Float
-        val discR: Float
-        val peakDeg: Float
-        when {
-            aspect > 1.35f -> {
-                discR = min(h * 0.36f, w * 0.21f)
-                discCx = w - h * 0.50f
-                discCy = h * 0.50f
-                peakDeg = 156f
-            }
-            aspect < 0.78f -> {
-                discR = min(w * 0.36f, h * 0.23f)
-                discCx = w * 0.50f
-                discCy = h * 0.40f
-                peakDeg = 148f
-            }
-            else -> {
-                discR = unit * 0.30f
-                discCx = w * 0.50f
-                discCy = if (isMini) h * 0.50f else h * 0.42f
-                peakDeg = 148f
-            }
-        }
+        val disc = stampDiscGeometry(w, h, mini)
+        val discCx = disc.cx
+        val discCy = disc.cy
+        val discR = disc.r
+        val peakDeg = disc.peakDeg
 
         drawCardSky(
             canvas, w, h, pal,
@@ -1227,9 +1274,10 @@ object DawnArt {
     }
 
     /** Draws a sharp 4-point star (✦) centered at (cx, cy). */
-    fun drawFourPointStar(canvas: Canvas, cx: Float, cy: Float, r: Float, paint: Paint) {
+    fun drawFourPointStar(canvas: Canvas, cx: Float, cy: Float, r: Float, paint: Paint, path: Path = Path()) {
         val inner = r * 0.22f
-        val path = Path().apply {
+        path.apply {
+            rewind()
             moveTo(cx, cy - r)
             quadTo(cx + inner * 0.45f, cy - inner * 0.45f, cx + r, cy)
             quadTo(cx + inner * 0.45f, cy + inner * 0.45f, cx, cy + r)
@@ -1241,33 +1289,63 @@ object DawnArt {
     }
 
     /**
-     * Postage-stamp outline kept exclusively for manual WidgetBorder.STAMP ("Mép tem")
-     * and PhotoFrame.STAMP ("Tem") options; never used by the Dawn theme itself.
+     * Postage-stamp outline: a single closed contour along [0..w, 0..h] with one uniform row
+     * of semicircular notches carved inward along all four outer edges (solid interior, no inner holes).
      */
     fun stampPerforatedPath(w: Float, h: Float, notchR: Float, pitch: Float): Path {
         val p = Path()
-        val radius = (notchR * 4.5f).coerceAtMost(minOf(w, h) * 0.12f)
-        p.addRoundRect(RectF(0f, 0f, w, h), radius, radius, Path.Direction.CW)
-        val inset = notchR * 1.15f
-        val holeR = notchR * 0.5f
-        if (w <= radius * 2 + pitch || h <= radius * 2 + pitch) return p
-        val step = pitch.coerceAtLeast(notchR * 2.4f)
-        fun row(length: Float, place: (Float) -> Unit) {
-            val span = length - radius * 2
-            val count = (span / step).toInt().coerceAtLeast(1)
-            val gap = span / count
-            for (i in 0..count) place(radius + i * gap)
+        if (w <= 0f || h <= 0f) return p
+        val r = notchR.coerceAtLeast(0.5f)
+        val step = pitch.coerceAtLeast(r * 2.4f)
+        val maxCols = (w / (r * 2.2f)).toInt()
+        val maxRows = (h / (r * 2.2f)).toInt()
+        if (maxCols < 1 || maxRows < 1) {
+            p.addRect(0f, 0f, w, h, Path.Direction.CW)
+            return p
         }
-        row(w) { x -> p.addCircle(x, inset, holeR, Path.Direction.CCW); p.addCircle(x, h - inset, holeR, Path.Direction.CCW) }
-        row(h) { y -> p.addCircle(inset, y, holeR, Path.Direction.CCW); p.addCircle(w - inset, y, holeR, Path.Direction.CCW) }
+        val cols = (w / step).roundToInt().coerceIn(1, maxCols)
+        val rows = (h / step).roundToInt().coerceIn(1, maxRows)
+        val stepX = w / cols
+        val stepY = h / rows
+        val oval = RectF()
+
+        p.moveTo(0f, 0f)
+        for (i in 0 until cols) {
+            val cx = (i + 0.5f) * stepX
+            p.lineTo(cx - r, 0f)
+            oval.set(cx - r, -r, cx + r, r)
+            p.arcTo(oval, 180f, -180f, false)
+        }
+        p.lineTo(w, 0f)
+        for (j in 0 until rows) {
+            val cy = (j + 0.5f) * stepY
+            p.lineTo(w, cy - r)
+            oval.set(w - r, cy - r, w + r, cy + r)
+            p.arcTo(oval, 270f, -180f, false)
+        }
+        p.lineTo(w, h)
+        for (i in (cols - 1) downTo 0) {
+            val cx = (i + 0.5f) * stepX
+            p.lineTo(cx + r, h)
+            oval.set(cx - r, h - r, cx + r, h + r)
+            p.arcTo(oval, 0f, -180f, false)
+        }
+        p.lineTo(0f, h)
+        for (j in (rows - 1) downTo 0) {
+            val cy = (j + 0.5f) * stepY
+            p.lineTo(0f, cy + r)
+            oval.set(-r, cy - r, r, cy + r)
+            p.arcTo(oval, 90f, -180f, false)
+        }
+        p.close()
         return p
     }
 
-    /** Small 4-point cream star view used beside section headers in DAWN theme. */
+    /** Small 4-point orange star view used beside section headers in DAWN theme. */
     class StarGlyphView(context: Context) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
-            color = STAR_CREAM
+            color = 0xFFFF865A.toInt()
         }
         init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
         override fun onDraw(canvas: Canvas) {
@@ -1277,8 +1355,53 @@ object DawnArt {
         }
     }
 
-    /** Circular postmark cancellation stamp shown on the empty list screen in DAWN theme. */
-    class PostmarkView(context: Context) : View(context) {
+    /** Small rain drop used beside section headers in the "Mưa" theme (Q-95). */
+    fun drawDrop(canvas: Canvas, left: Float, top: Float, width: Float, height: Float, paint: Paint) {
+        val x = width / 16f
+        val y = height / 22f
+        val path = Path()
+        path.moveTo(8f * x, .8f * y)
+        path.cubicTo(6.6f * x, 3.4f * y, 1.8f * x, 9.6f * y, 1.8f * x, 14.2f * y)
+        path.cubicTo(1.8f * x, 22.4f * y, 14.2f * x, 22.4f * y, 14.2f * x, 14.2f * y)
+        path.cubicTo(14.2f * x, 9.6f * y, 9.4f * x, 3.4f * y, 8f * x, .8f * y)
+        path.close()
+        path.offset(left, top)
+        canvas.drawPath(path, paint)
+    }
+    class DropGlyphView(context: Context) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFBCD4FF.toInt() }
+        init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+        override fun onDraw(canvas: Canvas) {
+            drawDrop(canvas, 0f, 0f, width.toFloat(), height.toFloat(), paint)
+        }
+    }
+
+    /** Small warm cloud silhouette used beside section headers in Day (LIGHT) theme (Q-49). */
+    class CloudGlyphView(context: Context, private val tint: Int = 0xFFC9692F.toInt()) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = tint
+        }
+        private val path = Path()
+        init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+        override fun onDraw(canvas: Canvas) {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            if (w <= 0f || h <= 0f) return
+            paint.color = tint
+            val sx = w / 24f
+            val sy = h / 16f
+            path.reset()
+            path.addCircle(6.2f * sx, 10.6f * sy, 5.2f * min(sx, sy), Path.Direction.CW)
+            path.addCircle(12.2f * sx, 8.2f * sy, 6.2f * min(sx, sy), Path.Direction.CW)
+            path.addCircle(18.2f * sx, 11.2f * sy, 4.6f * min(sx, sy), Path.Direction.CW)
+            path.addRect(6.2f * sx, 10.6f * sy, 18.2f * sx, 15.8f * sy, Path.Direction.CW)
+            canvas.drawPath(path, paint)
+        }
+    }
+
+    /** Circular postmark cancellation stamp shown on the empty list screen. */
+    class PostmarkView(context: Context, private val inkColor: Int = STAR_CREAM) : View(context) {
         init {
             tag = "dawn_postmark"
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -1291,7 +1414,7 @@ object DawnArt {
             val outerR = min(w * 0.29f, h * 0.42f)
             val cx = w * 0.58f
             val cy = h * 0.50f
-            drawPostmark(canvas, cx, cy, outerR, Countdown.formatDate(LocalDate.now()), STAR_CREAM, 0.85f, waves = true, rotationDeg = -10f)
+            drawPostmark(canvas, cx, cy, outerR, Countdown.formatDate(LocalDate.now()), inkColor, 0.85f, waves = true, rotationDeg = -10f)
         }
     }
 }

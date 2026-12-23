@@ -138,7 +138,7 @@ class WidgetLayoutRegressionTest {
         val two=WidgetRenderer.slots(events.take(2),320f,160f,WidgetStyle.AUTO)
         assertEquals(2,two.size);assertEquals(160f,two[0].w);assertEquals(160f,two[1].x)
         val directory=File("build/test-evidence/widget-parity").apply { mkdirs() }
-        val sizes=WidgetPreset.entries.map { "${it.columns}x${it.rows}" to SizeF(it.columns*72f-16,it.rows*72f-16) }+
+        val sizes=WidgetPreset.days.map { "${it.columns}x${it.rows}" to SizeF(it.columns*72f-16,it.rows*72f-16) }+
             listOf("oppo-small" to SizeF(128f,88f),"oppo-wide" to SizeF(360f,120f),"reference" to SizeF(340f,160f))
         sizes.forEach { (name,size) ->
             val bitmap=WidgetRenderer.render(events,size.width,size.height,context=context)
@@ -246,9 +246,9 @@ class WidgetLayoutRegressionTest {
             .zip(listOf(2L,6L,9L,14L,21L,30L))
             .mapIndexed { index,(title,days) -> Event(index.toLong(),title,today.plusDays(days),palette=index) }
         val directory=File("build/test-evidence/widget-picker").apply { mkdirs() }
-        for(preset in WidgetPreset.entries) {
+        for(preset in WidgetPreset.days) {
             val size=WidgetEngine.sizes(Bundle(),preset).single()
-            val bitmap=WidgetRenderer.render(events,size.width,size.height,WidgetConfig(theme=WidgetTheme.DARK),context)
+            val bitmap=WidgetRenderer.render(events,size.width,size.height,WidgetConfig(theme=WidgetTheme.NIGHT),context)
             assertEquals(0,Color.alpha(bitmap.getPixel(0,0)))
             val file=File(directory,"widget_preview_${preset.columns}x${preset.rows}.png")
             try {
@@ -262,7 +262,7 @@ class WidgetLayoutRegressionTest {
     @Test fun allWidgetProvidersExposeTheirOwnPickerPreview() {
         val manager=context.packageManager
         val previews=mutableSetOf<Int>()
-        for(preset in WidgetPreset.entries) {
+        for(preset in WidgetPreset.days) {
             val receiver=manager.getReceiverInfo(ComponentName(context,preset.provider),
                 PackageManager.ComponentInfoFlags.of(PackageManager.GET_META_DATA.toLong()))
             receiver.loadXmlMetaData(manager,AppWidgetManager.META_DATA_APPWIDGET_PROVIDER)!!.use { xml ->
@@ -413,6 +413,9 @@ class WidgetLayoutRegressionTest {
         assertNotNull(resize(128f,88f).findViewById<View>(R.id.widget_image))
         val expanded=resize(362f,360f).findViewById<ViewGroup>(R.id.widget_rows)
         assertEquals(8,expanded.childCount)
+        // BUG-62: no gap between two rows of a list where a tap would open the widget settings.
+        val tall=360f*context.resources.displayMetrics.density
+        for(i in 1 until 8) assertEquals(expanded.getChildAt(i).paddingTop.toFloat(),tall-expanded.getChildAt(i-1).paddingBottom,1.5f)
         val overflow=expanded.getChildAt(7).findViewById<View>(R.id.widget_cell_image)
         assertTrue(overflow.contentDescription.startsWith("Còn 3 sự kiện"))
         overflow.performClick()
@@ -478,16 +481,276 @@ class WidgetLayoutRegressionTest {
         assertTrue(requireNotNull(alarm).triggerAtTime<=System.currentTimeMillis()+60000)
     }
 
-    @Test fun automaticThemeUsesDeviceAppearanceForSharedSurfaceAndEventPaletteForSingle() {
-        val events=listOf(Event(1,"Đỏ",LocalDate.now().plusDays(3),colorStart=Color.RED,colorEnd=Color.RED),Event(2,"Xanh",LocalDate.now().plusDays(8)))
-        val colors=listOf(Configuration.UI_MODE_NIGHT_NO to 235,Configuration.UI_MODE_NIGHT_YES to 0)
-        colors.forEach { (mode,red) ->
-            val config=Configuration(context.resources.configuration).apply { uiMode=(uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or mode }
-            val themed=context.createConfigurationContext(config)
-            val multi=WidgetRenderer.render(events,320f,160f,WidgetConfig(theme=WidgetTheme.AUTO),themed)
-            assertEquals(red,Color.red(multi.getPixel(multi.width/4,multi.height-10)))
-            val single=WidgetRenderer.render(events.take(1),160f,160f,WidgetConfig(theme=WidgetTheme.AUTO),themed)
-            assertEquals(Color.RED,single.getPixel(single.width/2,single.height-10))
+    @Test fun automaticThemeFollowsTheAppBackgroundEvenWhenThePhoneDiffers() {
+        val store=EventStore(context)
+        val event=Event(1,"Đỏ",LocalDate.now().plusDays(3))
+        for(mode in listOf(Configuration.UI_MODE_NIGHT_NO,Configuration.UI_MODE_NIGHT_YES)) {
+            val themed=context.createConfigurationContext(Configuration(context.resources.configuration).apply { uiMode=(uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or mode })
+            for((app,theme) in listOf(AppTheme.DAWN to WidgetTheme.NIGHT,AppTheme.LIGHT to WidgetTheme.DAY,AppTheme.RAIN to WidgetTheme.RAIN)) {
+                store.setAppTheme(app)
+                // The sun moves with every moment, so both pictures need the same one.
+                val now=Clock.fixed(Instant.now(),ZoneOffset.UTC)
+                fun render(t:WidgetTheme)=WidgetRenderer.render(listOf(event),160f,160f,WidgetConfig(theme=t),themed,clock=now)
+                assertTrue("$app mode=$mode",render(theme).sameAs(render(WidgetTheme.AUTO)))
+            }
+        }
+    }
+
+    @Test fun automaticThemeUsesDeviceAppearanceForSingleAndSharedWidgets() {
+        EventStore(context).setAppTheme(AppTheme.SYSTEM)
+        val events=listOf(Event(1,"Đỏ",LocalDate.now().plusDays(3)),Event(2,"Xanh",LocalDate.now().plusDays(8)))
+        for((mode,theme) in listOf(Configuration.UI_MODE_NIGHT_NO to WidgetTheme.DAY,Configuration.UI_MODE_NIGHT_YES to WidgetTheme.NIGHT)) {
+            val cfg=Configuration(context.resources.configuration).apply { uiMode=(uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or mode }
+            val themed=context.createConfigurationContext(cfg)
+            for(count in 1..2) {
+                val now=Clock.fixed(Instant.now(),ZoneOffset.UTC)
+                fun render(t:WidgetTheme)=WidgetRenderer.render(events.take(count),160f*count,160f,WidgetConfig(theme=t),themed,clock=now)
+                assertTrue(render(theme).sameAs(render(WidgetTheme.AUTO)))
+            }
+        }
+    }
+
+    @Test fun posterClockRunsInRemoteViewsAndDisappearsAfterChangingEvent() {
+        val store=EventStore(context)
+        val target=java.time.ZonedDateTime.now(ZoneOffset.UTC).plusHours(17).withSecond(0).withNano(0)
+        val soon=store.save(Event(0,"Đi bay",target.toLocalDate(),time=target.toLocalTime(),zoneId="UTC",liveLastDay=true))
+        val later=store.save(Event(0,"Đi chơi",target.toLocalDate().plusDays(5)))
+        val host=shadowOf(AppWidgetManager.getInstance(context))
+        val id=host.createWidget(Widget2x2::class.java,R.layout.widget_countdown)
+        fun update(vararg events:Event):android.widget.Chronometer? {
+            store.setConfig(id,WidgetConfig(events.map { it.id },if(events.size==1) WidgetStyle.SINGLE else WidgetStyle.PAIR,WidgetTheme.NIGHT))
+            WidgetEngine.update(context,id,WidgetPreset.SQUARE,"test",Bundle().apply {
+                putParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES,arrayListOf(SizeF(200f,128f)))
+            })
+            return host.getViewFor(id).findViewById(R.id.widget_clock)
+        }
+        for(clock in listOf(update(soon),update(soon,later))) {
+            val timer=requireNotNull(clock)
+            assertTrue(timer.isCountDown)
+            val remaining=timer.base-android.os.SystemClock.elapsedRealtime()
+            assertTrue(remaining in Duration.ofHours(16).toMillis()..Duration.ofHours(17).toMillis())
+        }
+        assertNull(update(later))
+    }
+
+    @Test fun posterShowsPassedAfterLocalDeadlineEvenWithZeroPolicy() {
+        val clock=Clock.fixed(Instant.parse("2026-12-18T20:00:00Z"),ZoneOffset.UTC)
+        val event=Event(1L,"Đi bay",LocalDate.of(2026,12,19),time=java.time.LocalTime.of(2,0),
+            zoneId="Asia/Ho_Chi_Minh",after=AfterPolicy.ZERO)
+        for(theme in listOf(WidgetTheme.NIGHT,WidgetTheme.DAY,WidgetTheme.RAIN)) {
+            val plan=WidgetRenderer.plan(listOf(event),184f,184f,WidgetConfig(theme=theme))
+            val items=WidgetRenderer.posterText(plan,184f,184f,theme==WidgetTheme.DAY,clock,rain=theme==WidgetTheme.RAIN)
+            assertEquals(tr("Đã qua"),items.single { it.kind=="number" }.text)
+            assertFalse(items.any { it.kind=="unit" || it.deadline!=null })
+        }
+    }
+
+    @Test fun theDayItselfSaysTodayAndNotZeroDays() {
+        val clock=Clock.fixed(Instant.parse("2026-12-22T05:00:00Z"),ZoneOffset.UTC)
+        val today=Event(1L,"Đi bay",LocalDate.of(2026,12,22));val next=List(3) { Event(it+2L,"Đi học",LocalDate.of(2026,12,30)) }
+        for((w,h) in listOf(189f to 87f,291f to 87f,184f to 184f,243f to 165f,184f to 376f,380f to 380f)) for(events in listOf(listOf(today),listOf(today)+next)) {
+            val items=WidgetRenderer.posterText(WidgetRenderer.plan(events,w,h,WidgetConfig(theme=WidgetTheme.NIGHT)),w,h,false,clock)
+            assertTrue("$w x $h",items.filter { it.kind=="number" }.joinToString(" ") { it.text }.startsWith(tr("Hôm nay")))
+            assertTrue("$w x $h",items.first { it.kind=="number" }.ink.textSize>=11f)
+        }
+        val long=WidgetRenderer.posterText(WidgetRenderer.plan(listOf(today.copy(todayMessage="Chúc mừng sinh nhật mẹ")),184f,184f,WidgetConfig(theme=WidgetTheme.NIGHT)),184f,184f,false,clock)
+        assertEquals(tr("Hôm nay"),long.filter { it.kind=="number" }.joinToString(" ") { it.text })
+    }
+
+    @Test fun aPassedEventNeverReadsAsStillToCome() {
+        val clock=Clock.fixed(Instant.parse("2026-12-22T05:00:00Z"),ZoneOffset.UTC)
+        val passed=Event(1L,"Đi bay",LocalDate.of(2026,12,18));val next=List(2) { Event(it+2L,"Đi học",LocalDate.of(2026,12,30)) }
+        fun texts(events:List<Event>,w:Float,h:Float)=WidgetRenderer.posterText(
+            WidgetRenderer.plan(events,w,h,WidgetConfig(theme=WidgetTheme.NIGHT)),w,h,false,clock).filter { it.kind=="unit" || it.kind=="date" }.map { it.text }
+        for((w,h) in listOf(68f to 80f,136f to 80f,204f to 80f,184f to 184f,136f to 300f,204f to 160f,204f to 240f,272f to 300f))
+            for(event in listOf(passed,passed.copy(showDate=false))) assertTrue("$w x $h",texts(listOf(event),w,h).any { it.endsWith(tr("đã qua")) })
+        val list=texts(next+passed,192f,290f)
+        assertEquals(1,list.count { it==tr("%s · đã qua","18/12/26") })
+        assertTrue(list.none { it.contains("30/12") && it.contains("qua") })
+    }
+
+    /** Q-153: every shape is another place, and a resize never loses the nearest day. */
+    @Test fun everyShapeIsItsOwnPlace() {
+        val events=List(6) { Event(it+1L,"Đi bay $it",LocalDate.now().plusDays(3L+it)) }
+        val shapes=mapOf(WidgetScenes.Scene.GROVE to (136f to 80f),WidgetScenes.Scene.RIDGE to (204f to 80f),WidgetScenes.Scene.ECLIPSE to (136f to 160f),
+            WidgetScenes.Scene.AURORA to (136f to 300f),WidgetScenes.Scene.DUNES to (204f to 160f),WidgetScenes.Scene.RIVER to (204f to 240f),
+            WidgetScenes.Scene.PEAKS to (204f to 300f),WidgetScenes.Scene.BAY to (272f to 300f),WidgetScenes.Scene.HORIZON to (340f to 160f))
+        assertEquals(WidgetScenes.Scene.entries.toSet()-WidgetScenes.Scene.LAND-WidgetScenes.Scene.CARDS,shapes.keys)
+        for((scene,size) in shapes) for(liquid in listOf(0,50)) {
+            val (w,h)=size
+            val plan=WidgetRenderer.plan(events,w,h,WidgetConfig(theme=WidgetTheme.NIGHT,liquid=liquid))
+            assertEquals(scene,plan.scene)
+            assertEquals(events.take(plan.count),plan.slots.map { it.event })
+            assertEquals(events.size,plan.count+plan.hidden)
+            // The nearest day on top or at the left, the rows under each other, nothing left over between them.
+            for((a,b) in plan.slots.zipWithNext()) if(a.x!=b.x) { assertEquals(a.x+a.w,b.x,.01f);assertEquals(h,a.h,.01f) } else assertEquals(a.y+a.h,b.y,.01f)
+            assertEquals(w*h,plan.slots.sumOf { (it.w*it.h).toDouble() }.toFloat(),w*h*.12f)
+            assertTrue(plan.slots.all { it.w>=60f && it.h>=26f && it.x>=0f && it.y>=0f && it.x+it.w<=w+.01f && it.y+it.h<=h+.01f })
+        }
+        assertEquals(WidgetScenes.Scene.CARDS,WidgetRenderer.plan(events,272f,300f,WidgetConfig(theme=WidgetTheme.LEGACY)).scene)
+        for(w in 48..420 step 12) for(h in 34..440 step 14) for(count in listOf(1,2,6)) for(style in WidgetStyle.entries) {
+            val plan=WidgetRenderer.plan(events.take(count),w.toFloat(),h.toFloat(),WidgetConfig(style=style,theme=WidgetTheme.DAY))
+            assertEquals("$w x $h $count $style",events.first().id,plan.slots.first().event.id)
+        }
+    }
+
+    @Test fun posterVietnameseSketchEvidence() {
+        val dir=File("build/test-evidence/widget-2e").apply { mkdirs() }
+        val clock=Clock.fixed(Instant.parse("2026-12-16T16:00:00Z"),ZoneOffset.UTC)
+        val names=listOf("Hạn thẻ tín dụng","Giáng sinh","Lương về","Du lịch Đà Lạt","Sinh nhật mẹ","Tết Nguyên Đán")
+        val events=names.mapIndexed { i,name -> Event(i+1L,name,LocalDate.now(clock).plusDays(listOf(1L,8L,9L,11L,27L,52L)[i]),
+            palette=i,time=if(i==0) java.time.LocalTime.of(9,0) else null,zoneId="UTC",
+            startDate=LocalDate.now(clock).minusDays(11),display=if(i==4) DisplayMode.WEEKS else DisplayMode.AUTO) }
+        val store=EventStore(context)
+        val original=store.language()
+        try {
+            store.setLanguage("vi")
+            Lang.load(context)
+            for(theme in listOf(WidgetTheme.NIGHT,WidgetTheme.DAY,WidgetTheme.RAIN))
+                for(size in listOf("1x1","2x1","3x1","2x2","3x2","3x3","2x4","3x4","4x4","4x2","4x3")) {
+                    val w=size.first().digitToInt()*98f-12
+                    val h=size.last().digitToInt()*98f-12
+                    val style=when(size) {
+                        "3x2" -> WidgetStyle.PAIR
+                        "3x3","4x2" -> WidgetStyle.GRID
+                        "2x4","3x4","4x4","4x3" -> WidgetStyle.LIST
+                        else -> WidgetStyle.SINGLE
+                    }
+                    val selected=when(size) {
+                        "1x1" -> listOf(events[2])
+                        "2x1" -> listOf(events[1])
+                        "3x2" -> events.take(2)
+                        "3x1","2x2" -> events.take(1)
+                        else -> events
+                    }
+                    val config=WidgetConfig(theme=theme,style=style,expandToList=false)
+                    val plan=WidgetRenderer.plan(selected,w,h,config,context)
+                    val items=WidgetRenderer.posterText(plan,w,h,theme==WidgetTheme.DAY,clock,rain=theme==WidgetTheme.RAIN)
+                    if(selected.first()==events.first()) {
+                        val number=items.first { it.kind=="number" }
+                        assertEquals("17",number.text)
+                        assertEquals(if(theme==WidgetTheme.DAY) 0xff1b2239.toInt() else 0xfffaf7f4.toInt(),number.ink.color)
+                        assertEquals("giờ",items.first { it.kind=="unit" }.text)
+                    }
+                    assertFalse(items.any { it.text.contains("…") })
+                    val bitmap=WidgetRenderer.render(selected,w,h,config,context,clock=clock)
+                    File(dir,"$theme-$size-vi.png").outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG,100,it)) }
+                    bitmap.recycle()
+                }
+        } finally {
+            store.setLanguage(original)
+            Lang.load(context)
+        }
+    }
+
+    /** Q-146: sizes real launchers report. ColorOS then shrinks some of them by up to 21 %, so the floors are generous. */
+    @Test fun widgetTextStaysReadableAtRealSizes()=checkRealSizes(false)
+    /** Q-126: the forecast joins the date without touching anything else. */
+    @Test fun weatherFitsNextToTheDateAtRealSizes() {
+        val days=(0..6).map { LocalDate.of(2026,12,16).plusDays(it.toLong()) }
+        fun list(value:(Int)->Any)=days.indices.joinToString(",","[","]") { i -> value(i).let { if(it is String) "\"$it\"" else "$it" } }
+        val raw="""{"timezone":"UTC","hourly":{"time":["2026-12-16T00:00"],"weather_code":[3]},"daily":{"time":${list { "${days[it]}" }},
+            "weather_code":${list { listOf(3,0,61,95,1,3,63)[it] }},"temperature_2m_max":${list { 18+it }},"temperature_2m_min":${list { 12 }},
+            "precipitation_probability_max":${list { listOf(0,5,70,100,0,10,55)[it] }},"sunrise":${list { "${days[it]}T06:30" }},"sunset":${list { "${days[it]}T17:20" }}}}"""
+        context.getSharedPreferences("weather",Context.MODE_PRIVATE).edit().putBoolean("on",true).putString("forecast",raw).putLong("fetched",1L).commit()
+        Weather.load(context)
+        try { checkRealSizes(true) } finally { Weather.save(context,Weather.Config()) }
+    }
+    private fun checkRealSizes(weather:Boolean) {
+        val dir=File("build/test-evidence/widget-real").apply { mkdirs() }
+        val clock=Clock.fixed(Instant.parse("2026-12-16T02:00:00Z"),ZoneOffset.UTC)
+        val names=listOf("Hạn thẻ tín dụng","Giáng sinh","Ngày đặc biệt","Đóng tiền điện thoại","Sinh nhật mẹ","Tết Nguyên Đán")
+        val events=names.mapIndexed { i,name -> Event(i+1L,name,LocalDate.now(clock).plusDays((if(weather) listOf(2L,3L,4L,5L,6L,365L) else listOf(2L,8L,14L,46L,127L,365L))[i]),palette=i,zoneId="UTC") }
+        val sizes=mapOf("1x1" to (86f to 86f),"2x1" to (189f to 87f),"3x1" to (291f to 87f),"2x2" to (184f to 184f),"2x2s" to (155f to 155f),
+            "3x2" to (243f to 165f),"4x2" to (416f to 179f),"4x2s" to (320f to 150f),"2x4" to (184f to 376f),"3x3" to (282f to 282f),"3x4" to (243f to 360f),"4x4" to (380f to 380f))
+        val problems=mutableListOf<String>();var chips=0
+        fun assertTrue(message:String,ok:Boolean) { if(!ok) problems+=message }
+        fun assertFalse(message:String,bad:Boolean)=assertTrue(message,!bad)
+        /** The chip shares the date's line, so with weather the inked part counts and not the whole line. */
+        fun taken(item:WidgetRenderer.PosterText)=RectF(item.box).apply {
+            if(weather && item.kind in listOf("date","weather","header")) {
+                val ink=item.ink.measureText(item.text)
+                if(item.alignRight) left=right-ink else right=left+ink
+                if(item.kind=="weather") left-=item.ink.textSize+3
+            }
+        }
+        for(theme in listOf(WidgetTheme.NIGHT,WidgetTheme.DAY,WidgetTheme.RAIN)) for((name,size) in sizes) for(count in listOf(1,2,3,6)) for(liquid in listOf(0,75)) {
+            val (w,h)=size
+            val config=WidgetConfig(theme=theme,liquid=liquid)
+            val shown=events.take(count)
+            val plan=WidgetRenderer.plan(shown,w,h,config,context)
+            val tag="$theme-$name-$count"+(if(liquid>0) "-g" else "")+if(weather) "-w" else ""
+            val bitmap=WidgetRenderer.render(shown,w,h,config,context,clock=clock)
+            File(dir,"$tag.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) }
+            bitmap.recycle()
+            val items=WidgetRenderer.posterText(plan,w,h,theme==WidgetTheme.DAY,clock,rain=theme==WidgetTheme.RAIN)
+            chips+=items.count { it.kind=="weather" }
+            for((i,item) in items.withIndex()) {
+                val msg="$tag ${item.kind} '${item.text}' ${item.ink.textSize} ${item.box}"
+                assertTrue(msg,RectF(-.5f,-.5f,w+.5f,h+.5f).contains(item.box))
+                assertTrue(msg,item.ink.textSize>=when(item.kind) { "number" -> 17.9f;"mark" -> 1f;"title" -> 11.8f;"header" -> 10.5f;else -> 11.4f })
+                assertFalse(msg,item.text.contains("…"))
+                for(other in items.take(i)) {
+                    val overlap=taken(item)
+                    assertFalse("$msg vs ${other.text} ${other.box}",overlap.intersect(taken(other)) && overlap.width()>.1f && overlap.height()>.6f)
+                }
+            }
+        }
+        if(weather) assertTrue("no chip at all",chips>0)
+        assertEquals(problems.joinToString("\n"),0,problems.size)
+    }
+
+    @Test fun nightAndDayWidgetEvidence() {
+        val dir=File("build/test-evidence/widget-2a").apply { mkdirs() }
+        val clock=Clock.fixed(Instant.parse("2026-12-18T16:00:00Z"),ZoneOffset.UTC)
+        val sizes=mapOf("1x1" to 1,"2x1" to 1,"2x2" to 1,"3x1" to 1,"3x2" to 2,"4x2" to 4,
+            "4x3" to 7,"4x4" to 7,"2x4" to 7,"3x3" to 4,"3x4" to 7)
+        val store=EventStore(context)
+        val original=store.language()
+        try {
+            for(lang in listOf("vi","en")) {
+                store.setLanguage(lang)
+                Lang.load(context)
+                for(theme in listOf(WidgetTheme.NIGHT,WidgetTheme.DAY,WidgetTheme.RAIN)) for((size,count) in sizes) for(live in listOf(false,true)) {
+                    val tag="$theme-$size-$lang-$live"
+                    val w=size.first().digitToInt()*72f-16
+                    val h=size.last().digitToInt()*72f-16
+                    val config=WidgetConfig(theme=theme,style=when(count) {
+                        7 -> WidgetStyle.LIST
+                        4 -> WidgetStyle.GRID
+                        2 -> WidgetStyle.PAIR
+                        else -> WidgetStyle.SINGLE
+                    })
+                    val events=List(count) { i ->
+                        val title=if(i==0) (if(lang=="en") "Flight" else "Đi bay") else if(lang=="en") "Credit card due" else "Hạn thẻ tín dụng"
+                        Event(i+1L,title,LocalDate.now(clock).plusDays(if(live && i==0) 1L else 8L+i),palette=i,
+                            time=java.time.LocalTime.of(9,0),zoneId="UTC",liveLastDay=live)
+                    }
+                    val plan=WidgetRenderer.plan(events,w,h,config,context)
+                    val items=WidgetRenderer.posterText(plan,w,h,theme==WidgetTheme.DAY,clock,rain=theme==WidgetTheme.RAIN)
+                    assertEquals(tag,plan.count,items.count { it.kind=="number" })
+                    // No room for the running clock in a small square cell, or in the disc of the smallest widget: whole hours do.
+                    val cramped=size=="3x3" || size=="1x1" || size in listOf("2x1","3x1","2x4")
+                    if(!cramped) assertEquals(tag,if(live) 1 else 0,items.count { it.deadline!=null })
+                    if(live) assertTrue(tag,items.first { it.kind=="number" }.text in listOf("17","17:00:00"))
+                    for((i,item) in items.withIndex()) {
+                        val b=item.box
+                        val msg="$tag ${item.text} $b"
+                        assertTrue(msg,RectF(0f,0f,w,h).contains(b))
+                        assertTrue(msg,item.ink.measureText(item.text)<=b.width()+.1f)
+                        if(item.kind!="number" || item.deadline!=null) assertTrue(msg,item.ink.descent()-item.ink.ascent()<=b.height()+.1f)
+                        for(other in items.take(i)) {
+                            val overlap=RectF(b)
+                            assertFalse("$msg vs ${other.text}",overlap.intersect(other.box) && overlap.width()>.1f && overlap.height()>.1f)
+                        }
+                    }
+                    val bitmap=WidgetRenderer.render(events,w,h,config,context,clock=clock)
+                    File(dir,"$tag.png").outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG,100,it)) }
+                }
+            }
+        } finally {
+            store.setLanguage(original)
+            Lang.load(context)
         }
     }
 
@@ -567,15 +830,13 @@ class WidgetLayoutRegressionTest {
         // "Widget của bạn" distinguishes the two 4×4 widgets by current size and layout thumbnail.
         Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
             val root=controller.get().window.decorView
-            views(root).filterIsInstance<Button>().first { it.text.toString()=="Cài đặt" }.performClick()
+            views(root).filterIsInstance<Button>().first { it.text.toString()=="Widget" }.performClick()
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
-            val settings=ShadowDialog.getLatestDialog().window!!.decorView
-            views(settings).filterIsInstance<LineRow>().first { row -> views(row).filterIsInstance<android.widget.TextView>().any { it.text.toString()=="Widget của bạn" } }.performClick()
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
-            val widgetsSheet=ShadowDialog.getLatestDialog().window!!.decorView
+            val widgetsSheet=openTab(controller.get())
             val texts=views(widgetsSheet).filterIsInstance<TextView>().map { it.text.toString() }
             assertTrue("Expected resized 3×1 widget in list: $texts","3×1 ô" in texts)
             assertTrue("Expected untouched 3×3 widget in list: $texts","3×3 ô" in texts)
+            awaitArtwork()
             val firstThumb=(views(widgetsSheet).filterIsInstance<ImageView>().first { it.tag=="widget_thumb_$first" }.drawable as BitmapDrawable).bitmap
             val secondThumb=(views(widgetsSheet).filterIsInstance<ImageView>().first { it.tag=="widget_thumb_$second" }.drawable as BitmapDrawable).bitmap
             assertEquals(320f/120f,firstThumb.width.toFloat()/firstThumb.height,.05f)
@@ -646,6 +907,7 @@ class WidgetLayoutRegressionTest {
         val shadow=shadowOf(manager)
         val id=shadow.createWidget(Widget4x4::class.java,R.layout.widget_countdown)
         shadow.putWidgetInfo(id,AppWidgetProviderInfo().apply { provider=ComponentName(context,Widget4x4::class.java) })
+        store.setConfig(id,WidgetConfig(theme=WidgetTheme.GLASS))
         manager.updateAppWidgetOptions(id,Bundle().apply {
             putParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES,arrayListOf(SizeF(272f,128f)))
         })
@@ -655,32 +917,26 @@ class WidgetLayoutRegressionTest {
             val root=controller.get().window.decorView
             val glassOptions=views(root).first { it.tag=="widget_glass_options" }
             val preview=views(root).filterIsInstance<ImageView>().first { it.tag=="widget_config_preview" }
-            assertEquals(View.GONE,glassOptions.visibility)
+            assertEquals(View.VISIBLE,glassOptions.visibility)
 
-            views(root).filterIsInstance<ReferenceRow>().first { it.text.toString().startsWith("Màu nền") }.performClick()
-            settle()
-            val themeDialog=ShadowDialog.getLatestDialog().window!!.decorView
-            views(themeDialog).filterIsInstance<ReferenceRow>().first { it.text.toString().startsWith(WidgetTheme.GLASS.label) }.performClick()
+            choice(openFold(views(root).filterIsInstance<LineRow>().first { it.title=="Màu nền" }),WidgetTheme.GLASS.label).performClick()
             settle()
             assertEquals(View.VISIBLE,glassOptions.visibility)
+            awaitArtwork()
             val initialBitmap=(preview.drawable as BitmapDrawable).bitmap.copy(Bitmap.Config.ARGB_8888,false)
 
-            val styleButton=views(root).filterIsInstance<ReferenceRow>().first { it.text.toString().startsWith("Kiểu kính") }
-            styleButton.performClick()
+            val styleButton=views(root).filterIsInstance<LineRow>().first { it.title=="Kiểu kính" }
+            choice(openFold(styleButton),GlassStyle.VIGNETTE.label).performClick()
             settle()
-            val styleDialog=ShadowDialog.getLatestDialog().window!!.decorView
-            views(styleDialog).filterIsInstance<ReferenceRow>().first { it.text.toString().startsWith(GlassStyle.VIGNETTE.label) }.performClick()
-            settle()
-            assertTrue(styleButton.text.toString().contains(GlassStyle.VIGNETTE.label))
+            assertEquals(GlassStyle.VIGNETTE.label,styleButton.value)
+            awaitArtwork()
             val vignetteBitmap=(preview.drawable as BitmapDrawable).bitmap.copy(Bitmap.Config.ARGB_8888,false)
             assertFalse("Preview must update immediately when glass style changes",initialBitmap.sameAs(vignetteBitmap))
 
-            val sheenButton=views(root).filterIsInstance<ReferenceRow>().first { it.text.toString().startsWith("Ánh phản chiếu") }
-            sheenButton.performClick()
+            val sheenButton=views(root).filterIsInstance<LineRow>().first { it.title=="Ánh phản chiếu" }
+            choice(openFold(sheenButton),GlassSheen.NONE.label).performClick()
             settle()
-            val sheenDialog=ShadowDialog.getLatestDialog().window!!.decorView
-            views(sheenDialog).filterIsInstance<ReferenceRow>().first { it.text.toString().startsWith(GlassSheen.NONE.label) }.performClick()
-            settle()
+            awaitArtwork()
             val noSheenBitmap=(preview.drawable as BitmapDrawable).bitmap.copy(Bitmap.Config.ARGB_8888,false)
             assertFalse("Preview must update immediately when sheen changes",vignetteBitmap.sameAs(noSheenBitmap))
 
@@ -689,6 +945,12 @@ class WidgetLayoutRegressionTest {
             assertEquals(WidgetTheme.GLASS,saved.theme)
             assertEquals(GlassStyle.VIGNETTE,saved.glassStyle)
             assertEquals(GlassSheen.NONE,saved.glassSheen)
+        }
+        Robolectric.buildActivity(WidgetConfigureActivity::class.java,Intent(context,WidgetConfigureActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id)).setup().use { controller ->
+            val root=controller.get().window.decorView
+            choice(openFold(views(root).filterIsInstance<LineRow>().first { it.title=="Màu nền" }),WidgetTheme.DAY.label).performClick()
+            settle()
+            assertEquals(View.GONE,views(root).first { it.tag=="widget_glass_options" }.visibility)
         }
     }
 
@@ -878,21 +1140,19 @@ class WidgetLayoutRegressionTest {
             assertFalse("Number must not overlap date",RectF.intersects(number.bounds,date.bounds))
         }
 
-        // 3. Editor preview: Tờ lịch calendar card + 2×2 widget preview card (56-60% width, 1:1 ratio, 12 dp elevation).
+        // 3. Editor preview: centered 2×2 widget preview card (184 dp square, 1:1 ratio, clipped outline, 10 dp elevation).
         fun views(root:View):List<View> = listOf(root)+if(root is ViewGroup) (0 until root.childCount).flatMap { views(root.getChildAt(it)) } else emptyList()
-        EventStore(context).setAppTheme(AppTheme.OLED)
+        EventStore(context).apply { setAppTheme(AppTheme.DAWN);setHomeStyle(HomeStyle.CALENDAR) }
         Robolectric.buildActivity(EventEditorActivity::class.java).setup().use { controller ->
             val root=controller.get().window.decorView
             val density=context.resources.displayMetrics.density
             root.measure(View.MeasureSpec.makeMeasureSpec(1179,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(2556,View.MeasureSpec.EXACTLY))
             root.layout(0,0,1179,2556)
-            assertNotNull("Expected Tờ lịch preview card in editor",views(root).firstOrNull { it.tag=="editor_calendar_card" })
             val card=views(root).first { it.tag=="editor_preview_card" }
-            val ratio=card.width.toFloat()/1179f
-            assertTrue("Preview width ratio $ratio outside 0.56..0.60",ratio in .56f..0.60f)
+            assertEquals(ReferenceUi.dp(context,184f),card.width)
             assertEquals(card.width,card.height)
             assertTrue(card.clipToOutline)
-            assertEquals(12f*density,card.elevation,.5f)
+            assertEquals(10f*density,card.elevation,.5f)
         }
 
         // 4. Save after-change comparison images into %TEMP%\ngayden-0.8.0-G-visual\.
@@ -1035,10 +1295,10 @@ class WidgetLayoutRegressionTest {
             ReferenceUi.glassElevatedAlpha(0)>=.11f && ReferenceUi.glassElevatedAlpha(100)>ReferenceUi.glassElevatedAlpha(0))
 
         val store=EventStore(context)
-        store.setAppTheme(AppTheme.GLASS)
+        store.setAppTheme(AppTheme.RAIN)
         store.setGlassLevel(0)
         ReferenceUi.applyTheme(context)
-        assertEquals(ReferenceUi.glassSurfaceAlpha(0),Color.alpha(ReferenceUi.SURFACE))
+        assertEquals(255,Color.alpha(ReferenceUi.SURFACE))
     }
 
     @Test fun wideSingleCardPacksComponentsLeftAndLayoutSheetWithAutoHidingWorks() {
@@ -1088,51 +1348,112 @@ class WidgetLayoutRegressionTest {
         fun views(root:View):List<View> = listOf(root)+if(root is ViewGroup) (0 until root.childCount).flatMap { views(root.getChildAt(it)) } else emptyList()
         fun settle() { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400)) }
 
-        for(theme in AppTheme.entries) {
+        for(theme in listOf(AppTheme.DAWN,AppTheme.LIGHT,AppTheme.SYSTEM)) {
             store.setAppTheme(theme)
             store.setConfig(id,WidgetConfig(style=WidgetStyle.AUTO))
             Robolectric.buildActivity(WidgetConfigureActivity::class.java,Intent(context,WidgetConfigureActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id)).setup().use { controller ->
                 val root=controller.get().window.decorView
                 val manualOptions=views(root).first { it.tag=="widget_manual_options" }
+                for(title in listOf(tr("Phông số"),tr("Viền"))) {
+                    val option=views(root).filterIsInstance<LineRow>().first { it.title==title }
+                    assertEquals(if(store.config(id).theme.poster) View.GONE else View.VISIBLE,option.visibility)
+                }
                 val expand=views(root).filterIsInstance<android.widget.Switch>().first { it.text.toString()=="Đổi sang danh sách khi kéo cao" }
                 val chrono=views(root).filterIsInstance<android.widget.Switch>().first { it.text.toString()=="Sắp xếp theo ngày" }
                 assertEquals("$theme AUTO must hide manual options container",View.GONE,manualOptions.visibility)
                 assertEquals("$theme AUTO must hide expand toggle",View.GONE,expand.visibility)
                 assertEquals("$theme AUTO must hide chronological toggle",View.GONE,chrono.visibility)
 
-                views(root).filterIsInstance<ReferenceRow>().first { it.text.toString().startsWith("Bố cục") }.performClick()
-                settle()
-                val sheet=ShadowDialog.getLatestDialog().window!!.decorView
-                val buttons=views(sheet).filterIsInstance<Button>().filter { b ->
-                    WidgetStyle.entries.any { b.text.toString()==it.label || b.text.toString()=="✓ ${it.label}" }
-                }
-                assertEquals(WidgetStyle.entries.size,buttons.size)
-                val selectedBtn=buttons.single { it.isSelected }
-                assertEquals("✓ ${WidgetStyle.AUTO.label}",selectedBtn.text.toString())
-                assertEquals("$theme selected button text alpha must be 255",255,Color.alpha(selectedBtn.currentTextColor))
-                assertNotEquals("$theme selected text must differ from accent",ReferenceUi.ACCENT,selectedBtn.currentTextColor)
-                assertNotEquals("$theme selected text must differ from background",ReferenceUi.BACKGROUND,selectedBtn.currentTextColor)
+                val fold=openFold(views(root).filterIsInstance<LineRow>().first { it.title=="Bố cục" })
+                fun name(style:WidgetStyle)=(choice(fold,style.label) as ViewGroup).getChildAt(0) as TextView
+                assertEquals(listOf(WidgetStyle.AUTO),WidgetStyle.entries.filter { choice(fold,it.label).isSelected })
+                val ink=name(WidgetStyle.AUTO).currentTextColor
+                assertEquals("$theme selected text alpha must be 255",255,Color.alpha(ink))
+                assertNotEquals("$theme selected text must differ from accent",ReferenceUi.ACCENT,ink)
+                assertNotEquals("$theme selected and other text differ",name(WidgetStyle.PAIR).currentTextColor,ink)
 
-                val sheetPreview=views(sheet).filterIsInstance<ImageView>().first()
-                val autoBmp=(sheetPreview.drawable as BitmapDrawable).bitmap.copy(Bitmap.Config.ARGB_8888,false)
-                val pairBtn=buttons.single { it.text.toString()==WidgetStyle.PAIR.label }
-                pairBtn.performClick()
-                assertTrue(pairBtn.isSelected)
-                assertEquals("✓ ${WidgetStyle.PAIR.label}",pairBtn.text.toString())
-                assertFalse(selectedBtn.isSelected)
-                assertEquals(WidgetStyle.AUTO.label,selectedBtn.text.toString())
-                val pairBmp=(sheetPreview.drawable as BitmapDrawable).bitmap.copy(Bitmap.Config.ARGB_8888,false)
+                val preview=views(root).filterIsInstance<ImageView>().first { it.tag=="widget_config_preview" }
+                awaitArtwork()
+                val autoBmp=(preview.drawable as BitmapDrawable).bitmap.copy(Bitmap.Config.ARGB_8888,false)
+                choice(fold,WidgetStyle.PAIR.label).performClick()
+                assertEquals(listOf(WidgetStyle.PAIR),WidgetStyle.entries.filter { choice(fold,it.label).isSelected })
+                awaitArtwork()
+                val pairBmp=(preview.drawable as BitmapDrawable).bitmap.copy(Bitmap.Config.ARGB_8888,false)
                 assertFalse("$theme preview must update immediately on layout click",autoBmp.sameAs(pairBmp))
-
-                views(sheet).filterIsInstance<Button>().first { it.text.toString()=="Áp dụng" }.performClick()
                 settle()
                 assertEquals("$theme manual style must show manual options container",View.VISIBLE,manualOptions.visibility)
                 assertEquals("$theme manual style must show expand toggle",View.VISIBLE,expand.visibility)
                 assertEquals("$theme manual style must show chronological toggle",View.VISIBLE,chrono.visibility)
             }
         }
-        store.setAppTheme(AppTheme.OLED)
+        store.setAppTheme(AppTheme.DAWN)
         ReferenceUi.applyTheme(context)
+    }
+
+    /** A name that fits its row when set a little smaller is never cut: "Ngày đặc…" beside its date in a Legacy list. */
+    @Test fun aNameThatNearlyFitsIsNotCut() {
+        for(theme in listOf(WidgetTheme.LEGACY,WidgetTheme.NIGHT)) for(w in 196..212) for(name in listOf("Ngày đặc biệt","Sinh nhật mẹ","Lương về")) {
+            val events=(1L..3L).map { Event(it,name,LocalDate.now().plusDays(it*7),showDate=true,icon=if(it==2L) "🧧" else "") };val size=w.toFloat()
+            val titles=WidgetScenes.texts(WidgetRenderer.plan(events,size,211f,WidgetConfig(theme=theme,style=WidgetStyle.LIST)),size,211f,theme,java.time.Clock.systemDefaultZone()).filter { it.kind=="title" }
+            assertFalse("$theme $w $name: ${titles.map { it.text }}",titles.any { "…" in it.text })
+        }
+    }
+
+    /** Q-192: one pane, as sheer under the list as in the sky, and no light running round its edge. */
+    @Test fun glassIsOnePaneWithoutABrightRim() {
+        val events=(1L..3L).map { Event(it,"Mốc $it",LocalDate.now().plusDays(it*9),palette=it.toInt()) };val w=204f;val h=240f
+        for(theme in listOf(WidgetTheme.NIGHT,WidgetTheme.DAY,WidgetTheme.RAIN,WidgetTheme.LEGACY)) {
+            var before=256
+            val clear=WidgetRenderer.render(events,w,h,WidgetConfig(theme=theme),maxPixels=400_000);val numbers=mutableListOf<Pair<Int,Int>>()
+            // Q-194: every pixel inside a digit of the plain widget, away from its soft edge.
+            for(item in WidgetScenes.texts(WidgetRenderer.plan(events,w,h,WidgetConfig(theme=theme)),w,h,theme,java.time.Clock.systemDefaultZone()).filter { it.kind=="number" }) {
+                val k=clear.width/w;val middle=((item.box.top+item.box.bottom)/2*k).toInt()
+                for(x in (item.box.left*k).toInt()+2 until (item.box.right*k).toInt()-2) {
+                    val hsv=FloatArray(3);val core=clear.getPixel(x,middle)
+                    // Bright, coloured and the same all around: the middle of a stroke, not its edge and not the land.
+                    val near=if(theme.scenic) -2..2 else -1..1 // the digits of a Legacy list are smaller
+                    if(near.all { a -> near.all { b -> val p=clear.getPixel(x+a,middle+b);Color.colorToHSV(p,hsv)
+                        hsv[1]>.45f && hsv[2]>.5f && listOf(16,8,0).all { s -> kotlin.math.abs((p ushr s and 255)-(core ushr s and 255))<=10 } } }) numbers+=x to middle
+                }
+            }
+            assertTrue("$theme: no digits found",numbers.size>8)
+            for((step,_) in LiquidGlass.STEPS) {
+                val image=WidgetRenderer.render(events,w,h,WidgetConfig(theme=theme,liquid=step),maxPixels=400_000);val k=image.width/w
+                fun at(x:Float,y:Float)=image.getPixel((x*k).toInt(),(y*k).toInt())
+                for((x,y) in numbers) { val was=clear.getPixel(x,y);val now=image.getPixel(x,y);assertTrue("$theme $step: a number changed its colour at $x,$y from ${Integer.toHexString(was)} to ${Integer.toHexString(now)}",listOf(24,16,8,0).all { kotlin.math.abs((was ushr it and 255)-(now ushr it and 255))<=2 }) }
+                val sky=Color.alpha(at(w*.42f,h*.38f));val list=Color.alpha(at(w/2,h-24f))
+                assertTrue("$theme $step: sky $sky, list $list",kotlin.math.abs(sky-list)<=12)
+                assertTrue("$theme $step is not sheerer than the step before",sky<before);before=sky
+                for(y in listOf(h*.3f,h*.6f,h*.8f)) for((edge,inner) in listOf(1.8f to 16f,w-1.8f to w-16f)) {
+                    val rise=Color.luminance(at(edge,y))-Color.luminance(at(inner,y))
+                    assertTrue("$theme $step: a bright rim at $edge x $y ($rise)",rise<.14f)
+                }
+            }
+        }
+    }
+
+    /** Q-191: the switch turns the glass on and shows its steps under the row; there is no page of its own any more. */
+    @Test fun liquidGlassOpensInPlace() {
+        val store=EventStore(context);store.save(Event(0,"Mốc",LocalDate.now().plusDays(5)))
+        val manager=AppWidgetManager.getInstance(context);val shadow=shadowOf(manager)
+        val id=shadow.createWidget(Widget2x2::class.java,R.layout.widget_countdown)
+        shadow.putWidgetInfo(id,android.appwidget.AppWidgetProviderInfo().apply { provider=android.content.ComponentName(context,Widget2x2::class.java) })
+        store.setConfig(id,WidgetConfig(theme=WidgetTheme.NIGHT))
+        fun views(root:View):List<View> = listOf(root)+if(root is ViewGroup) (0 until root.childCount).flatMap { views(root.getChildAt(it)) } else emptyList()
+        fun open(work:(View)->Unit) = Robolectric.buildActivity(WidgetConfigureActivity::class.java,Intent(context,WidgetConfigureActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id)).setup().use {
+            work(it.get().window.decorView);@Suppress("DEPRECATION") it.get().onBackPressed();shadowOf(Looper.getMainLooper()).idle()
+        }
+        open { root ->
+            val row=root.findViewWithTag<LineRow>("widget_liquid");val fold=openFold(row)
+            assertTrue(root.findViewWithTag<android.widget.Switch>("widget_liquid_switch").isChecked);assertFalse(ReferenceUi.hasOpenSheets(row.context as android.app.Activity))
+            choice(fold,"100%").performClick();assertEquals("100%",row.value)
+        }
+        assertEquals(100,store.config(id).liquid)
+        open { root ->
+            root.findViewWithTag<android.widget.Switch>("widget_liquid_switch").toggle();shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
+            assertEquals("",root.findViewWithTag<LineRow>("widget_liquid").value)
+        }
+        assertEquals(0,store.config(id).liquid)
     }
 
     @Test fun widgetSettingsEntriesAndSmallAutoSingleLayout() {
@@ -1215,11 +1536,8 @@ class WidgetLayoutRegressionTest {
         }
         Robolectric.buildActivity(MainActivity::class.java,Intent(MainActivity.ACTION_WIDGET_SETTINGS)).setup().use {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
-            val sheet=ShadowDialog.getLatestDialog().window!!.decorView
-            val texts=views(sheet).filterIsInstance<TextView>().map { it.text.toString() }
-            assertTrue("Shortcut action must open Widget của bạn sheet: $texts","Widget của bạn" in texts)
-            assertTrue("Widgets sheet must show 'Thêm widget' without extra plus: $texts","Thêm widget" in texts)
-            assertFalse("Widgets sheet must not show '＋ Thêm widget': $texts","＋ Thêm widget" in texts)
+            val sheet=openTab(it.get())
+            assertEquals("The shortcut leads to the Widget tab","tab_page_${TabBar.WIDGETS}",sheet.tag)
         }
 
         // D: AUTO at 129x147 chooses SINGLE with date region; manual PAIR stays PAIR.
@@ -1435,7 +1753,7 @@ class WidgetLayoutRegressionTest {
         }
 
         // C: GLASS_LIGHT is appended at end, light surface, translucent white, darkened event accents, preview works.
-        assertEquals(WidgetTheme.GLASS_LIGHT,WidgetTheme.entries.last())
+        assertEquals(WidgetTheme.GLASS_LIGHT,WidgetTheme.entries[8])
         assertTrue(WidgetRenderer.isLightSurface(WidgetTheme.GLASS_LIGHT))
         val secLightGlass=WidgetRenderer.secondaryInk(Color.rgb(0x11,0x11,0x13),Color.WHITE,Color.WHITE,WidgetTheme.GLASS_LIGHT,seamless=false)
         assertEquals(Color.argb(153,0x3C,0x3C,0x43),secLightGlass)

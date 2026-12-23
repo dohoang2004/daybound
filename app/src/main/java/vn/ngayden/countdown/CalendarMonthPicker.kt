@@ -209,14 +209,12 @@ internal object CalendarMonthPicker {
             dialog.setCanceledOnTouchOutside(true)
             bindBack(dialog)
             dialog.window?.apply {
-                // Liquid-glass card like the reference: the window itself blurs what is behind it (Android 12+); solid card otherwise.
-                val blur=ReferenceUi.theme!=AppTheme.LIGHT && !DeviceTier.low && Build.VERSION.SDK_INT>=31 && windowManager.isCrossWindowBlurEnabled
+                // Solid: ColorOS says it blurs behind windows and then does not, so the words underneath ran through the days.
                 setBackgroundDrawable(GradientDrawable().apply {
                     cornerRadius=dp(22).toFloat()
-                    setColor(if(ReferenceUi.theme==AppTheme.LIGHT) ReferenceUi.SURFACE else if(blur) Color.argb(150,46,48,58) else if(ReferenceUi.theme==AppTheme.GLASS) Color.rgb(40,44,66) else ReferenceUi.ELEVATED)
+                    setColor(if(ReferenceUi.theme==AppTheme.LIGHT) ReferenceUi.SURFACE else if(ReferenceUi.theme==AppTheme.GLASS) Color.rgb(40,44,66) else ReferenceUi.ELEVATED)
                     setStroke(dp(1),if(ReferenceUi.theme==AppTheme.LIGHT) ReferenceUi.SEPARATOR else Color.argb(60,255,255,255))
                 })
-                if(blur) setBackgroundBlurRadius(dp(28))
                 addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
                 attributes=attributes.apply { dimAmount=.4f;gravity=Gravity.CENTER }
             }
@@ -237,6 +235,212 @@ internal object CalendarMonthPicker {
         ReferenceUi.setDone(dialog,tr("Áp dụng")) {
             onApply(chosen.toSet())
             dialog.dismiss()
+        }
+        return dialog
+    }
+
+    /** Single-date bottom sheet (3c / Q-74): quick chips, month calendar + wheels, summary, and Cancel–Done bar. */
+    fun showBottomSheet(
+        context:Context,
+        title:String,
+        initial:LocalDate,
+        lunar:Boolean=false,
+        onApply:(LocalDate)->Unit
+    ):Dialog {
+        var selected=initial
+        val today=LocalDate.now()
+        var month=YearMonth.from(initial)
+        fun dp(value:Int)=ReferenceUi.dp(context,value.toFloat())
+        fun flatBtn(label:String,description:String=label,size:Float=16f)=Button(context).apply {
+            text=label;contentDescription=description;isAllCaps=false;textSize=size
+            minimumWidth=0;minWidth=0;minimumHeight=0;minHeight=0;setPadding(0,0,0,0)
+            stateListAnimator=null;background=null;setTextColor(ReferenceUi.ACCENT)
+        }
+        val isLight=ReferenceUi.theme==AppTheme.LIGHT
+        val trackColor=if(isLight) Color.argb(20,30,25,20) else Color.argb(30,255,255,255)
+        var wheelsOpen=false
+        var closeWheels:()->Unit={}
+        lateinit var render:()->Unit
+        val quickButtons=mutableListOf<Pair<LocalDate,Button>>()
+        val summaryTitle=ReferenceUi.text(context,"",16f,ReferenceUi.TEXT,bold=true).apply {
+            tag="date_sheet_summary_title";gravity=Gravity.CENTER
+        }
+        val summarySub=ReferenceUi.text(context,"",13f,ReferenceUi.MUTED).apply {
+            tag="date_sheet_summary_sub";gravity=Gravity.CENTER
+        }
+        val dialog=ReferenceUi.bottomSheet(context,title,doneLabel=tr("Xong"),onDone={ onApply(selected) }) { body,_ ->
+            // Quick date chips.
+            val chipRow=LinearLayout(context).apply { orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL }
+            val quickPicks=listOf(
+                today to tr("Hôm nay"),
+                today.plusDays(1) to tr("Ngày mai"),
+                today.plusDays(7) to tr("1 tuần"),
+                today.plusDays(30) to tr("1 tháng"),
+                today.plusDays(100) to tr("100 ngày"),
+                today.plusDays(365) to tr("1 năm")
+            )
+            quickPicks.forEachIndexed { idx,(d,label) ->
+                val chip=Button(context).apply {
+                    tag="date_quick_$idx";text=label;isAllCaps=false;textSize=13f
+                    minWidth=0;minimumWidth=0;minHeight=0;minimumHeight=0
+                    setPadding(dp(14),dp(7),dp(14),dp(7))
+                    setOnClickListener {
+                        ReferenceUi.press(this)
+                        selected=d;month=YearMonth.from(d);render()
+                    }
+                }
+                quickButtons.add(d to chip)
+                chipRow.addView(chip,LinearLayout.LayoutParams(-2,dp(34)).apply { if(idx>0) marginStart=dp(8) })
+            }
+            body.addView(android.widget.HorizontalScrollView(context).apply {
+                isHorizontalScrollBarEnabled=false;clipToPadding=false
+                addView(chipRow)
+            },LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(12) })
+
+            val navigation=LinearLayout(context).apply { gravity=Gravity.CENTER_VERTICAL }
+            val heading=flatBtn("",tr("Chọn tháng và năm"),16f).apply {
+                typeface=Typeface.create("sans-serif",Typeface.BOLD)
+                setTextColor(ReferenceUi.TEXT)
+                gravity=Gravity.CENTER_VERTICAL or Gravity.START;setPadding(dp(4),0,0,0)
+                maxLines=1;ellipsize=TextUtils.TruncateAt.END
+            }
+            val previous=flatBtn("‹",tr("Tháng trước"),24f).apply { setTextColor(ReferenceUi.TEXT) }
+            val next=flatBtn("›",tr("Tháng sau"),24f).apply { setTextColor(ReferenceUi.TEXT) }
+            val wheelDone=flatBtn(tr("Xong"),tr("Xong"),15f).apply {
+                tag="calendar_wheel_done"
+                typeface=Typeface.create("sans-serif",Typeface.BOLD)
+                setPadding(dp(12),0,dp(4),0);visibility=View.GONE
+            }
+            navigation.addView(heading,LinearLayout.LayoutParams(0,dp(44),1f))
+            navigation.addView(previous,LinearLayout.LayoutParams(dp(40),dp(44)))
+            navigation.addView(next,LinearLayout.LayoutParams(dp(40),dp(44)))
+            navigation.addView(wheelDone,LinearLayout.LayoutParams(-2,dp(44)))
+            body.addView(navigation,LinearLayout.LayoutParams(-1,dp(44)))
+
+            val weekdaysHeight=dp(26);val rowHeight=dp(40)
+            val days=LinearLayout(context).apply { orientation=LinearLayout.VERTICAL }
+            val weekdays=LinearLayout(context)
+            listOf(tr("T2"),tr("T3"),tr("T4"),tr("T5"),tr("T6"),tr("T7"),tr("CN")).forEach { label ->
+                val day=ReferenceUi.text(context,label,11f,ReferenceUi.MUTED,true)
+                day.gravity=Gravity.CENTER
+                weekdays.addView(day,LinearLayout.LayoutParams(0,weekdaysHeight,1f))
+            }
+            days.addView(weekdays,LinearLayout.LayoutParams(-1,weekdaysHeight))
+            val grid=LinearLayout(context).apply { orientation=LinearLayout.VERTICAL }
+            days.addView(grid,LinearLayout.LayoutParams(-1,6*rowHeight))
+            val stack=FrameLayout(context).apply { addView(days,FrameLayout.LayoutParams(-1,-1)) }
+            body.addView(stack,LinearLayout.LayoutParams(-1,weekdaysHeight+6*rowHeight))
+
+            val daysByDate=mutableMapOf<LocalDate,Button>()
+            var displayedMonth:YearMonth?=null
+            var previousDate:LocalDate?=null
+            fun bindDay(date:LocalDate) {
+                val day=daysByDate[date] ?: return
+                val active=date==selected
+                day.isSelected=active
+                day.contentDescription=Countdown.formatDate(date)+if(active) tr(", đã chọn") else ""
+                day.typeface=Typeface.create("sans-serif",if(active || date==today) Typeface.BOLD else Typeface.NORMAL)
+                day.setTextColor(when { active -> ReferenceUi.ON_ACCENT; date==today -> ReferenceUi.ACCENT; else -> ReferenceUi.TEXT })
+                day.background=if(active || date==today) ReferenceUi.shape(context,if(active) ReferenceUi.ACCENT else trackColor,19f) else null
+            }
+            val cells=List(6) {
+                val row=LinearLayout(context)
+                grid.addView(row,LinearLayout.LayoutParams(-1,rowHeight))
+                List(7) {
+                    flatBtn("","",15f).apply {
+                        row.addView(this,LinearLayout.LayoutParams(0,dp(38),1f).apply { setMargins(dp(1),dp(1),dp(1),dp(1)) })
+                    }
+                }
+            }.flatten()
+            var wheels:LinearLayout?=null;var monthWheel:NumberPicker?=null;var yearWheel:NumberPicker?=null
+            render={
+                quickButtons.forEach { (d,btn) ->
+                    val active=d==selected
+                    btn.setTextColor(if(active) ReferenceUi.ON_ACCENT else ReferenceUi.TEXT)
+                    btn.background=ReferenceUi.shape(context,if(active) ReferenceUi.ACCENT else trackColor,17f)
+                }
+                heading.text=(if(Lang.english) month.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy",Lang.locale)) else tr("Tháng %s, %s",month.monthValue,month.year))+if(wheelsOpen) "" else "  ›"
+                if(wheelsOpen) {
+                    if(monthWheel?.value!=month.monthValue) monthWheel?.value=month.monthValue
+                    if(yearWheel?.value!=month.year) yearWheel?.value=month.year
+                }
+                previous.isEnabled=month>YearMonth.of(1900,1)
+                next.isEnabled=month<YearMonth.of(2200,12)
+                if(displayedMonth!=month) {
+                    displayedMonth=month
+                    daysByDate.clear()
+                    val offset=month.atDay(1).dayOfWeek.value-1
+                    cells.forEachIndexed { index,day ->
+                        val number=index-offset+1
+                        if(number in 1..month.lengthOfMonth()) {
+                            val date=month.atDay(number)
+                            day.visibility=View.VISIBLE
+                            day.tag="calendar_$date"
+                            day.text=number.toString()
+                            day.setOnClickListener { selected=date;render() }
+                            daysByDate[date]=day
+                            bindDay(date)
+                        } else {
+                            day.tag=null
+                            day.visibility=View.INVISIBLE
+                        }
+                    }
+                } else {
+                    previousDate?.let(::bindDay)
+                    bindDay(selected)
+                }
+                previousDate=selected
+                summaryTitle.text=Countdown.shortDateWithYear(selected)
+                val diff=Countdown.daysUntil(selected)
+                val rel=when {
+                    diff>0 -> tr("còn %s ngày",diff)
+                    diff<0 -> tr("đã %s ngày",-diff)
+                    else -> tr("Chính là hôm nay")
+                }
+                summarySub.text=if(lunar) "$rel · ${Lunar.shortLabel(selected)}" else rel
+            }
+            fun setWheels(open:Boolean) {
+                wheelsOpen=open
+                if(open) {
+                    val box=wheels ?: LinearLayout(context).apply {
+                        gravity=Gravity.CENTER
+                        val mw=ReferenceUi.wheel(context,1,12,month.monthValue).apply { displayedValues=Array(12) { if(Lang.english) java.time.Month.of(it+1).getDisplayName(java.time.format.TextStyle.FULL,Lang.locale) else tr("Tháng %s",it+1) } }
+                        val yw=ReferenceUi.wheel(context,1900,2200,month.year)
+                        val update=NumberPicker.OnValueChangeListener { _,_,_ -> month=YearMonth.of(yw.value,mw.value);render() }
+                        mw.setOnValueChangedListener(update);yw.setOnValueChangedListener(update)
+                        addView(mw,LinearLayout.LayoutParams(0,-1,1.3f));addView(yw,LinearLayout.LayoutParams(0,-1,1f))
+                        visibility=View.GONE
+                        stack.addView(this,FrameLayout.LayoutParams(-1,-1))
+                        monthWheel=mw;yearWheel=yw
+                    }.also { wheels=it }
+                    monthWheel?.value=month.monthValue;yearWheel?.value=month.year
+                    box.visibility=View.VISIBLE
+                } else {
+                    val mw=monthWheel;val yw=yearWheel
+                    if(mw!=null && yw!=null) { mw.clearFocus();yw.clearFocus();month=YearMonth.of(yw.value,mw.value) }
+                    wheels?.visibility=View.GONE
+                }
+                days.visibility=if(open) View.INVISIBLE else View.VISIBLE
+                val navVis=if(open) View.GONE else View.VISIBLE
+                previous.visibility=navVis;next.visibility=navVis
+                wheelDone.visibility=if(open) View.VISIBLE else View.GONE
+                render()
+            }
+            closeWheels={ if(wheelsOpen) setWheels(false) }
+            previous.setOnClickListener { month=month.minusMonths(1);render() }
+            next.setOnClickListener { month=month.plusMonths(1);render() }
+            wheelDone.setOnClickListener { closeWheels() }
+            heading.setOnClickListener { setWheels(!wheelsOpen) }
+            render()
+
+            body.addView(summaryTitle,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(10) })
+            body.addView(summarySub,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(2);bottomMargin=dp(4) })
+        }
+        dialog.setOnKeyListener { _,keyCode,event ->
+            if(keyCode==KeyEvent.KEYCODE_BACK && wheelsOpen) {
+                if(event.action==KeyEvent.ACTION_UP && !event.isCanceled) closeWheels()
+                true
+            } else false
         }
         return dialog
     }

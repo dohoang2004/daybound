@@ -2,64 +2,123 @@
 
 <img src="docs/icon.png" width="96" alt="Daybound app icon">
 
-# Daybound — countdown to the days that matter, on Android
+# Daybound: a countdown to the days that matter, for Android
 
-Daybound helps you track the dates that matter: birthdays, paydays, trips, holidays, and bill due dates. Each event has its own colour, icon, and pattern, shown right on your home screen with widgets in any size.
+Daybound counts down to the days you care about (birthdays, holidays, trips, exams) and reminds you of what has to be done before them. Every widget is a landscape: the closer the day, the more the eclipse closes.
 
-Runs on phones and tablets with **Android 8.0 or later**. No account, no ads, no internet required—your data stays on your device. The APK is around 0.5 MB and runs smoothly even on 2 GB RAM devices.
+Runs on **Android 8.0 or later**. No account, no ads, and your data stays on your phone. The APK is about 1 MB.
 
-| Home screen widget | Event list | Event editor | Settings |
+| Night | Day | Rain | Tasks |
 | :---: | :---: | :---: | :---: |
-| ![List widget on the home screen](docs/screenshots/en/1-widget.jpg) | ![Event list](docs/screenshots/en/2-list.jpg) | ![Event editor and widget preview](docs/screenshots/en/3-editor.jpg) | ![Appearance settings](docs/screenshots/en/4-settings.jpg) |
+| ![Home screen, Night](docs/screenshots/en/trang-chu-dem.jpg) | ![Home screen, Day](docs/screenshots/en/trang-chu-ngay.jpg) | ![Home screen, Rain](docs/screenshots/en/trang-chu-mua.jpg) | ![Tasks page](docs/screenshots/en/viec.jpg) |
+
+![Night, Day, Rain, Liquid glass, Legacy and To-do list widgets](docs/screenshots/en/widget.jpg)
+
+Screenshots come from an emulator with sample data.
 
 ## Download and install
 
-1. Open the [latest release](../../releases/latest) page on your phone.
-2. Under **Assets**, tap the `.apk` file to download it. The "Source code" entries are source archives, not installers.
+1. Open the [latest release](../../releases/latest) on your phone.
+2. Under **Assets**, tap the `.apk` file. The "Source code" entries are source archives, not installers.
 3. Open the downloaded file. If Android asks, allow installing apps from this source.
-4. Installing a new version over an older one keeps all your events and widgets.
+4. A new version installs over the old one and keeps your events and widgets. Don't uninstall first: that deletes your data.
 
-## Add a widget to the home screen
+## How to use it
 
-1. Long-press an empty space on your home screen → **Widgets** → **Daybound**.
-2. Pick a widget size (from 2×1 to 4×4) and drag it onto the screen.
-3. Choose events and a layout: single card, featured, split, grid, list, progress ring, or minimal. **Automatic** picks one based on the widget size.
-4. Resize the widget to show more or fewer events. Tap any item to open that event.
+Four tabs sit at the bottom: **Events**, **Tasks**, **Widget** and **Settings**. The **+** button next to them adds whatever the open page is about.
 
-## Features
+### 1. Add an event
 
-| Feature | Where in the app |
+| The + button | Type one sentence | Edit an event |
+| :---: | :---: | :---: |
+| ![Menu of the plus button](docs/screenshots/en/nut-them.jpg) | ![Type one sentence](docs/screenshots/en/go-mot-cau.jpg) | ![Event editor](docs/screenshots/en/sua-su-kien.jpg) |
+
+- **Type one sentence:** "meeting tomorrow 9am", "flight to Hanoi 28/12 6pm". Daybound finds the name, the date and the time. Dates are written day first.
+- **From notes:** paste a list from Google Keep, Docs or Samsung Notes. Every line becomes a task with its own deadline.
+- **Import from calendar**, **From a file or QR image:** bring in events you already have.
+- **Add event:** every detail, from colour, icon, photo and pattern to repeats, lunar dates and early reminders.
+
+On the home screen, hold an event to share it, write its tasks or archive it. Swipe left for quick buttons.
+
+### 2. Tasks
+
+| The Tasks page | Writing a task |
+| :---: | :---: |
+| ![Tasks sorted by deadline](docs/screenshots/en/viec.jpg) | ![The app reads the date and the time](docs/screenshots/en/viec-go.jpg) |
+
+Open **Tasks**, tap **+** and type. A task needs no event.
+
+| You type | Daybound reads |
 | --- | --- |
-| Count in days, weeks, months, years, or hours, minutes, seconds | Edit → Format |
-| Repeat hourly, daily, weekly, monthly, yearly, or every N units | Edit → Repeat |
-| Multiple target dates in one event | Edit → Extra dates |
-| 13 palettes, 9 gradient styles (diagonal, vertical, horizontal, radial, solid, three-colour, mesh, aurora, sweep), colour harmony, text colour, RGB/HEX | Edit → Colour |
-| Built-in icons or **your own photo**, photo background, 18 patterns (including Lunar New Year, Christmas, birthday, Mid-Autumn) | Edit → Icon, Photo frame, Pattern |
-| OLED black, Gray, or Frosted glass app themes, 6 accent colours, glass blur slider, preview before applying | Settings → Appearance |
-| 14 app icons in a preview grid, including Stamp and Eclipse | Settings → App icon |
-| Vietnamese, English, or follow system language | Settings → Language |
-| Widget background: event colour, dark, gray, light, match system, frosted glass (3 glass styles), or custom colour; opacity, border, and 5 number fonts per widget | Widget settings |
-| Reminders when due and multiple advance reminders | Edit → Notifications, Remind me |
-| Skip specific weekdays or holidays from the day count | Edit → Counter adjustments |
-| After the date: count up, stay at 0, hide, or archive | Edit → After the date |
-| Import events from Android Calendar, file, or QR code image | ＋ button → Import events |
-| Full backup and restore (with photos), share a single event | Settings → Import and backup |
-| Search, sort, duplicate, and archive events | Home screen and ••• menu |
+| call the client 19:00 | today at 19:00, or tomorrow if that has passed |
+| send the report tomorrow 8:30 | tomorrow, 08:30 |
+| book tickets 26/12 8am | 26 December, 08:00 |
+| tidy the desk | today, no time |
+
+- The two buttons above the text show the date and time it understood. Tap them to pick by hand.
+- The **Note** line is optional. Press Enter to make the task and start the next one.
+- Your phone reminds you at that time. The notification has a **Done** button.
+- Hold a task to edit it, add a note, or change its date and time.
+- For things to prepare before a particular day, tap **Tasks for an event**.
+- For reminders on the exact minute, allow exact alarms when the list offers it. The system's alarm icon shows in the status bar for the last 90 minutes.
+
+### 3. Widgets
+
+<img src="docs/screenshots/en/trang-widget.jpg" alt="Widget page" width="280">
+
+1. **Widget** tab → **+**, or long-press your home screen → **Widgets** → **Daybound**.
+2. Eight sizes from 2×1 to 4×4, plus a **To-do list** widget you can tick right on the home screen.
+3. Tap a widget on the **Widget** tab to change its background (Night, Day, Rain, Legacy…), layout and events.
+4. **Liquid glass:** switch it on and your wallpaper shows through at 25, 50, 75 or 100 %. Text and numbers stay sharp.
+
+### 4. Settings and everything else
+
+| Settings | Explore features | A moving stamp to share |
+| :---: | :---: | :---: |
+| ![Settings](docs/screenshots/en/cai-dat.jpg) | ![Explore features](docs/screenshots/en/kham-pha.jpg) | <img src="docs/screenshots/en/tem.gif" alt="Animated countdown stamp" width="260"> |
+
+**Settings → Explore features** lists what the app can do; tap a line to go there. Worth a try:
+
+- **Weather:** the forecast for the day of the event, from Open-Meteo, twice a day (off by default).
+- **Morning summary:** events, tasks and weather of the day in one silent notification.
+- **Workdays only:** leaves out weekends and Vietnamese public holidays.
+- **Round numbers:** tells you when it has been 100 days or a year.
+- **Study plan:** spreads the chapters over the days before an exam and tells you when you fall behind.
+- **Annual leave:** how many days are left, with a reminder before they expire.
+- **Share:** stamp picture, animated GIF, Story, QR code.
+- **Calendar sync:** both ways with the calendar on your phone.
+- **Import and backup:** one file with all events, tasks and photos. Save one before you change phones.
+
+The app speaks English and Vietnamese (Settings → General).
 
 ## How days are counted
 
-- All-day events count calendar days in the device's time zone. From 07/12 to 10/12 is 3 days.
-- Monthly repeats keep the original day of the month: 31/01 → 28/02 → 31/03. A 29/02 event lands on the last day of February in non-leap years.
-- Widgets update on Android's schedule without opening the app.
+- All-day events count calendar days in the time zone of your phone. From 07/12 to 10/12 is 3 days.
+- Monthly repeats keep the original day: 31/01 → 28/02 → 31/03. A 29/02 event falls on the last day of February in other years.
+- Widgets update without opening the app.
 
 ## Permissions
 
-- **Notifications:** asked only when you turn on reminders for an event.
-- **Exact alarms:** optional, for on-time reminders. Battery-saving modes may still delay them slightly.
-- **Calendar:** asked only when importing from your calendar. Read-only; the app never edits your calendar.
-- Photos and backup files go through Android's system file picker. The app does not request Internet permission.
+The app asks only when you use a feature that needs it. If you say no, everything else still works.
+
+| Permission | What for |
+| --- | --- |
+| Notifications | Reminders for events and tasks |
+| Exact alarms | Reminders on the exact minute. Without it they may come a few minutes late |
+| Calendar | Importing events and two-way sync |
+| Approximate location | Weather. You can pick a city instead |
+| Network | Weather only. The app sends a location rounded to about 11 km and nothing else |
 
 ## What's new
+
+**0.2.0**
+
+- Tasks of their own, with times, notes and reminders on time; a To-do list widget.
+- Every widget redrawn: each shape is a landscape that changes as the day gets closer.
+- Liquid glass in four steps; the Legacy background with its own icons and patterns.
+- Tabs at the bottom, settings that open in place, an Explore features page.
+- Type one sentence, import from notes, moving stamps.
+- Opens and responds more smoothly and uses less memory.
 
 | Version | Changes |
 | --- | --- |
@@ -70,7 +129,7 @@ Runs on phones and tablets with **Android 8.0 or later**. No account, no ads, no
 
 ## Building from source
 
-Written in Kotlin with native Android Views, using only ZXing for QR codes. Requires JDK 21 and Android SDK 36 (min SDK 26).
+Kotlin with native Android Views; the date logic lives in the `shared` module. Requires JDK 21 and Android SDK 36, runs from Android 8.0 (API 26).
 
 ```bash
 ./gradlew assembleDebug testDebugUnitTest lintDebug

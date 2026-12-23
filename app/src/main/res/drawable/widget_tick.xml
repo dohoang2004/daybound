@@ -1,0 +1,4 @@
+<selector xmlns:android="http://schemas.android.com/apk/res/android" android:enterFadeDuration="140" android:exitFadeDuration="140">
+    <item android:state_checked="true" android:drawable="@drawable/widget_ticked" />
+    <item android:drawable="@android:color/transparent" />
+</selector>

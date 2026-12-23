@@ -32,6 +32,17 @@ class CalendarMonthPickerTest {
         return view.measuredHeight
     }
 
+    @Test fun timeWheelsRollOver() {
+        Robolectric.buildActivity(EventEditorActivity::class.java).setup().use { controller ->
+            val dialog=ReferenceUi.time(controller.get(),tr("Giờ báo"),java.time.LocalTime.of(7,59)) {}
+            try {
+                val wheels=views(dialog.window!!.decorView as ViewGroup).filterIsInstance<NumberPicker>()
+                assertEquals(listOf(7,59),wheels.map { it.value })
+                assertTrue(wheels.all { it.wrapSelectorWheel })
+            } finally { dialog.dismiss() }
+        }
+    }
+
     @Test fun floatingPickerKeepsFixedHeightAcrossFiveAndSixRowMonthsAndWheels() {
         Robolectric.buildActivity(EventEditorActivity::class.java).setup().use { controller ->
             val activity=controller.get()

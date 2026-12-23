@@ -112,7 +112,7 @@ class WidgetBatteryTest {
         power.setIsInteractive(true)
 
         // First ACTION_REFRESH has no last_full_refresh_day -> runs full refresh, logs "Đổi ngày", and reschedules reminders.
-        RefreshReceiver().onReceive(context,Intent(WidgetEngine.ACTION_REFRESH))
+        ring()
         assertEquals(LocalDate.now().toEpochDay(),store.lastFullRefreshDay())
         assertTrue(store.diagnostic(farId).contains("Đổi ngày"))
         assertTrue(store.diagnostic(liveId).contains("Đổi ngày"))
@@ -125,7 +125,7 @@ class WidgetBatteryTest {
         // Same day, screen ON (no pending flag) -> redraws only the LIVE widget, keeps diagnostic log untouched, does not reschedule reminders.
         power.setIsInteractive(true)
         clearAlarms()
-        RefreshReceiver().onReceive(context,Intent(WidgetEngine.ACTION_REFRESH))
+        ring()
         assertTrue(shadowManager.getViewFor(farId).findViewById<View>(R.id.widget_image).contentDescription.toString().contains("Xa ban đầu"))
         assertTrue(shadowManager.getViewFor(liveId).findViewById<View>(R.id.widget_image).contentDescription.toString().contains("Sống đã đổi"))
         assertTrue(store.diagnostic(liveId).contains("Đổi ngày"))
@@ -147,7 +147,7 @@ class WidgetBatteryTest {
         store.markFullRefreshDay(LocalDate.now().toEpochDay()-1)
         power.setIsInteractive(false)
         clearAlarms()
-        RefreshReceiver().onReceive(context,Intent(WidgetEngine.ACTION_REFRESH))
+        ring()
         assertTrue(shadowManager.getViewFor(farId).findViewById<View>(R.id.widget_image).contentDescription.toString().contains("Xa đã đổi"))
         assertEquals(LocalDate.now().toEpochDay(),store.lastFullRefreshDay())
         assertFalse(store.minutePending())
@@ -279,5 +279,26 @@ class WidgetBatteryTest {
         assertEquals(1,alarms.scheduledAlarms.size)
         assertEquals(AlarmManager.RTC,alarms.scheduledAlarms.single().type)
         assertEquals(Countdown.nextMidnight(t0),alarms.scheduledAlarms.single().triggerAtTime)
+    }
+
+    private fun ring() { RefreshReceiver().onReceive(context,Intent(WidgetEngine.ACTION_REFRESH)) }
+
+    /** BUG-73: twelve widgets take half a second to draw. On the UI thread that stopped the opening arc and every tap that met it. */
+    @Test fun receiversNeverDrawOnTheUiThread() {
+        Lanes.widgets=Lanes.lane("widgets",5) // the real one; the next test starts with its own again
+        val store=EventStore(context);val manager=AppWidgetManager.getInstance(context)
+        val event=store.save(Event(0,"Đi biển",LocalDate.now().plusDays(20)))
+        val id=shadowOf(manager).createWidget(Widget2x2::class.java,R.layout.widget_countdown);store.setWidget(id,event.id)
+        WidgetEngine.painter.submit {}.get();store.log(id,"")
+        val busy=java.util.concurrent.CountDownLatch(1);WidgetEngine.painter.execute { busy.await() }
+        try {
+            RefreshReceiver().onReceive(context,Intent(Intent.ACTION_DATE_CHANGED))
+            Widget2x2().onUpdate(context,manager,intArrayOf(id))
+            Widget2x2().onAppWidgetOptionsChanged(context,manager,id,android.os.Bundle())
+            ReminderReceiver().onReceive(context,Intent())
+            assertEquals("Nothing is drawn before the painter is free","",store.diagnostic(id))
+        } finally { busy.countDown() }
+        WidgetEngine.painter.submit {}.get()
+        assertNotEquals("",store.diagnostic(id))
     }
 }

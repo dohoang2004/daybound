@@ -214,10 +214,10 @@ class ColorsAndGradientTest {
             val scroll=swatchScroll(root)
             assertFalse(scroll.isHorizontalScrollBarEnabled)
             val swatches=views(scroll).filterIsInstance<Button>()
-            assertEquals(WidgetRenderer.palettes.size-WidgetRenderer.HIDDEN_PALETTES.size,swatches.size)
+            assertEquals(EventEditorActivity.FEATURED_PALETTES.size,swatches.size)
             val names=swatches.map { it.contentDescription.toString() }
             assertFalse("Bạc hà" in names);assertFalse("Hồng phấn" in names);assertFalse("Than chì" in names)
-            assertTrue("Nắng" in names);assertTrue("Biển sâu" in names);assertTrue("Chanh" in names)
+            assertTrue("Đại dương" in names);assertTrue("Rừng" in names);assertTrue("Bình minh" in names)
         }
 
         val store=EventStore(context)
@@ -225,7 +225,7 @@ class ColorsAndGradientTest {
         Robolectric.buildActivity(EventEditorActivity::class.java,Intent().putExtra("event_id",hiddenEvent.id)).setup().use { controller ->
             val scroll=swatchScroll(controller.get().window.decorView)
             val swatches=views(scroll).filterIsInstance<Button>()
-            assertEquals(WidgetRenderer.palettes.size-WidgetRenderer.HIDDEN_PALETTES.size+1,swatches.size)
+            assertEquals(EventEditorActivity.FEATURED_PALETTES.size+1,swatches.size)
             val mint=swatches.first { it.contentDescription=="Bạc hà" }
             assertTrue(mint.isSelected)
         }

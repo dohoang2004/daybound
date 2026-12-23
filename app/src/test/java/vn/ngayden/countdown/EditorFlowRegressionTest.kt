@@ -65,7 +65,8 @@ class EditorFlowRegressionTest {
             heading.performClick();assertTrue(views(calendar).none { it is NumberPicker && it.isShown })
             views(calendar).first { it.contentDescription=="Tháng sau" }.performClick()
             val chosen=initial.plusMonths(1).withDayOfMonth(12)
-            calendar.findViewWithTag<View>("calendar_$chosen").performClick() // one tap picks and closes the popup
+            calendar.findViewWithTag<View>("calendar_$chosen").performClick()
+            calendar.findViewWithTag<View>("sheet_done").performClick() // confirms selected date
             settle()
             views(decor).first { it.tag=="editor_more_toggle" }.performClick()
             views(decor).first { it.tag=="editor_row_extra_dates" }.performClick()
@@ -76,9 +77,11 @@ class EditorFlowRegressionTest {
             click(calendar,"Áp dụng")
             settle()
             views(decor).first { it.tag=="editor_row_date" }.performClick()
-            dialog().cancel() // closing the popup without a tap keeps the date
+            val cancelSheet=root(dialog())
+            cancelSheet.findViewWithTag<View>("calendar_${chosen.withDayOfMonth(18)}").performClick()
+            cancelSheet.findViewWithTag<View>("sheet_cancel").performClick() // cancel restores previous date
             settle()
-            val slider=views(decor).filterIsInstance<Switch>().first { it.text=="Giờ cụ thể" }
+            val slider=views(decor).filterIsInstance<Switch>().first { it.tag=="editor_toggle_time" }
             assertTrue(slider.switchMinWidth>=50*context.resources.displayMetrics.density)
             slider.performClick()
             assertTrue(slider.isChecked)
@@ -95,14 +98,13 @@ class EditorFlowRegressionTest {
             val activity=controller.get();val decor=activity.window.decorView
             decor.measure(View.MeasureSpec.makeMeasureSpec(1179,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(2556,View.MeasureSpec.EXACTLY));decor.layout(0,0,1179,2556)
             views(decor).filterIsInstance<EditText>().first().setText("Bản nháp chưa lưu")
-            val pager=views(decor).first { it.tag=="editor_preview_pager" }
-            views(decor).first { it.tag=="preview_pill_4x2" }.performClick()
-            settle()
-            assertTrue(pager.contentDescription.toString().contains("ngang"))
+            views(decor).first { it.tag=="editor_row_widget_bg" }.performClick();settle()
+            views(ReferenceUi.lastMenu!!.contentView).first { it.tag=="editor_wbg_DAY" }.performClick();settle()
+            assertEquals(WidgetTheme.DAY.label,(views(decor).first { it.tag=="editor_row_widget_bg" } as LineRow).value)
             controller.recreate()
             val recreated=controller.get().window.decorView
             assertEquals("Bản nháp chưa lưu",views(recreated).filterIsInstance<EditText>().first().text.toString())
-            assertTrue(views(recreated).first { it.tag=="editor_preview_pager" }.contentDescription.toString().contains("ngang"))
+            assertEquals(WidgetTheme.DAY.label,(views(recreated).first { it.tag=="editor_row_widget_bg" } as LineRow).value)
             views(recreated).first { it.tag=="editor_close" }.performClick()
             assertFalse(EventStore(context).events().any { it.title=="Bản nháp chưa lưu" })
         }
@@ -112,7 +114,8 @@ class EditorFlowRegressionTest {
         Robolectric.buildActivity(EventEditorActivity::class.java).setup().use { controller ->
             val decor=controller.get().window.decorView
             views(decor).filterIsInstance<EditText>().first().setText("Lịch có định dạng riêng")
-            views(decor).first { it.tag=="editor_row_repeat" }.performClick();click(root(dialog()),"Tùy chỉnh")
+            views(decor).first { it.tag=="editor_row_repeat" }.performClick();settle()
+            views(ReferenceUi.lastMenu!!.contentView).first { it.tag=="repeat_opt_CUSTOM" }.performClick()
             val custom=dialog();val pickers=views(root(custom)).filterIsInstance<NumberPicker>()
             pickers[0].value=2;pickers[1].value=3
             click(root(custom),"Xong")
@@ -139,7 +142,7 @@ class EditorFlowRegressionTest {
             val checks=views(root(reminder)).filterIsInstance<CheckBox>()
             checks.first { it.text.toString()=="30 phút trước" }.isChecked=true
             checks.first { it.text.toString()=="1 ngày trước" }.isChecked=true
-            click(root(reminder),"Áp dụng")
+            click(root(reminder),"Xong")
             views(decor).first { it.tag=="editor_save" }.performClick()
             assertEquals(listOf(1800L,86400L),EventStore(context).events().first { it.title=="Nhắc nhiều lần" }.reminders)
         }
@@ -149,14 +152,12 @@ class EditorFlowRegressionTest {
         Robolectric.buildActivity(EventEditorActivity::class.java).setup().use { controller ->
             val decor=controller.get().window.decorView
             decor.measure(View.MeasureSpec.makeMeasureSpec(1179,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(2556,View.MeasureSpec.EXACTLY));decor.layout(0,0,1179,2556)
-            val pager=views(decor).first { it.tag=="editor_preview_pager" }
-            assertEquals(tr("Trong app"),pager.contentDescription.toString())
-            assertTrue(pager.performClick());settle()
-            assertTrue(pager.contentDescription.toString().contains("vuông"))
-            assertTrue(pager.performClick());settle()
-            assertTrue(pager.contentDescription.toString().contains("ngang"))
-            views(decor).first { it.tag=="preview_pill_app" }.performClick();settle()
-            assertEquals(tr("Trong app"),pager.contentDescription.toString())
+            settle()
+            val card=views(decor).first { it.tag=="editor_preview_card" } as ViewGroup
+            val image=card.getChildAt(0) as ImageView
+            awaitArtwork()
+            assertNotNull("2x2 preview bitmap must be rendered",image.drawable)
+            assertTrue(image.contentDescription.toString().isNotBlank())
 
             var clicks=0
             val action=CircleAction(controller.get(),"+",android.graphics.Color.BLUE).apply { setOnClickListener { clicks++ } }

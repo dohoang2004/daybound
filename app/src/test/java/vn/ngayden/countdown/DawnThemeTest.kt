@@ -1,6 +1,7 @@
 package vn.ngayden.countdown
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -23,6 +24,7 @@ import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
 import java.time.Duration
 import java.time.LocalDate
+import kotlin.math.pow
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[35],qualifiers="w393dp-h852dp-xxhdpi")
@@ -44,9 +46,61 @@ class DawnThemeTest {
         DeviceTier.override=null
     }
 
-    @Test fun emptyPrefsKeepClassicDefaultsAndDawnSetSwitchesEverything() {
+    @Test fun legacyThemesAndRainSwitchMigrateOnce() {
+        val prefs=context.getSharedPreferences("ngayden_v1",Context.MODE_PRIVATE)
         val store=EventStore(context)
-        assertEquals(AppTheme.OLED,store.appTheme())
+        for(saved in listOf(null,"","OLED","GRAY","GLASS","DAWN","LIGHT","SYSTEM")) {
+            prefs.edit().putString("app_theme",saved).remove("rain_glass").apply()
+            val expected=when(saved) {
+                "LIGHT" -> AppTheme.LIGHT
+                "SYSTEM" -> AppTheme.SYSTEM
+                "GLASS" -> AppTheme.RAIN
+                else -> AppTheme.DAWN
+            }
+            assertEquals(saved,expected,store.appTheme())
+            assertEquals(expected.name,prefs.getString("app_theme",null))
+            prefs.edit().putBoolean("rain_glass",true).apply()
+            assertEquals(AppTheme.RAIN,store.appTheme())
+            assertFalse(prefs.contains("rain_glass"))
+            store.setAppTheme(AppTheme.LIGHT)
+            assertEquals("The old switch must not win twice",AppTheme.LIGHT,store.appTheme())
+        }
+    }
+
+    @Test fun systemFollowsConfigurationWithoutOverwritingPreference() {
+        val store=EventStore(context)
+        store.setAppTheme(AppTheme.SYSTEM)
+        for((mode,expected) in listOf(Configuration.UI_MODE_NIGHT_YES to AppTheme.DAWN,Configuration.UI_MODE_NIGHT_NO to AppTheme.LIGHT)) {
+            val config=Configuration(context.resources.configuration)
+            config.uiMode=(config.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or mode
+            ReferenceUi.applyTheme(context.createConfigurationContext(config))
+            assertEquals(expected,ReferenceUi.theme)
+            assertEquals(AppTheme.SYSTEM,store.appTheme())
+        }
+    }
+
+    @Test fun bothThemesMeetWcagContrast() {
+        fun linear(value:Int):Double {
+            val v=value/255.0
+            return if(v<=0.04045) v/12.92 else ((v+0.055)/1.055).pow(2.4)
+        }
+        fun luminance(c:Int)=0.2126*linear(Color.red(c))+0.7152*linear(Color.green(c))+0.0722*linear(Color.blue(c))
+        fun contrast(a:Int,b:Int):Double {
+            val x=luminance(a);val y=luminance(b)
+            return (maxOf(x,y)+0.05)/(minOf(x,y)+0.05)
+        }
+        for(theme in listOf(AppTheme.DAWN,AppTheme.LIGHT)) {
+            EventStore(context).setAppTheme(theme)
+            ReferenceUi.applyTheme(context)
+            assertTrue(contrast(ReferenceUi.TEXT,ReferenceUi.BACKGROUND)>=4.5)
+            assertTrue(contrast(ReferenceUi.MUTED,ReferenceUi.BACKGROUND)>=3.0)
+            assertTrue(contrast(ReferenceUi.ON_ACCENT,ReferenceUi.ACCENT)>=4.5)
+        }
+    }
+
+    @Test fun emptyPrefsUseNightAndDawnSetSwitchesEverything() {
+        val store=EventStore(context)
+        assertEquals(AppTheme.DAWN,store.appTheme())
         assertEquals(0,store.accentIndex())
         assertEquals(WidgetTheme.AUTO,store.defaultWidgetTheme())
         store.applyDawnSet()
@@ -57,16 +111,15 @@ class DawnThemeTest {
 
         ReferenceUi.applyTheme(context)
         assertEquals(AppTheme.DAWN,ReferenceUi.theme)
-        assertEquals(DawnArt.ACCENT_SOLID,ReferenceUi.ACCENT)
-        assertNotNull(ReferenceUi.ACCENT_GRADIENT)
-        assertArrayEquals(DawnArt.ACCENT_GRADIENT,ReferenceUi.ACCENT_GRADIENT)
+        assertEquals(0xFFECE6DA.toInt(),ReferenceUi.ACCENT)
+        assertNull(ReferenceUi.ACCENT_GRADIENT)
 
         // Existing saved choices must stay intact.
-        store.setAppTheme(AppTheme.OLED)
+        store.setAppTheme(AppTheme.LIGHT)
         store.setAccentIndex(0)
         store.setDefaultWidgetTheme(WidgetTheme.DARK)
         ReferenceUi.applyTheme(context)
-        assertEquals(AppTheme.OLED,store.appTheme())
+        assertEquals(AppTheme.LIGHT,store.appTheme())
         assertEquals(0,store.accentIndex())
         assertEquals(WidgetTheme.DARK,store.defaultWidgetTheme())
         assertNull(ReferenceUi.ACCENT_GRADIENT)
@@ -90,7 +143,7 @@ class DawnThemeTest {
             Event(3,"Chuyến đi Đà Lạt",LocalDate.now().plusDays(42),palette=4)
         )
         val outDir=java.io.File("build/test-evidence/dawn-widgets").apply { mkdirs() }
-        for(preset in WidgetPreset.entries) {
+        for(preset in WidgetPreset.days) {
             val size=WidgetEngine.sizes(android.os.Bundle(),preset).single()
             val config=WidgetConfig(theme=WidgetTheme.DAWN)
             val plan=WidgetRenderer.plan(events,size.width,size.height,config,context)
@@ -142,7 +195,7 @@ class DawnThemeTest {
 
     @Test fun dawnSetOneTapAppliesBundleWithoutChangingLauncherIcon() {
         val store=EventStore(context)
-        store.setAppTheme(AppTheme.OLED)
+        store.setAppTheme(AppTheme.LIGHT)
         store.setAccentIndex(0)
         store.setDefaultWidgetTheme(WidgetTheme.DARK)
         store.setShareStyle(ShareStyle.CARD)
@@ -150,11 +203,13 @@ class DawnThemeTest {
         store.setDefaultWidgetConfig(WidgetConfig(theme=WidgetTheme.DARK,glassStyle=GlassStyle.EVEN,glassSheen=GlassSheen.SOFT,border=WidgetBorder.NONE,progressBar=ProgressStyle.NONE,numberFont=NumberFont.DEFAULT))
         Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
             val activity=controller.get()
+            AppAppearance.choose(4)
             val iconBefore=AppAppearance.selected(activity)
             views(activity.window.decorView).filterIsInstance<Button>().first { it.text.toString()==tr("Cài đặt") }.performClick()
             settle()
-            val settings=ShadowDialog.getLatestDialog().window!!.decorView
-            views(settings).first { it.tag=="home_style_dawn" }.performClick()
+            val settings=openTab(activity)
+            views(openFold(settings,"settings_look")).first { it.tag=="settings_home_style" }.performClick();settle()
+            views(ReferenceUi.lastMenu!!.contentView).first { it.tag=="home_style_dawn" }.performClick()
             settle()
 
             assertEquals(AppTheme.DAWN,store.appTheme())
@@ -183,25 +238,43 @@ class DawnThemeTest {
         }
     }
 
-    @Test fun dawnSetConfirmSwitchesIconToLauncherEclipseAndKeepsStampManual() {
+    @Test fun dawnSetConfirmSwitchesIconToEclipse() {
         val store=EventStore(context)
-        assertTrue("LauncherStamp" in AppAppearance.aliases)
-        val eclipseIndex=AppAppearance.aliases.indexOf("LauncherEclipse")
-        assertTrue(eclipseIndex>=0)
         Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
             val activity=controller.get()
+            AppAppearance.choose(4)
             views(activity.window.decorView).filterIsInstance<Button>().first { it.text.toString()==tr("Cài đặt") }.performClick()
             settle()
-            val settings=ShadowDialog.getLatestDialog().window!!.decorView
-            views(settings).first { it.tag=="home_style_dawn" }.performClick()
+            val settings=openTab(activity)
+            views(openFold(settings,"settings_look")).first { it.tag=="settings_home_style" }.performClick();settle()
+            views(ReferenceUi.lastMenu!!.contentView).first { it.tag=="home_style_dawn" }.performClick()
             settle()
             val prompt=ShadowDialog.getLatestDialog().window!!.decorView
             val confirmBtn=views(prompt).filterIsInstance<ReferenceRow>().first { it.titleView.text.toString()==tr("Đổi biểu tượng") }
             confirmBtn.performClick()
             settle()
-            assertEquals(eclipseIndex,AppAppearance.selected(activity))
+            assertEquals(0,AppAppearance.selected(activity))
         }
         assertEquals(ShareStyle.DAWN,store.effectiveShareStyle())
+    }
+
+    @Test fun newEventsTakeTheLeastUsedColour() {
+        val store=EventStore(context)
+        store.events().forEach { store.delete(it.id) }
+        fun add()=store.save(store.newEvent().copy(title="Sự kiện"))
+        assertEquals(listOf(0,1,2,3,4,0),List(6) { add().palette })
+        // A colour freed by a deleted or archived event comes back first; custom colours do not count.
+        store.delete(store.events().first { it.palette==3 }.id)
+        assertEquals(3,store.newEvent().palette)
+        val events=store.events()
+        store.save(events.first { it.palette==2 }.copy(colorStart=android.graphics.Color.RED))
+        store.archive(events.first { it.palette==4 },true)
+        assertEquals(listOf(2,3,4),List(3) { store.saveNew(Event(0,"Từ lịch",LocalDate.now())).palette })
+        // The Dawn stamp stays the default only while the Dawn home is on.
+        store.applyDawnSet()
+        assertEquals(WidgetRenderer.DAWN_PALETTE_INDEX,store.newEvent().palette)
+        store.setHomeStyle(HomeStyle.V7)
+        assertTrue(store.newEvent().palette in 0..4)
     }
 
     @Test fun dawnEventPaletteDefaultsNewAndSampleEventsAndSurvivesBackupRoundTrip() {
@@ -275,6 +348,7 @@ class DawnThemeTest {
 
         // 1. In DAWN theme: rising-sky hero card + SẮP TỚI header + SwipeEventRow progress rows.
         store.setAppTheme(AppTheme.DAWN)
+        store.setHomeStyle(HomeStyle.DAWN)
         Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
             val activity=controller.get()
             val decor=activity.window.decorView
@@ -328,9 +402,8 @@ class DawnThemeTest {
                 decor.layout(0,0,1179,2556)
                 settle()
                 val all=views(decor)
-                assertNotNull(all.firstOrNull { it.tag=="editor_dawn_card" })
                 assertNotNull(all.firstOrNull { it.tag=="editor_preview_card" })
-                assertTrue(all.filterIsInstance<android.widget.TextView>().any { it.text.toString()==tr("Khi nào").uppercase(Lang.locale) })
+                assertTrue(all.filterIsInstance<android.widget.TextView>().any { it.text.toString()==tr("Khi nào") })
                 if(!low) {
                     val bmp=Bitmap.createBitmap(1179,2556,Bitmap.Config.ARGB_8888)
                     decor.draw(Canvas(bmp))
@@ -342,8 +415,9 @@ class DawnThemeTest {
         }
         DeviceTier.override=null
 
-        // 3. Non-DAWN themes use the Tờ lịch hero + SwipeEventRow list layout.
-        for(other in listOf(AppTheme.OLED,AppTheme.GRAY,AppTheme.GLASS)) {
+        // Calendar layout remains available with every background.
+        store.setHomeStyle(HomeStyle.CALENDAR)
+        for(other in listOf(AppTheme.DAWN,AppTheme.LIGHT,AppTheme.SYSTEM)) {
             store.setAppTheme(other)
             Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
                 val all=views(controller.get().window.decorView)
@@ -365,6 +439,7 @@ class DawnThemeTest {
         store.save(Event(0,"Hạn đã qua",today.minusDays(5),palette=2,after=AfterPolicy.COUNT_UP))
         store.save(Event(0,"Đếm ngược trực tiếp",today.plusDays(2),palette=4,display=DisplayMode.LIVE))
         store.setAppTheme(AppTheme.DAWN)
+        store.setHomeStyle(HomeStyle.DAWN)
 
         for(lang in listOf("vi","en")) {
             store.setLanguage(lang)
@@ -585,7 +660,7 @@ class DawnThemeTest {
         }
         wideSky.recycle()
 
-        // 4. Detail editor preview in DAWN uses DawnSkyHeroCard cleanly in VI and EN.
+        // 4. Detail editor preview renders 2×2 widget preview cleanly in VI and EN.
         val store=EventStore(context)
         store.setAppTheme(AppTheme.DAWN)
         val liveEv=store.save(Event(0,"Du lịch Đà Lạt",today.plusDays(13),time=java.time.LocalTime.of(6,30),display=DisplayMode.LIVE,palette=0))
@@ -598,10 +673,12 @@ class DawnThemeTest {
                 decor.measure(View.MeasureSpec.makeMeasureSpec(1179,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(2556,View.MeasureSpec.EXACTLY))
                 decor.layout(0,0,1179,2556)
                 settle()
-                val dawnCard=views(decor).firstOrNull { it.tag=="editor_dawn_card" } as? DawnSkyHeroCard
-                assertNotNull("$lang editor must render DawnSkyHeroCard",dawnCard)
-                val numView=views(dawnCard!!).first { it.tag=="dawn_sky_number" } as android.widget.TextView
-                assertEquals(Countdown.countedDays(liveEv).toString(),numView.text.toString())
+                val previewCard=views(decor).firstOrNull { it.tag=="editor_preview_card" } as? ViewGroup
+                assertNotNull("$lang editor must render 2×2 preview card",previewCard)
+                val img=previewCard!!.getChildAt(0) as android.widget.ImageView
+                awaitArtwork()
+                assertNotNull("$lang preview bitmap must be non-null",img.drawable)
+                assertTrue("$lang preview description must contain event title",img.contentDescription.toString().contains("Du lịch Đà Lạt"))
             }
         }
         store.setLanguage("vi");Lang.load(context)
@@ -609,10 +686,12 @@ class DawnThemeTest {
 
     @Test fun dawnOptionsAreAtEndOfEnumsAndLegacyJsonDecodesCompatibly() {
         // Every Dawn display option must be appended at the END of its enum so existing ordinals/saved choices never shift.
-        assertEquals(AppTheme.DAWN,AppTheme.entries[AppTheme.entries.lastIndex-1])
-        assertEquals(AppTheme.LIGHT,AppTheme.entries.last())
-        assertEquals(WidgetTheme.DAWN,WidgetTheme.entries[WidgetTheme.entries.lastIndex-1])
-        assertEquals(WidgetTheme.GLASS_LIGHT,WidgetTheme.entries.last())
+        assertEquals(AppTheme.DAWN,AppTheme.entries[3])
+        assertEquals(AppTheme.LIGHT,AppTheme.entries[4])
+        assertEquals(AppTheme.SYSTEM,AppTheme.entries[5])
+        assertEquals(AppTheme.RAIN,AppTheme.entries.last())
+        assertEquals(WidgetTheme.DAWN,WidgetTheme.entries[7])
+        assertEquals(WidgetTheme.GLASS_LIGHT,WidgetTheme.entries[8])
         assertEquals(GradientStyle.STAMP,GradientStyle.entries.last())
         assertEquals(ColorHarmony.Kind.DAWN,ColorHarmony.Kind.entries.last())
         assertEquals(NumberFont.STAMP,NumberFont.entries.last())
@@ -623,8 +702,6 @@ class DawnThemeTest {
         assertEquals(ProgressStyle.CONSTELLATION,ProgressStyle.entries.last())
         assertEquals(ShareStyle.DAWN,ShareStyle.entries.last())
         assertTrue(ShareStyle.STAMP in ShareStyle.entries)
-        assertEquals("LauncherStamp",AppAppearance.aliases.last())
-        assertEquals(tr("Tem"),AppAppearance.labels.last())
 
         // ColorHarmony Dawn triad matches spec (#2F6BFF, #FF4A2A, #FFE9D6).
         assertEquals(Triple(DawnArt.BLUE,DawnArt.ORANGE,DawnArt.CREAM),ColorHarmony.triad(Color.BLUE,ColorHarmony.Kind.DAWN))
@@ -668,7 +745,7 @@ class DawnThemeTest {
         // Fresh install keeps classic options; the Dawn set switches store, new event, new widget, and share style.
         val store=EventStore(context)
         assertEquals(ShareStyle.CARD,store.shareStyle())
-        assertEquals(ShareStyle.CARD,store.effectiveShareStyle())
+        assertEquals(ShareStyle.DAWN,store.effectiveShareStyle())
         assertEquals(ShareStyle.DAWN,store.effectiveShareStyle(Event(0,"Tết",LocalDate.now().plusDays(10),palette=WidgetRenderer.DAWN_PALETTE_INDEX)))
         assertFalse(store.config(998).border==WidgetBorder.STAMP)
         store.applyDawnSet()
@@ -689,9 +766,9 @@ class DawnThemeTest {
         val store=EventStore(context)
         assertNull(ReminderScheduler.notificationColor(context))
         store.applyDawnSet()
-        // Notification tint = #FF6A3D when Dawn theme or accent is active; null otherwise.
+        // Notification tint = #FF6A3D only when the user picked the Bình minh accent (Q-104: system header otherwise).
         assertEquals(DawnArt.ACCENT_SOLID,ReminderScheduler.notificationColor(context))
-        store.setAppTheme(AppTheme.OLED);store.setAccentIndex(0)
+        store.setAppTheme(AppTheme.LIGHT);store.setAccentIndex(0)
         assertNull(ReminderScheduler.notificationColor(context))
         store.setAccentIndex(ReferenceUi.DAWN_ACCENT_INDEX)
         assertEquals(DawnArt.ACCENT_SOLID,ReminderScheduler.notificationColor(context))
@@ -707,7 +784,8 @@ class DawnThemeTest {
         val stampPoster=EventShare.renderStampPoster(context,event)
         assertEquals(1080,stampPoster.width)
         assertEquals(1350,stampPoster.height)
-        assertTrue("Manual stamp poster keeps cream paper frame",(400..680).any { Color.luminance(stampPoster.getPixel(it,192))>0.70f })
+        // The stamp moved with the moments layout (lát 4): look for its cream edge anywhere down the centre column.
+        assertTrue("Manual stamp poster keeps cream paper frame",(0 until stampPoster.height/2 step 2).any { y -> (400..680 step 20).any { Color.luminance(stampPoster.getPixel(it,y))>0.70f } })
         stampPoster.recycle()
 
         // Black eclipse disc stays deep dark across all event palettes so white counter numbers read crisply.
@@ -783,6 +861,7 @@ class DawnThemeTest {
         store.save(Event(0,"Hero",today.plusDays(1),palette=WidgetRenderer.DAWN_PALETTE_INDEX))
         val liveEvent=store.save(Event(0,"Du lịch Đà Lạt",today.plusDays(14),time=java.time.LocalTime.of(6,30),palette=0,display=DisplayMode.LIVE))
         store.setAppTheme(AppTheme.DAWN)
+        store.setHomeStyle(HomeStyle.DAWN)
         Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
             val decor=controller.get().window.decorView
             decor.measure(View.MeasureSpec.makeMeasureSpec(1179,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(2556,View.MeasureSpec.EXACTLY))
@@ -799,7 +878,7 @@ class DawnThemeTest {
             val activity=controller.get()
             views(activity.window.decorView).filterIsInstance<Button>().first { it.text.toString()==tr("Cài đặt") }.performClick()
             settle()
-            val settings=ShadowDialog.getLatestDialog().window!!.decorView
+            val settings=openTab(activity)
             val titles=views(settings).filterIsInstance<ReferenceRow>().map { it.titleView.text.toString() }
             assertFalse("Dawn motion option was removed: $titles",titles.any { it.contains("Hiệu ứng") })
         }

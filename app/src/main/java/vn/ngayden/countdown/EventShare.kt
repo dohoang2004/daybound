@@ -50,7 +50,148 @@ object EventShare {
         val pixels=IntArray(size*size) { i -> if(matrix[i%size,i/size]) Color.BLACK else Color.WHITE }
         return Bitmap.createBitmap(pixels,size,size,Bitmap.Config.ARGB_8888)
     }
-    /** Renders the 4:5 (1080×1350) Dawn "Đĩa lệch" share poster via the shared Dawn card renderer. */
+    const val STORY_WIDTH=1080
+    const val STORY_HEIGHT=1920
+
+    internal fun fitTitleLayout(
+        title:String,
+        maxSize:Float,
+        minSize:Float,
+        width:Float,
+        maxLines:Int,
+        paintTemplate:android.text.TextPaint,
+        alignment:android.text.Layout.Alignment=android.text.Layout.Alignment.ALIGN_CENTER
+    ):android.text.StaticLayout {
+        val safeW=width.toInt().coerceAtLeast(1)
+        var size=maxSize
+        var layout=buildTitleLayout(title,size,safeW,maxLines,paintTemplate,alignment)
+        while(size>minSize && (layout.lineCount>maxLines || hasEllipsis(layout))) {
+            size=(size-1.5f).coerceAtLeast(minSize)
+            layout=buildTitleLayout(title,size,safeW,maxLines,paintTemplate,alignment)
+        }
+        return layout
+    }
+
+    private fun buildTitleLayout(
+        title:String,
+        size:Float,
+        widthPx:Int,
+        maxLines:Int,
+        template:android.text.TextPaint,
+        alignment:android.text.Layout.Alignment
+    ):android.text.StaticLayout {
+        val paint=android.text.TextPaint(template).apply { textSize=size }
+        return android.text.StaticLayout.Builder.obtain(title,0,title.length,paint,widthPx)
+            .setAlignment(alignment)
+            .setLineSpacing(size*0.14f,1f)
+            .setIncludePad(false)
+            .setMaxLines(maxLines)
+            .setEllipsize(android.text.TextUtils.TruncateAt.END)
+            .build()
+    }
+
+    internal fun hasEllipsis(layout:android.text.StaticLayout):Boolean =
+        (0 until layout.lineCount).any { layout.getEllipsisCount(it)>0 }
+
+    fun render(
+        context:Context,
+        event:Event,
+        style:ShareStyle,
+        format:ShareFormat=ShareFormat.SQUARE,
+        clock:java.time.Clock=java.time.Clock.systemDefaultZone()
+    ):Bitmap = when(format) {
+        ShareFormat.SQUARE -> when(style) {
+            ShareStyle.DAWN -> renderDawnPoster(context,event,1080,1350,clock)
+            ShareStyle.STAMP -> renderStampPoster(context,event,1080,1350,clock)
+            ShareStyle.CARD -> WidgetRenderer.render(listOf(event),360f,360f,context=context)
+        }
+        ShareFormat.STORY -> when(style) {
+            ShareStyle.DAWN -> renderDawnPoster(context,event,STORY_WIDTH,STORY_HEIGHT,clock)
+            ShareStyle.STAMP -> renderStampPoster(context,event,STORY_WIDTH,STORY_HEIGHT,clock)
+            ShareStyle.CARD -> renderCardStory(context,event,STORY_WIDTH,STORY_HEIGHT,clock)
+        }
+    }
+
+    /** Renders the vertical 9:16 (1080×1920) Card style for Stories: big centered number, title & date below, Daybound at bottom. */
+    fun renderCardStory(
+        context:Context,
+        event:Event,
+        width:Int=STORY_WIDTH,
+        height:Int=STORY_HEIGHT,
+        clock:java.time.Clock=java.time.Clock.systemDefaultZone()
+    ):Bitmap {
+        val bw=width.coerceAtLeast(1);val bh=height.coerceAtLeast(1)
+        val out=Bitmap.createBitmap(bw,bh,Bitmap.Config.ARGB_8888)
+        val c=Canvas(out)
+        val w=bw.toFloat();val h=bh.toFloat()
+        val paint=Paint(Paint.ANTI_ALIAS_FLAG)
+        val (startColor,endColor)=WidgetRenderer.colors(event)
+        val photo=if(event.photoEnabled && event.photo.isNotBlank()) PhotoStorage.bitmap(context,event.photo) else null
+        if(photo!=null && event.photoAsBackground) {
+            val ratio=maxOf(w/photo.width,h/photo.height)
+            val pw=photo.width*ratio;val ph=photo.height*ratio
+            c.drawBitmap(photo,null,RectF((w-pw)/2f,(h-ph)/2f,(w+pw)/2f,(h+ph)/2f),null)
+            c.drawRect(0f,0f,w,h,Paint().apply { color=Color.argb(135,8,8,12) })
+        } else {
+            WidgetRenderer.drawBackground(c,paint,w,h,startColor,endColor,event.gradientStyle,event.colorMid)
+            if(event.pattern!=0) {
+                paint.shader=null;paint.color=Color.argb(28,255,255,255)
+                WidgetRenderer.drawPattern(c,w,h,event.pattern,if(event.pattern>=WidgetPatterns.FIRST) WidgetPatterns.ink(event.pattern,Color.WHITE) else paint)
+            }
+            if(photo!=null && !event.photoAsBackground) {
+                val side=w*0.26f
+                WidgetRenderer.drawFramedPhoto(c,photo,RectF((w-side)/2f,h*0.14f,(w+side)/2f,h*0.14f+side),event,clock)
+            }
+        }
+        val fg=if(event.textColor!=-1 && event.textColor!=0) event.textColor else Color.WHITE
+        val mutedFg=Color.argb(215,Color.red(fg),Color.green(fg),Color.blue(fg))
+        val count=Countdown.counter(event,clock,seconds=false)
+        val numPaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color=fg;textSize=w*0.27f;textAlign=Paint.Align.CENTER
+            typeface=ReferenceUi.NUM_TYPEFACE;fontFeatureSettings="tnum"
+        }
+        val maxNumW=w*0.86f
+        while(numPaint.textSize>w*0.09f && numPaint.measureText(count.number)>maxNumW) numPaint.textSize-=6f
+        val numY=h*0.46f
+        c.drawText(count.number,w/2f,numY,numPaint)
+
+        val unitPaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color=mutedFg;textSize=w*0.048f;textAlign=Paint.Align.CENTER
+            typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
+        }
+        val unitText=android.text.TextUtils.ellipsize(count.unit,android.text.TextPaint(unitPaint),w*0.86f,android.text.TextUtils.TruncateAt.END).toString()
+        val unitY=numY+w*0.085f
+        c.drawText(unitText,w/2f,unitY,unitPaint)
+
+        val titleW=w*0.82f
+        val titleTemplate=android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color=fg;typeface=Typeface.create("sans-serif",Typeface.BOLD)
+        }
+        val titleLayout=fitTitleLayout(event.title,w*0.062f,w*0.036f,titleW,4,titleTemplate)
+        val titleTop=h*0.59f
+        c.save();c.translate((w-titleW)/2f,titleTop);titleLayout.draw(c);c.restore()
+
+        if(event.showDate) {
+            val dateText=Countdown.displayDate(event,clock)
+            val rep=if(event.repeat!=RepeatUnit.NONE) " · ${Countdown.repeatLabel(event)}" else ""
+            val datePaint=android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color=mutedFg;textSize=w*0.036f;textAlign=Paint.Align.CENTER
+                typeface=Typeface.create("sans-serif",Typeface.NORMAL)
+            }
+            val meta=android.text.TextUtils.ellipsize(dateText+rep,datePaint,titleW,android.text.TextUtils.TruncateAt.END).toString()
+            c.drawText(meta,w/2f,titleTop+titleLayout.height+w*0.042f-datePaint.fontMetrics.ascent,datePaint)
+        }
+
+        val brandPaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color=Color.argb(180,Color.red(fg),Color.green(fg),Color.blue(fg))
+            textSize=w*0.028f;textAlign=Paint.Align.CENTER
+            letterSpacing=0.18f;typeface=Typeface.create("sans-serif",Typeface.NORMAL)
+        }
+        c.drawText(tr("Daybound"),w/2f,h*0.945f,brandPaint)
+        return out
+    }
+
+    /** Renders the 4:5 (1080×1350) or 9:16 (1080×1920) Dawn "Đĩa lệch" share poster via the shared Dawn card renderer. */
     fun renderDawnPoster(context:Context,event:Event,width:Int=1080,height:Int=1350,clock:java.time.Clock=java.time.Clock.systemDefaultZone()):Bitmap {
         val bw=width.coerceAtLeast(1);val bh=height.coerceAtLeast(1)
         val out=Bitmap.createBitmap(bw,bh,Bitmap.Config.ARGB_8888)
@@ -103,10 +244,11 @@ object EventShare {
             color=Color.argb(204,255,255,255);textSize=13f;typeface=Typeface.create("sans-serif",Typeface.NORMAL)
             textAlign=Paint.Align.CENTER
         }
+        val isStory=bh>bw*1.5f
         val titlePaint=android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color=Color.WHITE;textSize=22f;typeface=DawnArt.semiboldTypeface
+            color=Color.WHITE;textSize=if(isStory) 21f else 22f;typeface=DawnArt.semiboldTypeface
         }
-        val titleLayout=WidgetRenderer.titleStaticLayout(event.title,22f,textW,2,paintOverride=titlePaint,alignment=android.text.Layout.Alignment.ALIGN_CENTER)
+        val titleLayout=fitTitleLayout(event.title,if(isStory) 21f else 22f,13f,textW,if(isStory) 4 else 3,titlePaint,android.text.Layout.Alignment.ALIGN_CENTER)
         val dateH=if(event.showDate) datePaint.fontMetrics.let { it.descent-it.ascent } else 0f
         val dateGap=if(event.showDate) 6f else 0f
         val blockH=titleLayout.height+dateGap+dateH
@@ -145,151 +287,356 @@ object EventShare {
         return out
     }
 
-    /** Renders the manual "Tem" cream-paper perforated postage-stamp share poster. */
-    fun renderStampPoster(context:Context,event:Event,width:Int=1080,height:Int=1350):Bitmap {
-        val bw=width.coerceAtLeast(1);val bh=height.coerceAtLeast(1)
-        val out=Bitmap.createBitmap(bw,bh,Bitmap.Config.ARGB_8888)
+    internal enum class StampSize(val ratio:String,val width:Int,val height:Int,val frame:RectF,val seal:RectF) {
+        STORY("9:16",1080,1920,RectF(95f,96f,265f,486f),RectF(20f,50f,108f,138f)),
+        SQUARE("1:1",1080,1080,RectF(55f,48f,305f,248f),RectF(2f,6f,76f,80f)),
+        LANDSCAPE("4:3",1440,1080,RectF(75f,26f,285f,176f),RectF(14f,0f,78f,64f))
+    }
+
+    private const val GIF_END=1750f
+    private const val GIF_STEP=60
+    /** Finished poster first, so chats that show only the first frame still show it; then stamp and postmark land. */
+    private val gifTimes=listOf(GIF_END)+generateSequence(0f) { it+GIF_STEP }.takeWhile { it<GIF_END }
+    private val stick=android.view.animation.PathInterpolator(.2f,.9f,.25f,1f)
+    private val slamIn=android.view.animation.PathInterpolator(.5f,0f,.9f,.45f)
+    private val slamOut=android.view.animation.PathInterpolator(.2f,.7f,.3f,1f)
+    private fun mix(a:Float,b:Float,t:Float)=a+(b-a)*t
+    private fun part(ms:Float,start:Float,length:Float)=((ms-start)/length).coerceIn(0f,1f)
+
+    internal fun writeStampGif(context:Context,event:Event,size:StampSize,out:java.io.OutputStream) {
+        val width=if(size==StampSize.LANDSCAPE) 640 else 540
+        val height=width*size.height/size.width
+        fun pixels(ms:Float):IntArray {
+            val image=renderStampPoster(context,event,width,height,ms=ms)
+            return IntArray(width*height).also { image.getPixels(it,0,width,0,0,width,height);image.recycle() }
+        }
+        val whole=pixels(GIF_END)
+        val gif=GifEncoder(out,width,height,listOf(whole))
+        gifTimes.forEachIndexed { i,ms -> gif.frame(if(i==0) whole else pixels(ms),if(i==0) 1100 else GIF_STEP) }
+        gif.finish()
+    }
+
+    /** Geometry is in the 360-unit coordinate space of moments.html; [ms] is the moment of the stamping animation. */
+    fun renderStampPoster(context:Context,event:Event,width:Int=1080,height:Int=1350,clock:java.time.Clock=java.time.Clock.systemDefaultZone(),ms:Float=GIF_END):Bitmap {
+        val out=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)
         val c=Canvas(out)
-        val w=bw.toFloat();val h=bh.toFloat()
-        val unit=minOf(w,h)
-        val low=DeviceTier.low
-        DawnArt.drawBackground(c,w,h,lowTier=low,widget=false,quiet=true)
-
-        val stampW=w*0.68f
-        val stampH=h*0.66f
-        val sx=(w-stampW)/2f
-        val sy=h*0.135f
-        val notchR=stampW*0.022f
-        val pitch=notchR*4.1f
-        val paperPad=stampW*0.044f
-
-        c.save()
-        c.translate(sx,sy)
-        c.clipPath(DawnArt.stampPerforatedPath(stampW,stampH,notchR,pitch))
-        c.drawColor(DawnArt.PAPER_CREAM)
-
-        val iw=(stampW-paperPad*2).coerceAtLeast(1f)
-        val ih=(stampH-paperPad*2).coerceAtLeast(1f)
-        c.save()
-        c.translate(paperPad,paperPad)
-        c.clipRect(0f,0f,iw,ih)
-        val isDefault=WidgetRenderer.isDawnPalette(event)
-        val (start,end)=WidgetRenderer.colors(event)
-        val photo=if(event.photoEnabled && event.photo.isNotBlank()) PhotoStorage.bitmap(context,event.photo) else null
-        if(photo!=null && event.photoAsBackground) {
-            val ratio=maxOf(iw/photo.width,ih/photo.height)
-            val pw=photo.width*ratio;val ph=photo.height*ratio
-            c.drawBitmap(photo,null,RectF((iw-pw)/2f,(ih-ph)/2f,(iw+pw)/2f,(ih+ph)/2f),null)
-            c.drawRect(0f,0f,iw,ih,Paint().apply { color=Color.argb(128,5,5,7) })
+        val size=when {
+            height>width -> StampSize.STORY
+            height==width -> StampSize.SQUARE
+            else -> StampSize.LANDSCAPE
+        }
+        val story=size==StampSize.STORY
+        val light=ReferenceUi.theme==AppTheme.LIGHT
+        val scale=minOf(width/360f,height*size.width/(360f*size.height))
+        c.drawColor(if(light) 0xfff4e8d8.toInt() else 0xff0b0e1c.toInt())
+        c.translate((width-360*scale)/2f,0f)
+        c.scale(scale,scale)
+        val box=size.frame
+        val local=Countdown.eventClock(event,clock)
+        val today=ArrivalMoment.due(event,local)
+        val date=if(today) java.time.LocalDate.now(local) else Countdown.occurrence(event,local).date
+        val days=Countdown.daysUntil(date,local)
+        val counter=DawnArt.stampCounter(event,local)
+        val ink=if(light) 0xff1f2a55.toInt() else DawnArt.STAR_CREAM
+        val paint=android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color=ink;textAlign=Paint.Align.CENTER }
+        if(story) {
+            val kick=when {
+                today -> tr("Hôm nay là ngày đó")
+                days>0 -> tr("Còn %s ngày nữa",days)
+                else -> tr("Đã qua")
+            }
+            paint.textSize=12f
+            paint.letterSpacing=.1f
+            val glyph=if(light) "☁" else "✦"
+            c.drawText("$glyph  ${kick.uppercase(Lang.locale)}  $glyph",180f,39f,paint)
+            paint.letterSpacing=0f
+            c.drawText(tr("Daybound"),180f,619f,paint)
+        }
+        val fall=stick.getInterpolation(part(ms,0f,412f))
+        val rest=stick.getInterpolation(part(ms,412f,338f))
+        val thump=part(ms,1030f,280f).let { 1f-.008f*if(it<.35f) it/.35f else (1f-it)/.65f }
+        if(fall<1f) c.saveLayerAlpha(null,(255*fall).toInt()) else c.save()
+        c.translate(0f,mix(mix(-22f,2f,fall),0f,rest))
+        c.rotate(mix(mix(-5f,.5f,fall),0f,rest),box.centerX(),box.centerY())
+        val grow=mix(mix(1.1f,.995f,fall),1f,rest)*thump
+        c.scale(grow,grow,box.centerX(),box.centerY())
+        c.translate(box.left,box.top)
+        val path=DawnArt.stampPerforatedPath(box.width(),box.height(),3f,10f)
+        paint.color=DawnArt.PAPER_CREAM
+        paint.setShadowLayer(12f,0f,5f,0x55000000)
+        c.drawPath(path,paint)
+        paint.clearShadowLayer()
+        c.translate(9f,9f)
+        val w=box.width()-18f
+        val ah=box.height()-18f
+        c.clipRect(0f,0f,w,ah)
+        val x=w*if(story) .20f else .16f
+        val r=w*if(story) .75f else .42f
+        val y=r-ah*if(story) .03f else .62f
+        if(light) {
+            paint.shader=LinearGradient(0f,0f,0f,ah,intArrayOf(0xff1d36a4.toInt(),0xff3556d4.toInt(),
+                0xff7f99f0.toInt(),0xffffab80.toInt(),0xfff7ece2.toInt()),null,Shader.TileMode.CLAMP)
+            c.drawRect(0f,0f,w,ah,paint)
+            paint.shader=null
+            DawnArt.drawDaySunDisc(c,x,y,r)
         } else {
-            DawnArt.drawStamp(c,iw,ih,lowTier=low,readabilityScrim=true,
-                startColor=if(isDefault) null else start,
-                endColor=if(isDefault) null else end,
-                midColor=if(isDefault) null else event.colorMid,
-                dawnDefault=isDefault)
-            if(photo!=null && !event.photoAsBackground) {
-                val side=iw*0.30f
-                WidgetRenderer.drawFramedPhoto(c,photo,RectF(iw-side-iw*0.06f,ih*0.64f-side,iw-iw*0.06f,ih*0.64f),event)
+            DawnArt.drawCardSky(c,w,ah,warmCxFrac=.82f,warmCyFrac=.58f)
+            DawnArt.drawEclipseDisc(c,x,y,r,peakDeg=40f)
+        }
+        paint.color=0x42ffffff
+        for(i in (w*.58f).toInt() until w.toInt() step 4) c.drawLine(i.toFloat(),ah*.2f,i.toFloat(),ah*.86f,paint)
+        paint.color=ink
+        paint.textAlign=Paint.Align.RIGHT
+        paint.typeface=DawnArt.lightTypeface
+        val count=if(today) tr("Hôm nay") else listOf(counter.main,counter.unit,counter.pastBadge).joinToString(" ").trim()
+        paint.textSize=if(today) 23f else 28f
+        paint.textSize*=minOf(1f,(w-18f)/paint.measureText(count).coerceAtLeast(1f))
+        paint.setShadowLayer(2f,0f,1f,if(light) 0x99ffffff.toInt() else 0x99000000.toInt())
+        c.drawText(count,w-9f,32f,paint)
+        paint.textAlign=Paint.Align.LEFT
+        paint.color=Color.WHITE
+        paint.textSize=10f
+        if(story) { c.translate(14f,ah*.56f);c.rotate(90f) } else c.translate(12f,ah-12f)
+        c.drawText("○  ${tr("Daybound").uppercase(Lang.locale)}  ─  Nº ${kotlin.math.abs(days).toString().padStart(3,'0')}",0f,0f,paint)
+        c.restore()
+        val seal=size.seal
+        val down=slamIn.getInterpolation(part(ms,700f,342f))
+        val back=slamOut.getInterpolation(part(ms,1042f,234f))
+        val calm=part(ms,1276f,324f).let { it*it*(3-2*it) }
+        if(down>0f) {
+            c.save()
+            c.translate(mix(-16f,0f,down),mix(-46f,0f,down))
+            c.rotate(mix(-18f,0f,down),seal.centerX(),seal.centerY())
+            val press=mix(mix(mix(2.3f,.9f,down),1.03f,back),1f,calm)
+            c.scale(press,press,seal.centerX(),seal.centerY())
+            DawnArt.drawPostmark(c,seal.centerX(),seal.centerY(),seal.width()*.48f,Countdown.formatDate(date),ink,down)
+            c.restore()
+            val spread=part(ms,1030f,700f)
+            if(spread>0f && spread<1f) {
+                paint.clearShadowLayer()
+                paint.style=Paint.Style.STROKE
+                paint.strokeWidth=2f
+                paint.color=ink
+                paint.alpha=(140*(1f-spread)).toInt()
+                c.drawCircle(seal.centerX(),seal.centerY(),seal.width()*.48f*mix(.7f,1.9f,spread),paint)
+                paint.style=Paint.Style.FILL
             }
         }
-        val copy=DawnArt.stampCounter(event)
-        val shadowColor=Color.argb(215,4,5,10)
-        val unitPaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color=Color.argb(248,255,248,240);textSize=iw*0.068f
-            typeface=Typeface.create("sans-serif",Typeface.NORMAL);textAlign=Paint.Align.RIGHT
-            setShadowLayer(iw*0.02f,0f,iw*0.006f,shadowColor)
+        paint.clearShadowLayer()
+        paint.color=ink
+        paint.typeface=DawnArt.semiboldTypeface
+        val title=fitTitleLayout(event.title,if(story) 26f else 20f,12f,320f,if(story) 4 else 2,paint)
+        val top=box.bottom+if(story) 17f else 12f
+        c.save();c.translate(20f,top);title.draw(c);c.restore()
+        if(event.showDate) {
+            paint.typeface=DawnArt.lightTypeface
+            paint.textSize=13f
+            paint.textAlign=Paint.Align.CENTER
+            c.drawText(date.format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.FULL).withLocale(Lang.locale)),180f,top+title.height+20f,paint)
         }
-        val numPaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color=Color.WHITE;textSize=iw*0.21f
-            typeface=DawnArt.thinNumberTypeface;textAlign=Paint.Align.RIGHT
-            fontFeatureSettings="tnum";letterSpacing=-0.03f
-            setShadowLayer(iw*0.024f,0f,iw*0.008f,shadowColor)
-        }
-        val right=iw-iw*0.065f
-        val unitW=if(copy.unit.isNotBlank()) unitPaint.measureText(copy.unit)+iw*0.022f else 0f
-        val maxNumW=(iw*0.86f-unitW).coerceAtLeast(iw*0.24f)
-        while(numPaint.textSize>iw*0.08f && numPaint.measureText(copy.main)>maxNumW) numPaint.textSize-=4f
-        val baseY=ih*0.18f
-        if(copy.unit.isNotBlank()) c.drawText(copy.unit,right,baseY-iw*0.01f,unitPaint)
-        c.drawText(copy.main,right-unitW,baseY,numPaint)
-        if(copy.pastBadge.isNotBlank()) {
-            val pastPaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color=Color.argb(235,255,233,214);textSize=iw*0.052f
-                typeface=Typeface.create("sans-serif",Typeface.NORMAL);textAlign=Paint.Align.RIGHT
-                setShadowLayer(iw*0.018f,0f,iw*0.005f,shadowColor)
-            }
-            c.drawText(copy.pastBadge,right,baseY+iw*0.072f,pastPaint)
-        }
-        c.restore()
-        c.restore()
-
-        val dateText=Countdown.displayDate(event)
-        DawnArt.drawPostmark(
-            c,cx=sx+stampW*0.06f,cy=sy+stampH*0.10f,outerR=unit*0.135f,dateText=dateText,
-            inkColor=DawnArt.STAR_CREAM,alphaScale=0.90f,waves=true,rotationDeg=-14f
-        )
-
-        val titlePaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color=Color.WHITE;textSize=unit*0.056f;textAlign=Paint.Align.CENTER
-            typeface=Typeface.create("sans-serif",Typeface.BOLD)
-        }
-        val titleStr=android.text.TextUtils.ellipsize(event.title,android.text.TextPaint(titlePaint),w*0.84f,android.text.TextUtils.TruncateAt.END).toString()
-        val titleY=sy+stampH+h*0.068f
-        c.drawText(titleStr,w/2f,titleY,titlePaint)
-
-        val metaPaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color=DawnArt.MUTED;textSize=unit*0.032f;textAlign=Paint.Align.CENTER;typeface=DawnArt.lightTypeface
-        }
-        val countText=Countdown.counter(event,seconds=false)
-        val metaLine=if(event.showDate) "${countText.number} ${countText.unit} · $dateText" else "${countText.number} ${countText.unit}"
-        c.drawText(metaLine.trim(),w/2f,titleY+h*0.036f,metaPaint)
-
-        val brandPaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color=Color.argb(165,0xFF,0xF4,0xEA);textSize=unit*0.023f;textAlign=Paint.Align.CENTER
-            letterSpacing=0.20f;typeface=Typeface.create("sans-serif",Typeface.NORMAL)
-        }
-        c.drawText(tr("DAYBOUND · GỬI TỚI NGÀY ẤY"),w/2f,h*0.955f,brandPaint)
         return out
     }
-    fun show(activity:Activity,event:Event) {
-        ReferenceUi.choices(activity,tr("Chia sẻ sự kiện"),listOf(tr("Chia sẻ dạng ảnh"),tr("Mã QR sự kiện"),tr("Chia sẻ tệp sự kiện"))) { choice ->
-            runCatching {
-                when(choice) {
-                    0 -> {
-                        val store=EventStore(activity)
-                        ReferenceUi.choices(activity,tr("Mẫu ảnh chia sẻ"),ShareStyle.entries.map { it.label },store.effectiveShareStyle(event).ordinal,
-                            preview={ idx -> ReferenceUi.shareStylePreview(activity,ShareStyle.entries[idx],event) }) { idx ->
-                            val picked=ShareStyle.entries[idx]
-                            store.setShareStyle(picked)
-                            val bmp=when(picked) {
-                                ShareStyle.DAWN -> renderDawnPoster(activity,event)
-                                ShareStyle.STAMP -> renderStampPoster(activity,event)
-                                ShareStyle.CARD -> WidgetRenderer.render(listOf(event),360f,360f,context=activity)
+
+    internal fun showStamp(activity:Activity,event:Event,initial:StampSize=StampSize.STORY) {
+        val store=EventStore(activity)
+        var gif=store.shareGif()
+        ReferenceUi.sheet(activity,tr("Chia sẻ dạng ảnh")) { body,close ->
+            var selected=initial
+            val preview=ImageView(activity).apply { scaleType=ImageView.ScaleType.FIT_CENTER;contentDescription=event.title }
+            body.addView(preview,LinearLayout.LayoutParams(-1,ReferenceUi.dp(activity,236f)))
+            ReferenceUi.section(body,tr("Cỡ"))
+            val sizes=LinearLayout(activity)
+            body.addView(sizes,LinearLayout.LayoutParams(-1,ReferenceUi.dp(activity,48f)).apply { bottomMargin=ReferenceUi.dp(activity,20f) })
+            fun select(size:StampSize) {
+                selected=size
+                ArtworkQueue.render(preview,{ renderStampPoster(activity,event,720,720*size.height/size.width).apply { prepareToDraw() } }) {
+                    preview.setImageBitmap(it)
+                    if(gif) ArtworkQueue.render(preview,{
+                        val width=if(DeviceTier.low) 160 else 240
+                        android.graphics.drawable.AnimationDrawable().apply {
+                            gifTimes.forEachIndexed { i,ms ->
+                                addFrame(android.graphics.drawable.BitmapDrawable(activity.resources,renderStampPoster(activity,event,width,width*size.height/size.width,ms=ms)),if(i==0) 1100 else GIF_STEP)
                             }
-                            shareBitmap(activity,bmp,event.title)
                         }
-                    }
-                    1 -> {
-                        val bitmap=qr(event)
-                        ReferenceUi.sheet(activity,tr("Mã QR sự kiện")) { body,_ ->
-                            body.addView(ImageView(activity).apply { setImageBitmap(bitmap);scaleType=ImageView.ScaleType.FIT_CENTER;contentDescription=tr("Mã QR của %s",event.title) },LinearLayout.LayoutParams(-1,ReferenceUi.dp(activity,300f)))
-                            ReferenceUi.help(body,tr("Mở bằng Daybound để nhập sự kiện. Ảnh nền được chuyển qua tệp sao lưu."))
-                            ReferenceUi.row(ReferenceUi.group(body),tr("Chia sẻ mã QR"),color=ReferenceUi.ACCENT) { shareBitmap(activity,bitmap,event.title) }
-                        }
-                    }
-                    else -> {
-                        val data=BackupArchive.export(activity,listOf(event.copy(id=0,notify=false,archived=false)))
-                        val file=file(activity,"json").apply { writeText(data,Charsets.UTF_8) }
-                        share(activity,file,"application/json",event.title)
-                    }
+                    }) { moving -> preview.setImageDrawable(moving);if(android.animation.ValueAnimator.areAnimatorsEnabled()) moving.start() }
                 }
-            }.onFailure { ReferenceUi.showMessage(activity,tr("Chưa chia sẻ được"),it.localizedMessage ?: tr("Vui lòng thử lại")) }
+                StampSize.entries.forEachIndexed { i,item ->
+                    val button=sizes.getChildAt(i) as android.widget.TextView
+                    button.isSelected=item==size
+                    button.background=ReferenceUi.shape(activity,if(item==size) ReferenceUi.ACCENT else ReferenceUi.CONTROL,14f)
+                    button.setTextColor(if(item==size) ReferenceUi.ON_ACCENT else ReferenceUi.TEXT)
+                }
+            }
+            StampSize.entries.forEach { size ->
+                sizes.addView(ReferenceUi.text(activity,size.ratio,15f).apply {
+                    gravity=android.view.Gravity.CENTER
+                    setOnClickListener { select(size) }
+                },LinearLayout.LayoutParams(0,-1,1f).apply { marginEnd=ReferenceUi.dp(activity,3f) })
+            }
+            select(initial)
+            ReferenceUi.section(body,tr("Định dạng"))
+            val formats=ReferenceUi.group(body)
+            lateinit var rows:List<ReferenceRow>
+            fun choose(moving:Boolean) {
+                gif=moving;store.setShareGif(moving)
+                rows.forEachIndexed { i,row -> row.text=tr(if(i==0) "Ảnh tĩnh · PNG" else "Ảnh động · GIF")+(if((i==1)==moving) "\n✓" else "") }
+                select(selected)
+            }
+            rows=listOf(
+                ReferenceUi.row(formats,tr("Ảnh tĩnh · PNG"),if(gif) "" else "✓") { choose(false) },
+                ReferenceUi.row(formats,tr("Ảnh động · GIF"),if(gif) "✓" else "") { choose(true) }
+            ).onEach { it.showChevron=false }
+            val actions=ReferenceUi.group(body)
+            fun export(save:Boolean) {
+                close()
+                val moving=gif
+                val extension=if(moving) "gif" else "png"
+                if(moving) android.widget.Toast.makeText(activity,tr("Đang tạo ảnh động…"),android.widget.Toast.LENGTH_SHORT).show()
+                fun write(out:java.io.OutputStream) {
+                    if(moving) writeStampGif(activity,event,selected,out)
+                    else check(renderStampPoster(activity,event,selected.width,selected.height).compress(Bitmap.CompressFormat.PNG,100,out))
+                }
+                exportImage(activity) {
+                    if(save && android.os.Build.VERSION.SDK_INT>=29) {
+                        val resolver=activity.contentResolver
+                        val values=ContentValues().apply {
+                            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME,"Daybound-${System.currentTimeMillis()}.$extension")
+                            put(android.provider.MediaStore.MediaColumns.MIME_TYPE,"image/$extension")
+                            put(android.provider.MediaStore.MediaColumns.IS_PENDING,1)
+                        }
+                        val uri=checkNotNull(resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values))
+                        try {
+                            checkNotNull(resolver.openOutputStream(uri)).buffered().use { write(it) }
+                            values.clear()
+                            values.put(android.provider.MediaStore.MediaColumns.IS_PENDING,0)
+                            check(resolver.update(uri,values,null,null)>0)
+                        } catch(e:Exception) { resolver.delete(uri,null,null);throw e }
+                        activity.runOnUiThread { android.widget.Toast.makeText(activity,tr("Đã lưu ảnh"),android.widget.Toast.LENGTH_SHORT).show() }
+                    } else shareImage(activity,extension,event.title,::write)
+                }
+            }
+            if(android.os.Build.VERSION.SDK_INT>=29) ReferenceUi.row(actions,tr("Lưu vào máy")) { export(true) }
+            ReferenceUi.row(actions,tr("Chia sẻ…")) { export(false) }
         }
     }
+    fun show(activity:Activity,event:Event) {
+        ReferenceUi.sheet(activity,tr("Chia sẻ sự kiện")) { body,close ->
+            val group=ReferenceUi.lineGroup(body)
+            ReferenceUi.lineRow(group,tr("Ảnh tem và ảnh động"),icon=R.drawable.ic_line_star) { close();showStamp(activity,event) }.apply { tag="share_stamp";subtitle=tr("PNG, GIF để đăng Story hoặc gửi bạn") }
+            listOf(tr("Chia sẻ dạng ảnh") to R.drawable.ic_line_image,tr("Mã QR sự kiện") to R.drawable.ic_line_layers,tr("Chia sẻ tệp sự kiện") to R.drawable.ic_line_doc)
+                .forEachIndexed { i,(label,icon) -> ReferenceUi.lineRow(group,label,icon=icon) { close();choose(activity,event,i) } }
+        }
+    }
+    private fun choose(activity:Activity,event:Event,choice:Int) {
+        runCatching {
+            when(choice) {
+                0 -> {
+                    val store=EventStore(activity)
+                    var format=store.shareFormat()
+                    val selectedStyle=store.effectiveShareStyle(event)
+                    ReferenceUi.sheet(activity,tr("Mẫu ảnh chia sẻ")) { body,close ->
+                        val d=activity.resources.displayMetrics.density
+                        fun dp(v:Float)=(v*d).toInt()
+                        val isLight=ReferenceUi.theme==AppTheme.LIGHT
+                        ReferenceUi.section(body,tr("Khổ ảnh"))
+                        val seg=LinearLayout(activity).apply {
+                            orientation=LinearLayout.HORIZONTAL
+                            background=android.graphics.drawable.GradientDrawable().apply {
+                                setColor(if(isLight) ReferenceUi.CONTROL else Color.rgb(28,28,30))
+                                cornerRadius=dp(12f).toFloat()
+                            }
+                            setPadding(dp(3f),dp(3f),dp(3f),dp(3f))
+                        }
+                        val formatButtons=mutableListOf<android.widget.Button>()
+                        fun refreshFormat() {
+                            formatButtons.forEachIndexed { idx,btn ->
+                                val active=ShareFormat.entries[idx]==format
+                                btn.isSelected=active
+                                btn.setTextColor(if(active) ReferenceUi.TEXT else ReferenceUi.LINE_MUTED)
+                                btn.typeface=Typeface.create("sans-serif",if(active) Typeface.BOLD else Typeface.NORMAL)
+                                btn.background=if(active) android.graphics.drawable.GradientDrawable().apply {
+                                    setColor(if(isLight) Color.WHITE else Color.rgb(58,58,60))
+                                    cornerRadius=dp(10f).toFloat()
+                                } else null
+                            }
+                        }
+                        ShareFormat.entries.forEach { fmt ->
+                            val btn=android.widget.Button(activity).apply {
+                                tag="share_format_${fmt.name}"
+                                text=fmt.label;isAllCaps=false;textSize=13f
+                                minWidth=0;minimumWidth=0;minHeight=0;minimumHeight=0
+                                setPadding(dp(6f),dp(10f),dp(6f),dp(10f))
+                                setOnClickListener {
+                                    ReferenceUi.press(this)
+                                    format=fmt
+                                    store.setShareFormat(fmt)
+                                    refreshFormat()
+                                }
+                            }
+                            formatButtons.add(btn)
+                            seg.addView(btn,LinearLayout.LayoutParams(0,-2,1f))
+                        }
+                        refreshFormat()
+                        body.addView(seg,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(14f) })
+
+                        ReferenceUi.section(body,tr("Kiểu ảnh"))
+                        val styleGroup=ReferenceUi.group(body)
+                        ShareStyle.entries.forEach { style ->
+                            ReferenceUi.row(styleGroup,style.label,if(style==selectedStyle) "✓" else "") {
+                                store.setShareStyle(style)
+                                store.setShareFormat(format)
+                                close()
+                                runCatching {
+                                    if(style==ShareStyle.STAMP) {
+                                        showStamp(activity,event,if(format==ShareFormat.STORY) StampSize.STORY else StampSize.SQUARE)
+                                        return@runCatching
+                                    }
+                                    val selectedFormat=format
+                                    exportImage(activity) { shareBitmap(activity,render(activity,event,style,selectedFormat),event.title) }
+                                }.onFailure { ReferenceUi.showMessage(activity,tr("Chưa chia sẻ được"),it.localizedMessage ?: tr("Vui lòng thử lại")) }
+                            }.apply {
+                                tag="share_style_${style.name}"
+                                showChevron=false
+                                leadingPreview=ReferenceUi.shareStylePreview(activity,style,event)
+                            }
+                        }
+                    }
+                }
+                1 -> {
+                    val bitmap=qr(event)
+                    ReferenceUi.sheet(activity,tr("Mã QR sự kiện")) { body,_ ->
+                        body.addView(ImageView(activity).apply { setImageBitmap(bitmap);scaleType=ImageView.ScaleType.FIT_CENTER;contentDescription=tr("Mã QR của %s",event.title) },LinearLayout.LayoutParams(-1,ReferenceUi.dp(activity,300f)))
+                        ReferenceUi.help(body,tr("Mở bằng Daybound để nhập sự kiện. Ảnh nền được chuyển qua tệp sao lưu."))
+                        ReferenceUi.row(ReferenceUi.group(body),tr("Chia sẻ mã QR"),color=ReferenceUi.ACCENT) { shareBitmap(activity,bitmap,event.title) }
+                    }
+                }
+                else -> exportImage(activity) {
+                    val data=BackupArchive.export(activity,listOf(event.copy(id=0,notify=false,archived=false)),includeLeave=false)
+                    val file=file(activity,"json").apply { writeText(data,Charsets.UTF_8) }
+                    activity.runOnUiThread { if(!activity.isDestroyed && !activity.isFinishing) share(activity,file,"application/json",event.title) }
+                }
+            }
+        }.onFailure { ReferenceUi.showMessage(activity,tr("Chưa chia sẻ được"),it.localizedMessage ?: tr("Vui lòng thử lại")) }
+    }
     private fun file(context:Context,extension:String):File=File(File(context.cacheDir,"shared-events").apply { mkdirs() },"event_${UUID.randomUUID()}.$extension")
-    private fun shareBitmap(activity:Activity,bitmap:Bitmap,title:String) {
-        val file=file(activity,"png");file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it)) }
-        share(activity,file,"image/png",title)
+    private fun exportImage(activity:Activity,work:()->Unit) {
+        Lanes.files.execute {
+            runCatching(work).onFailure {
+                activity.runOnUiThread {
+                    if(!activity.isDestroyed && !activity.isFinishing)
+                        ReferenceUi.showMessage(activity,tr("Chưa chia sẻ được"),tr("Vui lòng thử lại"))
+                }
+            }
+        }
+    }
+    private fun shareBitmap(activity:Activity,bitmap:Bitmap,title:String)=
+        shareImage(activity,"png",title) { check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it)) }
+    private fun shareImage(activity:Activity,extension:String,title:String,write:(java.io.OutputStream)->Unit) {
+        val file=file(activity,extension);file.outputStream().buffered().use(write)
+        activity.runOnUiThread {
+            if(!activity.isDestroyed && !activity.isFinishing) runCatching { share(activity,file,"image/$extension",title) }
+                .onFailure { ReferenceUi.showMessage(activity,tr("Chưa chia sẻ được"),tr("Vui lòng thử lại")) }
+        }
     }
     private fun share(activity:Activity,file:File,mime:String,title:String) {
         val uri=Uri.Builder().scheme("content").authority("${activity.packageName}.share").appendPath("event").appendPath(file.name).build()
@@ -337,7 +684,7 @@ class EventShareProvider:ContentProvider() {
         val parent=File(requireNotNull(context).cacheDir,"shared-events").canonicalFile
         return File(parent,name).canonicalFile.also { require(it.parentFile==parent && it.isFile) }
     }
-    override fun getType(uri:Uri)=if(uri.lastPathSegment.orEmpty().endsWith(".png")) "image/png" else "application/json"
+    override fun getType(uri:Uri)=if(uri.lastPathSegment.orEmpty().endsWith(".png")) "image/png" else if(uri.lastPathSegment.orEmpty().endsWith(".gif")) "image/gif" else "application/json"
     override fun query(uri:Uri,projection:Array<out String>?,selection:String?,args:Array<out String>?,order:String?):Cursor {
         val file=file(uri);val columns=projection ?: arrayOf(OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE)
         return MatrixCursor(columns).apply { addRow(columns.map { when(it) { OpenableColumns.DISPLAY_NAME->file.name;OpenableColumns.SIZE->file.length();else->null } }) }
@@ -351,14 +698,39 @@ class EventShareProvider:ContentProvider() {
 class SharedEventImportActivity:Screen() {
     override fun onCreate(state:Bundle?) {
         super.onCreate(state)
+        val shared=when(intent.action) {
+            Intent.ACTION_PROCESS_TEXT -> intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)
+            Intent.ACTION_SEND -> intent.getCharSequenceExtra(Intent.EXTRA_TEXT).takeIf { intent.type?.startsWith("text/plain")==true }
+            else -> null
+        }?.toString()
+        if(!shared.isNullOrBlank()) {
+            val note=NoteImport.read(shared,intent.getStringExtra(Intent.EXTRA_SUBJECT))
+            if(note.tasks.isEmpty()) ReferenceUi.showMessage(this,tr("Không nhập được"),tr("Không thấy việc nào trong đoạn chữ này.")).setOnDismissListener { finish() }
+            else NoteImport.review(this,note,
+                onImported={ startActivity(Intent(this,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP));finish() },
+                onDismiss={ if(!isFinishing) finish() })
+            return
+        }
         runCatching {
             val source=intent.data ?: (if(android.os.Build.VERSION.SDK_INT>=33) intent.getParcelableExtra(Intent.EXTRA_STREAM,Uri::class.java) else @Suppress("DEPRECATION") intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)) ?: error(tr("Không có sự kiện để nhập"))
-            require(source.scheme in setOf("content","ngayden")) { tr("Nguồn chia sẻ không hợp lệ") }
-            val event=EventShare.read(this,source)
-            ReferenceUi.confirm(this,tr("Nhập sự kiện"),event.title+"\n"+Countdown.eventDate(event),tr("Thêm sự kiện"),false) {
-                EventStore(this).save(event.copy(id=0));WidgetEngine.refreshAll(this,"Nhập sự kiện chia sẻ");ReminderScheduler.reschedule(this)
-                startActivity(Intent(this,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP));finish()
-            }.setOnDismissListener { if(!isFinishing) finish() }
-        }.onFailure { ReferenceUi.showMessage(this,tr("Không nhập được"),it.localizedMessage ?: tr("Tệp không hợp lệ")).setOnDismissListener { finish() } }
+            require(source.scheme in setOf("content","file","ngayden")) { tr("Nguồn chia sẻ không hợp lệ") }
+            if(IcsImport.isIcsSource(this,intent,source)) offScreen({ IcsImport.readUri(this,source) },::refuse) { events ->
+                IcsImport.showSelectionSheet(
+                    this,
+                    events,
+                    onImported={ startActivity(Intent(this,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP));finish() },
+                    onDismiss={ if(!isFinishing) finish() }
+                )
+            } else {
+                require(source.scheme in setOf("content","ngayden")) { tr("Nguồn chia sẻ không hợp lệ") }
+                offScreen({ EventShare.read(this,source) },::refuse) { event ->
+                    ReferenceUi.confirm(this,tr("Nhập sự kiện"),event.title+"\n"+Countdown.eventDate(event),tr("Thêm sự kiện"),false) {
+                        EventStore(this).save(event.copy(id=0));WidgetEngine.refreshSoon(this,"Nhập sự kiện chia sẻ");ReminderScheduler.reschedule(this)
+                        startActivity(Intent(this,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP));finish()
+                    }.setOnDismissListener { if(!isFinishing) finish() }
+                }
+            }
+        }.onFailure(::refuse)
     }
+    private fun refuse(error:Throwable) { ReferenceUi.showMessage(this,tr("Không nhập được"),error.localizedMessage ?: tr("Tệp không hợp lệ")).setOnDismissListener { finish() } }
 }

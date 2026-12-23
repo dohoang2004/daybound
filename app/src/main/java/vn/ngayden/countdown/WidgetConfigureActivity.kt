@@ -12,13 +12,13 @@ import android.view.Gravity
 import android.view.View
 import android.widget.*
 import org.json.JSONObject
-import java.time.Clock
 
 class WidgetConfigureActivity:Screen() {
     private var widgetId=AppWidgetManager.INVALID_APPWIDGET_ID
     private lateinit var store:EventStore
     private lateinit var preset:WidgetPreset
     private var config=WidgetConfig()
+    private val forTasks get()=preset==WidgetPreset.TASKS
     private val selected=linkedSetOf<Long>()
     private var all=true
     private var eventSignature=""
@@ -34,6 +34,7 @@ class WidgetConfigureActivity:Screen() {
         preset=WidgetPreset.entries.firstOrNull { it.provider.name==info.provider.className } ?: run { finish();return }
         store=EventStore(this)
         config=state?.getString("config")?.let { runCatching { EventCodec.widget(JSONObject(it)) }.getOrNull() } ?: store.config(widgetId)
+        if(forTasks) config=config.copy(theme=TaskWidget.theme(config))
         selected.addAll(config.ids);all=state?.getBoolean("all") ?: config.ids.isEmpty()
         onBack { ReferenceUi.hideKeyboard(this);save() }
         build()
@@ -48,7 +49,7 @@ class WidgetConfigureActivity:Screen() {
         pickerAnimator?.cancel()
         val body=sheetPage(tr("Cài đặt widget"),{ finish() },{ save() },tr("Lưu widget"))
         body.setPadding(dp(20),dp(12),dp(20),dp(30))
-        val events=store.events().filter { Countdown.visible(it) }
+        val events=(if(forTasks) listOf(store.inbox()) else emptyList())+store.events().filter { Countdown.visible(it) }
         eventSignature=store.events().toString();selected.retainAll(events.map { it.id }.toSet())
         val size=hostSize();currentSize=size
         val image=ImageView(this).apply { scaleType=ImageView.ScaleType.FIT_CENTER;tag="widget_config_preview";contentDescription=tr("Xem trước widget %s",WidgetEngine.sizeLabel(size)) }
@@ -65,19 +66,29 @@ class WidgetConfigureActivity:Screen() {
         previewHost.addView(image,FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));body.addView(previewHost,LinearLayout.LayoutParams(-1,-2))
         val sizeText=text(WidgetEngine.sizeLabel(size),ReferenceUi.TEXT_SUBTITLE,muted).apply { gravity=Gravity.CENTER;tag="widget_config_size";setPadding(0,dp(8),0,dp(2)) };body.addView(sizeText)
         val count=text("",ReferenceUi.TEXT_SUBTITLE,muted).apply { gravity=Gravity.CENTER;setPadding(0,dp(2),0,dp(22)) };body.addView(count)
-        val layoutGroup=ReferenceUi.group(body)
-        val layout=ReferenceUi.row(layoutGroup,tr("Bố cục"),config.style.label,icon="▦")
-        val theme=ReferenceUi.row(layoutGroup,tr("Màu nền"),config.theme.label,icon="◐")
+        fun group(top:Int=16)=ReferenceUi.lineGroup(body).apply { (layoutParams as LinearLayout.LayoutParams).topMargin=dp(top) }
+        // The dividers of a block that shows and hides as one piece.
+        fun lead(block:LinearLayout) = block.addView(View(this).apply { setBackgroundColor(ReferenceUi.LINE_DIVIDER) },0,LinearLayout.LayoutParams(-1,1).apply { marginStart=dp(54) })
+        val look=group(0)
+        val layout=ReferenceUi.lineRow(look,tr("Bố cục"),icon=R.drawable.ic_line_layout)
+        val theme=ReferenceUi.lineRow(look,tr("Màu nền"),icon=R.drawable.ic_line_palette)
+        val customColorRow=ReferenceUi.lineRow(look,tr("Màu nền tự chọn"),icon=R.drawable.ic_line_drop)
+        fun progressTitle()=if(config.theme.scenic) tr("Nhật thực, mây, mưa") else tr("Thanh tiến độ")
+        fun progressNames()=if(config.theme.scenic) listOf(tr("Đứng yên"),tr("Đổi dần tới ngày"),tr("Đổi dần, có vòng")) else ProgressStyle.entries.map { it.label }
+        fun liquidStep()=LiquidGlass.STEPS.indexOfFirst { it.first==config.liquid }
+        var lastLiquid=config.liquid.takeIf { it>0 } ?: LiquidGlass.DEFAULT_LEVEL
+        val liquidSwitch=ReferenceUi.rowSwitch(this,config.liquid>0).apply { tag="widget_liquid_switch";contentDescription=tr("Kính lỏng") }
+        val liquidRow=ReferenceUi.lineRow(look,tr("Kính lỏng"),icon=R.drawable.ic_line_glass).apply { tag="widget_liquid" }
+        // Q-191: every choice opens under its own row, so the picture above answers it at once.
+        val doors=Folds();val keys=HashMap<View,String>()
         lateinit var update:()->Unit
         // Per-widget glass options, shown only for the glass background.
         val glassOptions=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;tag="widget_glass_options" }
-        val glassStyle=ReferenceUi.row(glassOptions,tr("Kiểu kính"),config.glassStyle.label)
-        glassOptions.addView(View(this).apply { setBackgroundColor(ReferenceUi.SEPARATOR) },0,
-            LinearLayout.LayoutParams(-1,ReferenceUi.dp(this,.5f).coerceAtLeast(1)).apply { marginStart=dp(ReferenceUi.CARD_PAD_H.toInt()) })
+        val glassStyle=ReferenceUi.lineRow(glassOptions,tr("Kiểu kính"),icon=R.drawable.ic_line_glass);lead(glassOptions)
         ReferenceUi.slider(glassOptions,tr("Độ đậm"),config.glass,live=true) { level -> config=config.copy(glass=level);update() }
-        val glassSheenRow=ReferenceUi.row(glassOptions,tr("Ánh phản chiếu"),config.glassSheen.label)
-        layoutGroup.addView(glassOptions,LinearLayout.LayoutParams(-1,-2))
-        val eventRows=mutableListOf<Pair<Long,ReferenceRow>>();var updating=false
+        val glassSheenRow=ReferenceUi.lineRow(glassOptions,tr("Ánh phản chiếu"),icon=R.drawable.ic_line_sun)
+        look.addView(glassOptions,LinearLayout.LayoutParams(-1,-2))
+        val eventRows=mutableListOf<Pair<Long,CheckBox>>();var updating=false
         val orderGroup=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
         lateinit var eventsGroup:LinearLayout
         val eventPicker=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;tag="widget_event_picker" }
@@ -152,80 +163,84 @@ class WidgetConfigureActivity:Screen() {
             if(old>=0 && old!=next) { ids.removeAt(old);ids.add(next,id);selected.clear();selected.addAll(ids) }
         }
         val manualOptions=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;tag="widget_manual_options" }
-        val expand=ReferenceUi.toggle(manualOptions,tr("Đổi sang danh sách khi kéo cao"),config.expandToList) { enabled ->
+        val expand=ReferenceUi.lineToggle(manualOptions,tr("Đổi sang danh sách khi kéo cao"),config.expandToList,R.drawable.ic_line_down) { enabled ->
             if(!updating) {
                 config=config.copy(expandToList=enabled)
                 update()
             }
         }
-        val chronological=ReferenceUi.toggle(manualOptions,tr("Sắp xếp theo ngày"),config.chronological) { enabled ->
+        val chronological=ReferenceUi.lineToggle(manualOptions,tr("Sắp xếp theo ngày"),config.chronological,R.drawable.ic_line_clock) { enabled ->
             if(!updating) {
                 config=config.copy(chronological=enabled)
                 update()
             }
         }
-        manualOptions.addView(View(this).apply { setBackgroundColor(ReferenceUi.SEPARATOR) },0,
-            LinearLayout.LayoutParams(-1,ReferenceUi.dp(this,.5f).coerceAtLeast(1)).apply { marginStart=dp(ReferenceUi.CARD_PAD_H.toInt()) })
-        layoutGroup.addView(manualOptions,LinearLayout.LayoutParams(-1,-2))
-        ReferenceUi.toggle(layoutGroup,tr("Chạm để mở cài đặt widget"),config.tapToConfigure) { enabled ->
-            config=config.copy(tapToConfigure=enabled)
-        }
-        ReferenceUi.section(body,tr("Giao diện widget"))
-        val styleGroup=ReferenceUi.group(body)
-        val numberFontRow=ReferenceUi.row(styleGroup,tr("Phông số"),config.numberFont.label,icon="#")
-        val customColorRow=ReferenceUi.row(styleGroup,tr("Màu nền tự chọn"),String.format(java.util.Locale.ROOT,"#%06X",config.bgColor and 0xffffff))
-        val opacitySlider=ReferenceUi.slider(styleGroup,tr("Độ đậm nền"),config.bgOpacity,live=true) { level ->
+        lead(manualOptions)
+        val opacitySlider=ReferenceUi.slider(look,tr("Độ đậm nền"),config.bgOpacity,live=true) { level ->
             config=config.copy(bgOpacity=level);update()
         }
-        val borderRow=ReferenceUi.row(styleGroup,tr("Viền"),config.border.label)
-        val progressRow=ReferenceUi.row(styleGroup,tr("Thanh tiến độ"),config.progressBar.label)
-        eventsGroup=ReferenceUi.group(body)
+        val numberFontRow=ReferenceUi.lineRow(look,tr("Phông số"),icon=R.drawable.ic_line_text)
+        val borderRow=ReferenceUi.lineRow(look,tr("Viền"),icon=R.drawable.ic_line_wstyle)
+        val progressRow=ReferenceUi.lineRow(look,tr("Thanh tiến độ"),icon=R.drawable.ic_line_sliders)
+        look.addView(manualOptions,LinearLayout.LayoutParams(-1,-2))
+        val manualNote=ReferenceUi.lineNote(body,tr("Tắt sắp xếp theo ngày để tự đổi thứ tự."))
+        eventsGroup=group()
         fun setRowVisible(view:View,show:Boolean) {
             val state=if(show) View.VISIBLE else View.GONE
             view.visibility=state
+            if(!show && doors.open.isNotEmpty() && keys[view]==doors.open) doors.show("",false)
             (view.parent as? LinearLayout)?.let { p -> p.getChildAt(p.indexOfChild(view)-1)?.visibility=state }
         }
+        var previousOrder=emptyList<Long>()
         update={
             val chosen=Countdown.widgetOrder(currentEvents(),config)
-            image.setImageBitmap(WidgetRenderer.render(chosen,size.width,size.height,config,this))
+            val snapshot=config
+            ArtworkQueue.preview(image) { if(forTasks) TaskWidget.render(chosen,size.width,size.height,snapshot,this) else WidgetRenderer.render(WidgetEngine.withTasks(chosen,snapshot),size.width,size.height,snapshot,this) }
             val plan=WidgetRenderer.plan(chosen,size.width,size.height,config,this)
-            count.text=tr("%s · %s/%s sự kiện",plan.style.label,plan.count,chosen.size)
-            layout.text=tr("Bố cục\n%s",config.style.label);theme.text=tr("Màu nền\n%s",config.theme.label)
-            glassStyle.text=tr("Kiểu kính\n%s",config.glassStyle.label)
-            glassSheenRow.text=tr("Ánh phản chiếu\n%s",config.glassSheen.label)
+            count.text=if(forTasks) tr("%s việc",StudyPlan.all(chosen).size) else tr("%s · %s/%s sự kiện",plan.label,plan.count,chosen.size)
+            layout.value=config.style.label;theme.value=config.theme.label
+            glassStyle.value=config.glassStyle.label;glassSheenRow.value=config.glassSheen.label
             val isGlass=config.theme==WidgetTheme.GLASS || config.theme==WidgetTheme.GLASS_LIGHT
             glassOptions.visibility=if(isGlass) View.VISIBLE else View.GONE
-            numberFontRow.text=tr("Phông số\n%s",config.numberFont.label)
-            borderRow.text=tr("Viền\n%s",config.border.label)
-            progressRow.text=tr("Thanh tiến độ\n%s",config.progressBar.label)
+            if(!isGlass && doors.open.startsWith("glass")) doors.show("",false)
+            numberFontRow.value=config.numberFont.label;borderRow.value=config.border.label
+            // The landscapes have no bar: there the setting drives the sun, the clouds and the rain.
+            progressRow.titleView.text=progressTitle();progressRow.value=progressNames()[config.progressBar.ordinal]
+            // Poster themes draw fixed typography and edges. Keep stored classic options intact.
+            setRowVisible(numberFontRow,!config.theme.poster)
+            setRowVisible(borderRow,!config.theme.poster)
+            liquidRow.value=LiquidGlass.STEPS.getOrNull(liquidStep())?.let { tr(it.second) }.orEmpty()
+            setRowVisible(liquidRow,config.theme.poster)
+            setRowVisible(progressRow,config.theme!=WidgetTheme.LEGACY && !forTasks)
             val isCustom=config.theme==WidgetTheme.CUSTOM
             setRowVisible(customColorRow,isCustom)
-            if(isCustom) {
-                customColorRow.text=tr("Màu nền tự chọn\n%s",String.format(java.util.Locale.ROOT,"#%06X",config.bgColor and 0xffffff))
-                customColorRow.leadingPreview=ReferenceUi.shape(this,config.bgColor,10f)
-            }
+            customColorRow.value=String.format(java.util.Locale.ROOT,"#%06X",config.bgColor and 0xffffff)
             val hasOpacity=config.theme in setOf(WidgetTheme.DARK,WidgetTheme.LIGHT,WidgetTheme.GRAY,WidgetTheme.CUSTOM)
             setRowVisible(opacitySlider,hasOpacity)
             // Glass or translucent fills only read against a picture: a stand-in wallpaper lets the level show in the preview.
-            val translucent=isGlass || (hasOpacity && config.bgOpacity<100)
-            previewHost.background=if(translucent) android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(64,98,170),Color.rgb(150,84,140),Color.rgb(226,148,96))).apply { cornerRadius=dp(22).toFloat() } else null
+            val translucent=isGlass || config.theme.poster && config.liquid>0 || (hasOpacity && config.bgOpacity<100)
+            previewHost.background=if(translucent) ReferenceUi.wallpaper(this,22f) else null
             updating=true
+            liquidSwitch.isChecked=config.liquid>0
             val automatic=config.style==WidgetStyle.AUTO
-            val manualVisibility=if(automatic) View.GONE else View.VISIBLE
-            manualOptions.visibility=manualVisibility
+            val manualVisibility=if(automatic || forTasks) View.GONE else View.VISIBLE
+            manualOptions.visibility=manualVisibility;manualNote.visibility=manualVisibility
             expand.visibility=manualVisibility
             chronological.visibility=manualVisibility
             expand.isChecked=config.expandToList
             chronological.isChecked=config.chronological
-            eventRows.forEach { (id,row) -> row.checked=id in selected }
+            eventRows.forEach { (id,row) -> row.isChecked=id in selected }
             updating=false
-            orderGroup.removeAllViews();orderGroup.visibility=if(!automatic && !all && !config.chronological && selected.size>1) View.VISIBLE else View.GONE
-            if(orderGroup.visibility==View.VISIBLE) {
-                ReferenceUi.section(orderGroup,tr("Thứ tự đã chọn"))
-                val list=ReferenceUi.group(orderGroup)
+            val order=if(!automatic && !forTasks && !all && !config.chronological && selected.size>1) selected.toList() else emptyList()
+            orderGroup.visibility=if(order.isEmpty()) View.GONE else View.VISIBLE
+            if(order.isNotEmpty() && previousOrder!=order) {
+                previousOrder=order
+                orderGroup.removeAllViews()
+                ReferenceUi.lineSection(orderGroup,tr("Thứ tự đã chọn"))
+                val list=ReferenceUi.lineGroup(orderGroup)
                 selected.toList().forEachIndexed { index,id ->
                     val event=events.firstOrNull { it.id==id }
-                    if(event!=null) ReferenceUi.row(list,"${index+1}. ${event.title}",tr("Đổi thứ tự")) {
+                    if(event!=null) ReferenceUi.lineRow(list,"${index+1}. ${event.title}",tr("Đổi thứ tự")) {
                         ReferenceUi.choices(this,"${index+1}. ${event.title}",listOf(tr("Đưa lên"),tr("Đưa xuống"),tr("Bỏ chọn"))) { action ->
                             when(action) { 0 -> reorder(id,-1);1 -> reorder(id,1);else -> selected.remove(id) };update()
                         }
@@ -233,153 +248,80 @@ class WidgetConfigureActivity:Screen() {
                 }
             }
         }
-        layout.setOnClickListener { chooseLayout(hostSize(),currentEvents()) { choice ->
-            config=choice
-            update()
-        } }
-        theme.setOnClickListener {
-            val sample=currentEvents().firstOrNull() ?: events.firstOrNull()
-            ReferenceUi.choices(this,tr("Màu nền widget"),WidgetTheme.entries.map { it.label },config.theme.ordinal,
-                preview={ index -> ReferenceUi.widgetThemePreview(this,WidgetTheme.entries[index],sample,config.glass,config.glassStyle,config.glassSheen,config.bgColor) }) { index ->
-                config=config.copy(theme=WidgetTheme.entries[index]);update()
-            }
+        fun sample()=(currentEvents()+events).firstOrNull { it.id!=Event.INBOX }
+        /** [again]: the other choices whose pictures this one changes. */
+        fun door(key:String,row:LineRow,names:()->List<String>,selected:()->Int,columns:Int,preview:((Int)->android.graphics.drawable.Drawable)?,again:String="",pick:(Int)->WidgetConfig) {
+            keys[row]=key
+            doors.add(key,row) { body -> ReferenceUi.tiles(body,names(),selected(),columns,preview) { index -> config=pick(index);if(again.isNotEmpty()) doors.again(again);update() } }
         }
-        glassStyle.setOnClickListener {
-            val sample=currentEvents().firstOrNull() ?: events.firstOrNull()
-            ReferenceUi.choices(this,tr("Kiểu kính"),GlassStyle.entries.map { it.label },config.glassStyle.ordinal,
-                preview={ index -> ReferenceUi.widgetThemePreview(this,if(config.theme==WidgetTheme.GLASS_LIGHT) WidgetTheme.GLASS_LIGHT else WidgetTheme.GLASS,sample,config.glass,GlassStyle.entries[index],config.glassSheen) }) { index ->
-                config=config.copy(glassStyle=GlassStyle.entries[index]);update()
-            }
+        if(!forTasks) door("layout",layout,{ WidgetStyle.entries.map { it.label } },{ config.style.ordinal },2,null) { index ->
+            val style=WidgetStyle.entries[index]
+            if(style==config.style) config else config.copy(style=style,expandToList=style==WidgetStyle.SINGLE && size.height<216f)
         }
-        glassSheenRow.setOnClickListener {
-            ReferenceUi.choices(this,tr("Ánh phản chiếu"),GlassSheen.entries.map { it.label },config.glassSheen.ordinal,
-                preview={ index -> ReferenceUi.glassSheenPreview(this,GlassSheen.entries[index]) }) { index ->
-                config=config.copy(glassSheen=GlassSheen.entries[index]);update()
-            }
-        }
-        numberFontRow.setOnClickListener {
-            ReferenceUi.choices(this,tr("Phông số"),NumberFont.entries.map { it.label },config.numberFont.ordinal,
-                preview={ index -> ReferenceUi.numberFontPreview(this,NumberFont.entries[index]) }) { index ->
-                config=config.copy(numberFont=NumberFont.entries[index]);update()
-            }
-        }
-        borderRow.setOnClickListener {
-            ReferenceUi.choices(this,tr("Viền"),WidgetBorder.entries.map { it.label },config.border.ordinal,
-                preview={ index -> ReferenceUi.widgetBorderPreview(this,WidgetBorder.entries[index]) }) { index ->
-                config=config.copy(border=WidgetBorder.entries[index]);update()
-            }
-        }
-        progressRow.setOnClickListener {
-            ReferenceUi.choices(this,tr("Thanh tiến độ"),ProgressStyle.entries.map { it.label },config.progressBar.ordinal,
-                preview={ index -> ReferenceUi.progressStylePreview(this,ProgressStyle.entries[index]) }) { index ->
-                config=config.copy(progressBar=ProgressStyle.entries[index]);update()
-            }
+        val themes=pickableWidgetThemes(config.theme).filter { !forTasks || it.poster }
+        door("theme",theme,{ themes.map { it.label } },{ themes.indexOf(config.theme) },3,
+            { index -> ReferenceUi.widgetThemePreview(this,themes[index],sample(),config.glass,config.glassStyle,config.glassSheen,config.bgColor,side=58f) },"liquid") { index -> config.copy(theme=themes[index]) }
+        door("glass_style",glassStyle,{ GlassStyle.entries.map { it.label } },{ config.glassStyle.ordinal },3,
+            { index -> ReferenceUi.widgetThemePreview(this,if(config.theme==WidgetTheme.GLASS_LIGHT) WidgetTheme.GLASS_LIGHT else WidgetTheme.GLASS,sample(),config.glass,GlassStyle.entries[index],config.glassSheen,side=58f) }) { index ->
+            config.copy(glassStyle=GlassStyle.entries[index]) }
+        door("glass_sheen",glassSheenRow,{ GlassSheen.entries.map { it.label } },{ config.glassSheen.ordinal },3,
+            { index -> ReferenceUi.glassSheenPreview(this,GlassSheen.entries[index]) }) { index -> config.copy(glassSheen=GlassSheen.entries[index]) }
+        door("number",numberFontRow,{ NumberFont.entries.map { it.label } },{ config.numberFont.ordinal },3,
+            { index -> ReferenceUi.numberFontPreview(this,NumberFont.entries[index]) }) { index -> config.copy(numberFont=NumberFont.entries[index]) }
+        door("border",borderRow,{ WidgetBorder.entries.map { it.label } },{ config.border.ordinal },3,
+            { index -> ReferenceUi.widgetBorderPreview(this,WidgetBorder.entries[index]) }) { index -> config.copy(border=WidgetBorder.entries[index]) }
+        door("progress",progressRow,::progressNames,{ config.progressBar.ordinal },1,null) { index -> config.copy(progressBar=ProgressStyle.entries[index]) }
+        door("liquid",liquidRow,{ LiquidGlass.STEPS.map { tr(it.second) } },::liquidStep,4,
+            { index -> ReferenceUi.widgetThemePreview(this,config.theme,sample(),liquid=LiquidGlass.STEPS[index].first,side=58f) }) { index ->
+            lastLiquid=LiquidGlass.STEPS[index].first;config.copy(liquid=lastLiquid) }
+        // The switch turns the glass on and shows its steps; off, a tap anywhere on the row turns it on.
+        liquidRow.addView(liquidSwitch,LinearLayout.LayoutParams(-2,-1).apply { marginStart=dp(10) })
+        liquidRow.setOnClickListener { ReferenceUi.press(it);if(config.liquid==0) liquidSwitch.toggle() else doors.show(if(doors.open=="liquid") "" else "liquid",true) }
+        liquidSwitch.setOnCheckedChangeListener { _,on ->
+            if(!updating) { config=config.copy(liquid=if(on) lastLiquid else 0);update();if(on) doors.show("liquid",true) else if(doors.open=="liquid") doors.show("",true) }
         }
         customColorRow.setOnClickListener {
             ColorPicker.show(this,tr("Màu nền tự chọn"),config.bgColor) { color ->
                 config=config.copy(bgColor=color);update()
             }
         }
-        ReferenceUi.toggle(eventsGroup,tr("Tự lấy tất cả sự kiện"),all) { enabled ->
+        ReferenceUi.lineToggle(eventsGroup,tr("Tự lấy tất cả sự kiện"),all,R.drawable.ic_line_cal) { enabled ->
             all=enabled
             if(!enabled && selected.isEmpty() && events.isNotEmpty()) {
-                val shown=WidgetRenderer.plan(Countdown.widgetOrder(events,config),size.width,size.height,config,this).slots.map { it.event.id }
+                val shown=if(forTasks) events.filter { it.checklist.isNotEmpty() }.map { it.id } else WidgetRenderer.plan(Countdown.widgetOrder(events,config),size.width,size.height,config,this).slots.map { it.event.id }
                 selected.addAll(shown.ifEmpty { listOf(events.first().id) })
             }
             setEventPickerVisible(!enabled,animate=true)
             update()
         }
         events.forEach { event ->
-            val label="${event.iconText.takeIf { it.isNotBlank() }?.plus(" ") ?: ""}${event.title}"
-            val row=ReferenceUi.row(eventPicker,label,eventPickerSubtitle(event)) {
-                if(event.id in selected) selected.remove(event.id) else selected.add(event.id)
-                update()
-            }.apply {
-                tag=event.id;showChevron=false;checked=event.id in selected
+            val box=ReferenceUi.pickRow(eventPicker,event,event.id in selected,detail=if(event.id==Event.INBOX) tr("Không gắn với sự kiện nào") else Countdown.metaLine(event.copy(checklist=emptyList()))) { on ->
+                if(!updating) { if(on) selected.add(event.id) else selected.remove(event.id);update() }
             }
-            eventRows.add(event.id to row)
+            box.tag=event.id;eventRows.add(event.id to box)
         }
         if(events.isNotEmpty()) {
-            eventPicker.addView(View(this).apply { setBackgroundColor(ReferenceUi.SEPARATOR) },0,
-                LinearLayout.LayoutParams(-1,ReferenceUi.dp(this,.5f).coerceAtLeast(1)).apply { marginStart=dp(ReferenceUi.CARD_PAD_H.toInt()) })
+            lead(eventPicker)
             eventsGroup.addView(eventPicker,LinearLayout.LayoutParams(-1,-2))
         }
         setEventPickerVisible(!all,animate=false)
-        if(events.isEmpty()) ReferenceUi.row(eventsGroup,tr("Thêm sự kiện"),icon="+") { startActivity(Intent(this,EventEditorActivity::class.java)) }
+        if(events.isEmpty()) ReferenceUi.lineRow(eventsGroup,tr("Thêm sự kiện"),icon=R.drawable.ic_line_plus) { startActivity(Intent(this,EventEditorActivity::class.java)) }
         body.addView(orderGroup)
-        ReferenceUi.help(body,tr("Tự động ưu tiên sự kiện sắp tới. Với bố cục chọn tay, bạn có thể tắt sắp xếp theo ngày để đổi thứ tự."))
+        if(forTasks) { layout.visibility=View.GONE;look.getChildAt(look.indexOfChild(theme)-1).visibility=View.GONE } // one layout only, and the line under it
+        else ReferenceUi.lineToggle(group(),tr("Chạm để mở cài đặt widget"),config.tapToConfigure,R.drawable.ic_line_widgets) { enabled ->
+            config=config.copy(tapToConfigure=enabled)
+        }
         update();built=true
     }
 
-    private fun chooseLayout(size:SizeF,events:List<Event>,onChoice:(WidgetConfig)->Unit) {
-        var choice=config
-        val dialog=ReferenceUi.sheet(this,tr("Bố cục widget")) { body,_ ->
-            val preview=ImageView(this).apply {
-                scaleType=ImageView.ScaleType.FIT_CENTER
-                setPadding(dp(4),0,dp(4),0)
-            }
-            val ratio=size.height/size.width
-            body.addView(preview,LinearLayout.LayoutParams(-1,dp((286*ratio).toInt().coerceIn(82,242))))
-            val details=text("",ReferenceUi.TEXT_SUBTITLE,muted).apply { gravity=Gravity.CENTER;setPadding(0,dp(10),0,dp(22)) }
-            body.addView(details)
-            val controls=linkedMapOf<WidgetStyle,Button>()
-            fun render() {
-                val ordered=Countdown.widgetOrder(events,choice)
-                val plan=WidgetRenderer.plan(ordered,size.width,size.height,choice,this)
-                preview.setImageBitmap(WidgetRenderer.render(ordered,size.width,size.height,choice,this,maxPixels=220000))
-                preview.contentDescription=tr("%s, %s sự kiện hiển thị",plan.style.label,plan.count)
-                details.text=tr("%s · %s/%s sự kiện",plan.style.label,plan.count,events.size)
-                controls.forEach { (style,button) ->
-                    val selected=style==choice.style
-                    button.isSelected=selected
-                    button.text=if(selected) "✓ ${style.label}" else style.label
-                    button.background=if(selected) ReferenceUi.accentGradientDrawable(this,12f) else shape(ReferenceUi.GROUP,12)
-                    button.setTextColor(Color.WHITE)
-                }
-            }
-            WidgetStyle.entries.chunked(2).forEach { styles ->
-                val row=LinearLayout(this)
-                styles.forEach { style ->
-                    val button=Button(this).apply {
-                        text=style.label
-                        textSize=15f
-                        isAllCaps=false
-                        stateListAnimator=null
-                        setOnClickListener {
-                            choice=if(style==config.style) config else config.copy(style=style,expandToList=style==WidgetStyle.SINGLE)
-                            render()
-                        }
-                    }
-                    controls[style]=button
-                    row.addView(button,LinearLayout.LayoutParams(0,dp(48),1f).apply {
-                        marginStart=dp(4);marginEnd=dp(4);bottomMargin=dp(8)
-                    })
-                }
-                body.addView(row)
-            }
-            render()
-        }
-        ReferenceUi.setDone(dialog,tr("Áp dụng")) { onChoice(choice);dialog.dismiss() }
-    }
     private fun save() {
         if(!all && selected.isEmpty()) { ReferenceUi.showMessage(this,tr("Chưa có sự kiện"),tr("Chọn ít nhất một sự kiện hoặc bật tự lấy tất cả."));return }
         store.setConfig(widgetId,config.copy(ids=if(all) emptyList() else selected.toList()))
-        WidgetEngine.update(this,widgetId,preset,tr("Đổi nội dung / bố cục"));WidgetEngine.schedule(this)
+        val app=applicationContext;val id=widgetId;val shape=preset;val reason=tr("Đổi nội dung / bố cục")
+        fun draw() { WidgetEngine.update(app,id,shape,reason);WidgetEngine.schedule(app) }
+        // The launcher shows a new widget the moment this screen closes, so that one is drawn first.
+        if(intent.action==AppWidgetManager.ACTION_APPWIDGET_CONFIGURE) draw() else WidgetEngine.paint { draw() }
         setResult(RESULT_OK,Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,widgetId));finish()
     }
     override fun onSaveInstanceState(out:Bundle) { out.putString("config",EventCodec.widget(config.copy(ids=selected.toList())).toString());out.putBoolean("all",all);super.onSaveInstanceState(out) }
-    companion object {
-        internal fun eventPickerSubtitle(event:Event,clock:Clock=Clock.systemDefaultZone()):String {
-            val date=Countdown.eventDate(event,clock)
-            val c=Countdown.eventClock(event,clock)
-            val occ=Countdown.occurrence(event,c)
-            if(occ.past && event.after==AfterPolicy.ZERO) return "$date · ${tr("Đã đến hạn")}"
-            val parts=Countdown.components(event,c,seconds=false).take(2)
-            val tail=if(parts.isEmpty()) tr(event.todayMessage.ifBlank { "Hôm nay" }) else {
-                val joined=parts.joinToString(" ") { "${it.value} ${it.label}" }
-                if(occ.past) tr("%s đã qua",joined) else tr("còn %s",joined)
-            }
-            return "$date · $tail"
-        }
-    }
 }

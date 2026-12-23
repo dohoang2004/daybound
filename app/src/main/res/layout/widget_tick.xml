@@ -1,0 +1,4 @@
+<!-- Android 12 and later only: a check box that answers the finger at once. The ring itself is in the picture behind it. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_cell_host" android:layout_width="match_parent" android:layout_height="match_parent" android:clickable="false" android:focusable="false" android:importantForAccessibility="no">
+    <CheckBox android:id="@+id/widget_tick" android:layout_width="match_parent" android:layout_height="match_parent" android:minWidth="0dp" android:minHeight="0dp" android:button="@null" android:background="@drawable/widget_tick" />
+</FrameLayout>

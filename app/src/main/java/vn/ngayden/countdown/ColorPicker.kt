@@ -5,7 +5,6 @@ import android.app.Dialog
 import android.content.Context
 import android.graphics.*
 import android.graphics.drawable.GradientDrawable
-import android.os.Build
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
@@ -99,7 +98,9 @@ object ColorPicker {
         val dialog=Dialog(context)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dialog.setCanceledOnTouchOutside(true)
-        val card=LinearLayout(context).apply { orientation=LinearLayout.VERTICAL;setPadding(dp(14f),dp(10f),dp(14f),dp(14f)) }
+        val card=LinearLayout(context).apply { orientation=LinearLayout.VERTICAL;setPadding(dp(18f),dp(8f),dp(18f),dp(20f)) }
+        card.addView(View(context).apply { background=ReferenceUi.shape(context,ReferenceUi.SEPARATOR,3f) },
+            LinearLayout.LayoutParams(dp(38f),dp(5f)).apply { gravity=Gravity.CENTER_HORIZONTAL;bottomMargin=dp(10f) })
         val bar=LinearLayout(context).apply { gravity=Gravity.CENTER_VERTICAL }
         bar.addView(CircleAction(context,"×",ReferenceUi.CONTROL,ReferenceUi.TEXT).apply { text=tr("Hủy");setOnClickListener { dialog.dismiss() } },LinearLayout.LayoutParams(dp(34f),dp(34f)))
         bar.addView(ReferenceUi.text(context,title,17f,bold=true).apply { gravity=Gravity.CENTER;maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END },LinearLayout.LayoutParams(0,-2,1f).apply { marginStart=dp(8f);marginEnd=dp(8f) })
@@ -185,19 +186,23 @@ object ColorPicker {
         card.addView(scroll,LinearLayout.LayoutParams(-1,-2))
         dialog.setContentView(card)
         dialog.window?.apply {
-            val blur=ReferenceUi.theme!=AppTheme.LIGHT && !DeviceTier.low && Build.VERSION.SDK_INT>=31 && windowManager.isCrossWindowBlurEnabled
             setBackgroundDrawable(GradientDrawable().apply {
-                cornerRadius=dp(22f).toFloat()
-                setColor(if(ReferenceUi.theme==AppTheme.LIGHT) ReferenceUi.SURFACE else if(blur) Color.argb(150,46,48,58) else if(ReferenceUi.theme==AppTheme.GLASS) Color.rgb(40,44,66) else ReferenceUi.ELEVATED)
+                val r=dp(28f).toFloat()
+                cornerRadii=floatArrayOf(r,r,r,r,0f,0f,0f,0f)
+                setColor(if(ReferenceUi.theme==AppTheme.LIGHT) ReferenceUi.SURFACE else if(ReferenceUi.theme==AppTheme.GLASS) Color.rgb(40,44,66) else ReferenceUi.ELEVATED)
                 setStroke(dp(1f),if(ReferenceUi.theme==AppTheme.LIGHT) ReferenceUi.SEPARATOR else Color.argb(60,255,255,255))
             })
-            if(blur) setBackgroundBlurRadius(dp(28f))
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            attributes=attributes.apply { dimAmount=.4f;gravity=Gravity.CENTER }
+            attributes=attributes.apply { dimAmount=.4f;gravity=Gravity.BOTTOM }
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
         }
         dialog.show()
-        dialog.window?.setLayout(minOf(dp(360f),context.resources.displayMetrics.widthPixels-dp(32f)),WindowManager.LayoutParams.WRAP_CONTENT)
+        dialog.window?.setLayout(WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.WRAP_CONTENT)
+        if(ReferenceUi.duration()>0L) {
+            card.translationY=context.resources.displayMetrics.heightPixels*.5f
+            card.animate().translationY(0f).setDuration(420L)
+                .setInterpolator(android.view.animation.PathInterpolator(.32f,.72f,0f,1f)).start()
+        }
     }
 
     private class ColorPlane(context:Context,val onColor:(Int)->Unit):View(context) {

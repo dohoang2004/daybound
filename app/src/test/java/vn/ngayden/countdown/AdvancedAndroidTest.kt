@@ -153,6 +153,7 @@ class AdvancedAndroidTest {
     }
     private fun images(root:View):List<ImageView> = if(root is ViewGroup) (0 until root.childCount).flatMap { images(root.getChildAt(it)) } else if(root is ImageView) listOf(root) else emptyList()
     @Test fun largeWidgetsRenderMultipleClickableItemsAndPreserveManualOrder() {
+        WidgetEngine.keepDrawn=true
         val store=EventStore(context)
         val a=store.save(Event(0,"Mục A",LocalDate.now().plusDays(3)))
         val b=store.save(Event(0,"Mục B",LocalDate.now().plusDays(8)))
@@ -173,6 +174,7 @@ class AdvancedAndroidTest {
             val bitmap=Bitmap.createBitmap(840,900,Bitmap.Config.ARGB_8888);root.draw(Canvas(bitmap))
             val dir=File("build/test-evidence").apply { mkdirs() };File(dir,"remote-${style.name.lowercase()}.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) }
         }
+        WidgetEngine.keepDrawn=false
     }
     @Test fun archivedAndHiddenEventsDoNotAppearInAutomaticWidgets() {
         val store=EventStore(context);store.events().forEach { store.delete(it.id) }
@@ -180,6 +182,17 @@ class AdvancedAndroidTest {
         store.save(Event(0,"Cất",LocalDate.now().plusDays(1),archived=true))
         val visible=store.save(Event(0,"Hiện",LocalDate.now().plusDays(1)))
         assertEquals(listOf(visible.id),store.selectedEvents(42).map { it.id })
+    }
+    @Test fun openingTheAppKeepsAnAlarmThatIsDueButHasNotRungYet() {
+        val prefs=context.getSharedPreferences("reminder_delivery",Context.MODE_PRIVATE);val now=System.currentTimeMillis()
+        EventStore(context).save(Event(0,"Nhắc tôi",LocalDate.now().plusDays(3),notify=true,reminders=listOf(1800)))
+        fun next()=shadowOf(context.getSystemService(AlarmManager::class.java)).scheduledAlarms.single { shadowOf(it.operation).savedIntent.component?.className==ReminderReceiver::class.java.name }.triggerAtMs
+        // The system may ring minutes late; until then the alarm stays where it is.
+        prefs.edit().putLong("checked",now-600_000).putLong("next",now-120_000).commit()
+        ReminderScheduler.reschedule(context);assertEquals(now-120_000,next())
+        // Once it has rung, the next one is ahead again.
+        ReminderScheduler.dispatch(context);assertTrue(next()>now)
+        ReminderScheduler.reschedule(context);assertTrue(next()>now)
     }
     @Test fun savingNotificationEventSchedulesAlarmWithoutPermissionCrash() {
         EventStore(context).save(Event(0,"Nhắc tôi",LocalDate.now().plusDays(1),notify=true,reminders=listOf(1800)))

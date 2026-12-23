@@ -189,7 +189,7 @@ class CustomOptionsTest {
         assertNotEquals(Color.rgb(32,120,240),mid)
         assertNotEquals(Color.rgb(240,80,40),mid)
 
-        assertEquals(19,WidgetRenderer.PATTERNS.size)
+        assertEquals(31,WidgetRenderer.PATTERNS.size)
         assertEquals("Tuyết",WidgetRenderer.PATTERNS[16])
         assertEquals("Sao",WidgetRenderer.PATTERNS[17])
         assertEquals("Hoa",WidgetRenderer.PATTERNS[18])
