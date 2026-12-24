@@ -119,6 +119,7 @@ The automatic backup is sent by Android to the Google account on your phone, enc
 - Month view with lunar dates: the **…** button on the Events page.
 - Count the first day, for "our 100th day together": **After the date → Count the first day too**.
 - The **Exam** button has the date of Vietnam's 2027 high school graduation exam (planned), grade 10 entry and a study plan.
+- Pick a widget size by its picture: the **+** button on the Widget page.
 - A notice when a new version is out. A welcome for new users. The Rain background no longer uses battery while untouched.
 
 **0.2.1**

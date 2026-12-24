@@ -116,6 +116,7 @@ Bản sao lưu tự động do Android gửi vào tài khoản Google của máy
 - Xem theo tháng, có ngày âm: nút **…** ở trang Sự kiện.
 - Đếm cả ngày đầu, cho "ngày thứ 100 bên nhau": **Sau khi đến hạn → Đếm cả ngày đầu**.
 - Nút **Kỳ thi** có sẵn ngày thi tốt nghiệp THPT 2027 (dự kiến), vào lớp 10 và kế hoạch ôn.
+- Chọn cỡ widget bằng hình: nút **+** ở trang Widget.
 - Báo khi có bản mới. Màn chào hỏi cho người mới cài. Nền Mưa để yên không còn tốn pin.
 
 ## Có gì mới ở 0.2.1

@@ -34,6 +34,9 @@ enum class WidgetPreset(val columns: Int, val rows: Int, val provider: Class<out
     companion object { val days get()=entries.filter { it!=TASKS } }
 }
 
+/** The wallpaper shows through, so a preview needs one behind it. */
+internal fun WidgetConfig.seeThrough()=theme==WidgetTheme.GLASS || theme==WidgetTheme.GLASS_LIGHT || (theme in setOf(WidgetTheme.DARK,WidgetTheme.LIGHT,WidgetTheme.GRAY,WidgetTheme.CUSTOM) && bgOpacity<100)
+
 object WidgetEngine {
     const val ACTION_REFRESH = "vn.ngayden.countdown.REFRESH"
     const val MAX_REMOTE_BITMAP_PIXELS=2400000

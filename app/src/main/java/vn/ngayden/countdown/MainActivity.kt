@@ -1375,8 +1375,7 @@ class MainActivity:Screen() {
             }
         }
         val thumbHost=FrameLayout(this).apply {
-            val translucent=config.theme==WidgetTheme.GLASS || config.theme==WidgetTheme.GLASS_LIGHT || (config.theme in setOf(WidgetTheme.DARK,WidgetTheme.LIGHT,WidgetTheme.GRAY,WidgetTheme.CUSTOM) && config.bgOpacity<100)
-            if(translucent) {
+            if(config.seeThrough()) {
                 setPadding(dp(4),dp(4),dp(4),dp(4))
                 background=ReferenceUi.wallpaper(context,10f)
             }
@@ -1404,12 +1403,7 @@ class MainActivity:Screen() {
         return row
     }
     private fun pinWidget() {
-        val kinds=listOf(WidgetPreset.TASKS)+WidgetPreset.days
-        ReferenceUi.choices(this,tr("Chọn widget"),kinds.map { it.label }) { i ->
-            val manager=android.appwidget.AppWidgetManager.getInstance(this)
-            if(manager.isRequestPinAppWidgetSupported) manager.requestPinAppWidget(ComponentName(this,kinds[i].provider),null,null)
-            else help()
-        }
+        if(android.appwidget.AppWidgetManager.getInstance(this).isRequestPinAppWidgetSupported) WidgetPicker.show(this,tr("Chọn widget")) else help()
     }
     private fun pinTasks() {
         val manager=android.appwidget.AppWidgetManager.getInstance(this)

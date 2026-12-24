@@ -99,6 +99,19 @@ class BackupAndUpdatesTest {
             assertEquals("done",main().getString("welcome",""))
         } finally { Welcome.on=false }
     }
+    /** Q-211: every size is there, the tapped one goes to the launcher. */
+    @Test fun aWidgetIsPickedByItsPicture() {
+        main().edit().clear().commit();EventStore(app).save(Event(0,"Đi biển",java.time.LocalDate.now().plusDays(12)))
+        val manager=android.appwidget.AppWidgetManager.getInstance(app);shadowOf(manager).setRequestPinAppWidgetSupported(true)
+        Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
+            WidgetPicker.show(controller.get(),"Chọn widget");shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+            val sheet=org.robolectric.shadows.ShadowDialog.getLatestDialog();val all=views(sheet.window!!.decorView)
+            assertEquals(WidgetPreset.entries.map { "pick_${it.name}" }.toSet(),all.mapNotNull { it.tag as? String }.filter { it.startsWith("pick_") }.toSet())
+            all.first { it.tag=="pick_LARGE_TALL" }.performClick();shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+            assertFalse(sheet.isShowing)
+            assertEquals(1,manager.getAppWidgetIds(android.content.ComponentName(app,Widget3x4::class.java)).size)
+        }
+    }
     @Test fun aPhoneThatHadTheAppIsLeftAlone() {
         Welcome.on=true
         try {
