@@ -46,7 +46,7 @@ class QuickAddActivity:Activity() {
     private fun draft():Event {
         val text=input.text.toString().trim()
         val base=store.newEvent()
-        val read=QuickAdd.parse(text) ?: return (QuickAdd.timed(text) ?: (text to base.time)).let { (title,time) -> base.copy(title=title,date=date,time=time) }
+        val read=QuickAdd.parse(text) ?: return StudyPlan.every(text).let { (said,every) -> (QuickAdd.timed(said) ?: (said to base.time)).let { (title,time) -> base.copy(title=title,date=date,time=time,repeat=if(every==RepeatUnit.NONE) base.repeat else every) } }
         return base.copy(title=read.title,date=read.date,time=read.time,lunar=read.lunar,repeat=read.repeat)
     }
 
@@ -64,7 +64,7 @@ class QuickAddActivity:Activity() {
             row?.let(ReferenceUi::remark)
             val day=event.date.format(DateTimeFormatter.ofPattern(if(Lang.english) "EEEE, MMM d, yyyy" else "EEEE, d 'tháng' M, yyyy",Lang.locale))
                 .replaceFirstChar { it.titlecase(Lang.locale) }
-            summary.text=listOfNotNull(day,event.time?.format(DateTimeFormatter.ofPattern("HH:mm")),if(event.lunar) tr("âm lịch") else null).joinToString(" · ")
+            summary.text=listOfNotNull(day,event.time?.format(DateTimeFormatter.ofPattern("HH:mm")),if(event.lunar) tr("âm lịch") else event.repeat.takeIf { it!=RepeatUnit.NONE }?.let { StudyPlan.everyName(it).lowercase() }).joinToString(" · ")
         }
         input=EditText(this).apply {
             tag="quick_add_title"
@@ -84,7 +84,7 @@ class QuickAddActivity:Activity() {
         ReferenceUi.addField(body,input)
         fun pick(day:LocalDate) {
             // A date typed in the sentence would win over the button, so keep only the name and the time.
-            QuickAdd.parse(input.text.toString())?.let { input.setText(listOfNotNull(it.title,it.time).joinToString(" "));input.setSelection(input.length()) }
+            QuickAdd.parse(input.text.toString())?.let { input.setText(listOfNotNull(it.title,it.time,it.repeat.takeIf { r -> r!=RepeatUnit.NONE && !it.lunar }?.let { r -> StudyPlan.everyName(r).lowercase() }).joinToString(" "));input.setSelection(input.length()) }
             date=day
             refresh()
         }

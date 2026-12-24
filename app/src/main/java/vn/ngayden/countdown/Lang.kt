@@ -181,7 +181,7 @@ object Lang {
         "Biểu tượng" to "Icon","Không có biểu tượng" to "No icon","Chọn biểu tượng %s" to "Choose icon %s",
         "Tải ảnh lên làm biểu tượng" to "Upload an image as the icon","Khung ảnh" to "Photo frame","Kiểu khung" to "Frame style","Ảnh" to "Photo",
         "Chọn ảnh" to "Choose photo","Đổi ảnh" to "Change photo","Ảnh Bình minh" to "Dawn artwork","Dùng ảnh làm nền" to "Use photo as background","Bỏ ảnh đã chọn" to "Remove photo","Họa tiết" to "Pattern",
-        "Mỗi ngày" to "Daily","Mỗi tuần" to "Weekly","Mỗi tháng" to "Monthly","Mỗi năm" to "Yearly","Mỗi giờ" to "Hourly","Hàng ngày" to "Daily","Hàng tuần" to "Weekly","Hàng tháng" to "Monthly","Hàng năm" to "Yearly",
+        "Việc lặp lại" to "Repeating tasks","“uống thuốc mỗi ngày 8h”" to "“take medicine every day 8:00”","Mỗi ngày" to "Daily","Mỗi tuần" to "Weekly","Mỗi tháng" to "Monthly","Mỗi năm" to "Yearly","Mỗi giờ" to "Hourly","Hàng ngày" to "Daily","Hàng tuần" to "Weekly","Hàng tháng" to "Monthly","Hàng năm" to "Yearly",
         "Lặp tùy chỉnh" to "Custom repeat","Mỗi" to "Every","Khoảng lặp" to "Interval","Đơn vị lặp" to "Unit","Mỗi\n%s %s" to "Every\n%s %s",
         "Ngày cuối tháng được giữ làm mốc: nếu tháng thiếu ngày 31, sự kiện dùng ngày cuối tháng rồi trở lại ngày 31 ở tháng sau." to "Month-end dates are kept: if a month has no 31st, the event uses its last day and returns to the 31st the month after.",
         "Chủ nhật" to "Sunday",

@@ -118,7 +118,7 @@ Already in the code here, not in the download yet.
 ![Lunar New Year on the widgets: peach blossom by night and in the rain, yellow apricot by day](docs/screenshots/en/tet.jpg)
 
 - **Lunar New Year on the widgets**: from a week before it to a week after, a branch of peach blossom (Night, Rain) or yellow apricot (Day) opens a little more every day. A widget that counts to the new year shows its buds a month ahead.
-- **Tasks that repeat** daily, weekly, monthly or yearly. Type it the way you say it: "take medicine every day 8:00", "send the report every friday". Tick one and the next is there.
+- **Tasks that repeat** daily, weekly, monthly or yearly. Type it the way you say it: "take medicine every day 8:00", "send the report every friday". Tick one and the next is there. Events understand it too: "team meeting every friday 9:00".
 - **Reminders your way**: pick the hour for all-day events, set your own lead time (10 days, 45 minutes), and "In 10 minutes" or "In 1 hour" right on the notification.
 - **Ages and anniversaries**: "turns 60", "8 years", once you enter the year it began.
 - **Pin** one event to the top of the home screen.

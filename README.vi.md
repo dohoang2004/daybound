@@ -117,7 +117,7 @@ Bản sao lưu tự động do Android gửi vào tài khoản Google của máy
 ![Cảnh Tết trên widget: hoa đào nền Đêm và Mưa, hoa mai nền Ngày](docs/screenshots/tet.jpg)
 
 - **Cảnh Tết trên widget**: từ 23 tháng Chạp tới mùng 7, nền Đêm và Mưa có cành đào, nền Ngày có cành mai, càng gần Tết càng nở. Widget đếm tới Tết ra nụ trước đó một tháng.
-- **Việc lặp lại** mỗi ngày, tuần, tháng, năm. Gõ như nói: "uống thuốc mỗi ngày 8h", "nộp báo cáo mỗi thứ 6". Đánh dấu xong thì lần kế tiếp tự hiện.
+- **Việc lặp lại** mỗi ngày, tuần, tháng, năm. Gõ như nói: "uống thuốc mỗi ngày 8h", "nộp báo cáo mỗi thứ 6". Đánh dấu xong thì lần kế tiếp tự hiện. Sự kiện cũng gõ được kiểu này: "họp mỗi thứ 6 9h".
 - **Nhắc nhở theo ý bạn**: chọn giờ báo cho sự kiện cả ngày, tự đặt mốc (trước 10 ngày, 45 phút), nút "10 phút nữa" và "1 giờ nữa" ngay trên thông báo.
 - **Tuổi và số năm**: "tròn 60 tuổi", "8 năm", khi bạn ghi năm bắt đầu.
 - **Ghim** một sự kiện lên đầu trang chủ.

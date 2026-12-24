@@ -1445,6 +1445,7 @@ class MainActivity:Screen() {
             row("archive",tr("Đã lưu trữ"),tr("Sự kiện cất đi, ẩn khỏi widget"),R.drawable.ic_line_archive) { showArchive() }
             section(tr("Việc cần làm"))
             row("tasks",tr("Việc riêng, có giờ"),tr("“gọi khách 19:00”, tới giờ là nhắc"),R.drawable.ic_line_check) { page(TabBar.TASKS) }
+            row("tasks_repeat",tr("Việc lặp lại"),tr("“uống thuốc mỗi ngày 8h”"),R.drawable.ic_line_repeat) { page(TabBar.TASKS);window.decorView.postDelayed({ if(!isDestroyed) addTask() },320L) }
             row("tasks_widget",tr("Widget Việc cần làm"),tr("Tích xong ngay trên màn hình chính"),R.drawable.ic_line_widgets) { pinTasks() }
             row("study",tr("Kế hoạch ôn"),tr("Chia bài theo ngày, báo khi chậm"),R.drawable.ic_line_doc) { form("editor_row_study") }
             section(tr("Khi ngày tới gần"))

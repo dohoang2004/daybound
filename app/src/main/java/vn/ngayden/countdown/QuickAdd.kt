@@ -18,14 +18,15 @@ object QuickAdd {
 
     /** With [now], a line with a time but no day means the next time the clock shows it. */
     fun parse(text: String, today: LocalDate = LocalDate.now(), now: LocalTime? = null): Event? {
-        val parsed = CoreQuickAdd.parse(text, today.toKotlinLocalDate(), now?.toKotlinLocalTime()) ?: return null
+        val (said, every) = StudyPlan.every(text)
+        val parsed = CoreQuickAdd.parse(said, today.toKotlinLocalDate(), now?.toKotlinLocalTime()) ?: return null
         return Event(
             id = 0L,
             title = Event.normalizeTitle(parsed.title),
             date = parsed.date.toJavaLocalDate(),
             time = parsed.time?.toJavaLocalTime(),
             lunar = parsed.lunar,
-            repeat = if (parsed.lunar) RepeatUnit.YEARS else RepeatUnit.NONE,
+            repeat = if (parsed.lunar) RepeatUnit.YEARS else every,
             startDate = today
         )
     }
@@ -38,6 +39,6 @@ object QuickAdd {
             String.format(Locale.ROOT, "%02d/%02d", event.date.dayOfMonth, event.date.monthValue)
         }
         val timeStr = event.time?.let { " " + it.format(DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)) }.orEmpty()
-        return tr("＋ Thêm \"%s\" · %s", event.title, dateStr + timeStr)
+        return tr("＋ Thêm \"%s\" · %s", event.title, dateStr + timeStr + if (event.repeat != RepeatUnit.NONE && !event.lunar) " · " + StudyPlan.everyName(event.repeat).lowercase() else "")
     }
 }

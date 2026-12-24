@@ -52,14 +52,18 @@ object StudyPlan {
     })
     private val UNITS = mapOf("ngày" to RepeatUnit.DAYS, "day" to RepeatUnit.DAYS, "tuần" to RepeatUnit.WEEKS, "week" to RepeatUnit.WEEKS, "tháng" to RepeatUnit.MONTHS, "month" to RepeatUnit.MONTHS, "năm" to RepeatUnit.YEARS, "year" to RepeatUnit.YEARS)
     // "giao hàng ngày mai", "đặt hàng ngày 26/12" speak of goods, not of every day.
-    private val EACH_UNIT = Regex("""(?iu)(?<![\p{L}\d])(?:(?:mỗi|hằng|every)\s+|hàng\s+(?!\p{L}+\s+(?:mai|kia|mốt|sau|này|tới|trước|đó|\d+\s*[/.-]|\d+(?!\s*(?:h|g|:|giờ|\d)))))(ngày|tuần|tháng|năm|day|week|month|year)(?![\p{L}\d])""")
-    private val EACH_WEEKDAY = Regex("""(?iu)(?<![\p{L}\d])(?:mỗi|hằng|every)\s+(?=(?:thứ|chủ nhật|t[2-7](?!\d)|cn(?!\p{L})|(?:mon|tues|wednes|thurs|fri|satur|sun)day))""")
+    private val EACH_UNIT = Regex("""(?iu)(?<![\p{L}\d])(?:(?:mỗi|hằng|every)\s+|hàng\s+(?!\p{L}+\s+(?:mai|kia|mốt|sau|này|tới|trước|đó)|(?:ngày|tháng)\s+(?:\d+\s*[/.-]|\d+(?!\s*(?:h|g|:|giờ|\d)))|năm\s+\d{4}))(ngày|tuần|tháng|năm|day|week|month|year)(?![\p{L}\d])""")
+    private val EACH_WEEKDAY = Regex("""(?iu)(?<![\p{L}\d])(?:mỗi|hằng|every)\s+(?=(?:thứ|chủ nhật|t[2-7](?!\d)|cn(?!\p{L})|(?:monday|mon|tuesday|tues|tue|wednesday|wed|thursday|thurs|thur|thu|friday|fri|saturday|sat|sunday|sun)(?!\p{L})))""")
     private val EACH_PART = Regex("""(?iu)(?<![\p{L}\d])(?:mỗi|hằng|every)\s+(?=(?:sáng|trưa|chiều|tối|đêm|morning|noon|afternoon|evening|night)(?!\p{L}))""")
+    private val EACH_WORD = Regex("""(?i)(?<![\p{L}\d])(daily|weekly|monthly|yearly)(?![\p{L}\d])""")
+    private val WORDS = mapOf("daily" to RepeatUnit.DAYS, "weekly" to RepeatUnit.WEEKS, "monthly" to RepeatUnit.MONTHS, "yearly" to RepeatUnit.YEARS)
     /** "uống thuốc mỗi ngày 8h" without what says how often, and how often that is. */
     fun every(text: String): Pair<String, RepeatUnit> {
-        for ((pattern, unit) in listOf(EACH_WEEKDAY to RepeatUnit.WEEKS, EACH_PART to RepeatUnit.DAYS, EACH_UNIT to null)) pattern.find(text)?.let { found ->
-            val rest = text.removeRange(found.range).replace(Regex("\\s+"), " ").trim()
-            if (rest.any { it.isLetter() }) return rest to (unit ?: UNITS.getValue(found.groupValues[1].lowercase()))
+        for ((pattern, unit) in listOf(EACH_WEEKDAY to RepeatUnit.WEEKS, EACH_PART to RepeatUnit.DAYS, EACH_UNIT to null, EACH_WORD to null)) pattern.find(text)?.let { found ->
+            // The parser takes "thứ 6" as it is, but "friday" only after a word like "on".
+            val on = pattern === EACH_WEEKDAY && Regex("(?i)(mon|tue|wed|thu|fri|sat|sun)").matchesAt(text, found.range.last + 1)
+            val rest = text.replaceRange(found.range, if (on) "on " else "").replace(Regex("\\s+"), " ").trim()
+            if (rest.any { it.isLetter() }) return rest to (unit ?: found.groupValues[1].lowercase().let { UNITS[it] ?: WORDS.getValue(it) })
         }
         return text to RepeatUnit.NONE
     }
