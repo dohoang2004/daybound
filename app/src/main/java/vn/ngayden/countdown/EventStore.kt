@@ -111,13 +111,14 @@ class EventStore(context:Context) {
     private companion object {
         // Reuse the last decoded document across activities. Imports and restores change the raw value.
         @Volatile var lastEvents:Pair<String,List<Event>>?=null
-        private const val PLACEHOLDER="Ngày đặc biệt"
+        // Vietnamese, English. Both are known, as the language may change while the sample is still there.
+        private val PLACEHOLDERS=listOf("Ngày đặc biệt","A special day")
     }
     private val prefs=context.applicationContext.getSharedPreferences("ngayden_v1",Context.MODE_PRIVATE)
     @Synchronized fun events():List<Event> {
         if(!prefs.contains("events")) {
-            val e=Event(1,PLACEHOLDER,LocalDate.now().plusDays(14))
-            if(Welcome.on) prefs.edit().putString("welcome","new").putBoolean("placeholder",true).commit()
+            val e=Event(1,PLACEHOLDERS[if(Lang.english) 1 else 0],LocalDate.now().plusDays(14))
+            if(Welcome.on) prefs.edit().putString("welcome","new").putBoolean("placeholder",true).putString("language",language()).commit()
             writeEvents(listOf(e));return listOf(e)
         }
         return runCatching {
@@ -226,7 +227,8 @@ class EventStore(context:Context) {
     }
     fun setHomeStyle(style:HomeStyle) { prefs.edit().putString("home_style",style.name).putBoolean("home_v7_moved",true).apply() }
     /** "vi" or "en"; Vietnamese until the user picks English. */
-    fun language():String=prefs.getString("language","vi") ?: "vi"
+    /** Q-213: a new phone follows the system. One that had the app before the choice was saved keeps the Vietnamese it was showing. */
+    fun language():String=prefs.getString("language",null) ?: if(Welcome.on && !prefs.contains("events")) "auto" else "vi"
     fun setLanguage(code:String) { prefs.edit().putString("language",code).apply() }
     fun accentIndex()=prefs.getInt("app_accent",0)
     fun hasAccent()=prefs.contains("app_accent")
@@ -271,7 +273,7 @@ class EventStore(context:Context) {
         return saved
     }
     /** Only the sample is there, untouched. */
-    fun placeholder()=prefs.getBoolean("placeholder",false) && events().any { it.id==1L && it.title==PLACEHOLDER }
+    fun placeholder()=prefs.getBoolean("placeholder",false) && events().any { it.id==1L && it.title in PLACEHOLDERS }
     @Synchronized fun delete(id:Long) { writeEvents(events().filterNot { it.id==id }) }
     private fun writeEvents(events:List<Event>) {
         val array=JSONArray();events.forEach { array.put(EventCodec.encode(it)) }

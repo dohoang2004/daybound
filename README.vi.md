@@ -110,6 +110,10 @@ App chỉ hỏi khi bạn dùng tới, từ chối thì phần còn lại vẫn 
 
 Bản sao lưu tự động do Android gửi vào tài khoản Google của máy, không qua máy chủ nào của Daybound. Tắt ở **Cài đặt → Nhập và sao lưu**; lần sao lưu kế tiếp sẽ thay bản cũ bằng một tệp rỗng.
 
+## Có gì mới ở 0.2.3
+
+- Người mới cài thấy app theo ngôn ngữ của máy: tiếng Việt hoặc tiếng Anh. Ai đang dùng thì giữ nguyên. Đổi ở **Cài đặt → Cài đặt chung → Ngôn ngữ**.
+
 ## Có gì mới ở 0.2.2
 
 - Tự sao lưu: đổi máy hay cài lại, sự kiện và ảnh tự về.

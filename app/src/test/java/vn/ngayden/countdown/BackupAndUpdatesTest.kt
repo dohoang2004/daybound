@@ -112,6 +112,29 @@ class BackupAndUpdatesTest {
             assertEquals(1,manager.getAppWidgetIds(android.content.ComponentName(app,Widget3x4::class.java)).size)
         }
     }
+    /** Q-213. */
+    @Test fun aNewVietnamesePhoneSpeaksVietnamese() {
+        Welcome.on=true
+        try {
+            main().edit().clear().commit();Lang.load(app);assertFalse(Lang.english)
+            assertEquals(listOf("Ngày đặc biệt"),EventStore(app).events().map { it.title });assertEquals("auto",EventStore(app).language())
+        } finally { Welcome.on=false;EventStore(app).setLanguage("vi");Lang.load(app) }
+    }
+    @Config(qualifiers="en-rUS-w393dp-h852dp-xxhdpi")
+    @Test fun aNewPhoneSpeaksItsOwnLanguage() {
+        Welcome.on=true
+        try {
+            main().edit().clear().commit();Lang.load(app);assertTrue(Lang.english)
+            val store=EventStore(app);assertEquals(listOf("A special day"),store.events().map { it.title })
+            assertEquals("auto",store.language());assertTrue(store.placeholder())
+            // Chosen by hand it stays, and the English sample still leaves with the first real day.
+            store.setLanguage("vi");Lang.load(app);assertFalse(Lang.english);assertTrue(store.placeholder())
+            store.save(Event(0,"Đi biển",java.time.LocalDate.now().plusDays(12)));assertEquals(listOf("Đi biển"),store.events().map { it.title })
+            // Someone who had the app and never touched the setting keeps Vietnamese.
+            main().edit().clear().putString("events","[]").commit();Lang.load(app)
+            assertEquals("vi",store.language());assertFalse(Lang.english)
+        } finally { Welcome.on=false;EventStore(app).setLanguage("vi");Lang.load(app) }
+    }
     @Test fun aPhoneThatHadTheAppIsLeftAlone() {
         Welcome.on=true
         try {

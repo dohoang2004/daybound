@@ -89,7 +89,7 @@ Open **Tasks**, tap **+** and type. A task needs no event.
 - **Calendar sync:** both ways with the calendar on your phone.
 - **Import and backup:** one file with all events, tasks and photos. Save one before you change phones.
 
-The app speaks English and Vietnamese (Settings → General).
+The app speaks English and Vietnamese. A new install follows the language of your phone; change it in **Settings → General → Language**.
 
 ## How days are counted
 
@@ -112,6 +112,10 @@ The app asks only when you use a feature that needs it. If you say no, everythin
 The automatic backup is sent by Android to the Google account on your phone, encrypted, and never passes through a Daybound server. Turn it off in **Settings → Import and backup**; the next backup then replaces the old copy with an empty one.
 
 ## What's new
+
+**0.2.3**
+
+- A new install follows the language of your phone: English or Vietnamese. If you already use Daybound, yours stays as it is.
 
 **0.2.2**
 
