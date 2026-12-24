@@ -17,6 +17,8 @@ object ReminderScheduler {
     internal const val SUMMARY_ID=9300
     internal const val CLOCK_LEAD=90*60_000L
     internal const val TASK_TAG="task"
+    internal const val SNOOZE="vn.ngayden.countdown.SNOOZE"
+    private const val SNOOZED="snoozed"
     internal const val EXTRA_REQUEST_PROMOTED_ONGOING="android.requestPromotedOngoing"
     internal const val LIVE_WINDOW_MINUTES=24*60
     private fun pending(context:Context)=PendingIntent.getBroadcast(context,9200,Intent(context,ReminderReceiver::class.java),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -105,13 +107,28 @@ object ReminderScheduler {
     private fun dropDoneTasks(context:Context,events:List<Event>) {
         val manager=context.getSystemService(NotificationManager::class.java)
         val shown=manager.activeNotifications.filter { it.tag==TASK_TAG }.ifEmpty { return }
-        val open=ReminderPlanner.tasks(events,Instant.EPOCH).map { it.key.hashCode() }
+        val open=ReminderPlanner.tasks(events,Instant.EPOCH).map { it.card.hashCode() }
         shown.filter { it.id !in open }.forEach { manager.cancel(TASK_TAG,it.id) }
     }
     /** From a screen. Reading every event and asking the alarm service takes a few frames, so it has a lane of its own. */
     fun reschedule(context:Context) {
         val app=context.applicationContext
         Lanes.reminders.execute { runCatching { rescheduleNow(app) }.onFailure { android.util.Log.w("Daybound","Reminders failed",it) } }
+    }
+    /** "Nhắc lại sau" (BL-28): "millis card" for every card that was put off and has not rung again. */
+    private fun putOff(prefs:SharedPreferences,events:List<Event>)=prefs.getStringSet(SNOOZED,emptySet())!!.mapNotNull { line ->
+        line.substringBefore(' ').toLongOrNull()?.let { ReminderPlanner.again(events,line.substringAfter(' '),Instant.ofEpochMilli(it)) }
+    }
+    internal fun snooze(context:Context,card:String,minutes:Long) {
+        val prefs=context.getSharedPreferences("reminder_delivery",Context.MODE_PRIVATE)
+        val kept=prefs.getStringSet(SNOOZED,emptySet())!!.filterNot { it.substringAfter(' ')==card }
+        prefs.edit().putStringSet(SNOOZED,(kept+"${System.currentTimeMillis()+minutes*60_000L} $card").toSet()).apply()
+        context.getSystemService(NotificationManager::class.java).let { if(":task:" in card) it.cancel(TASK_TAG,card.hashCode()) else it.cancel(card.hashCode()) }
+        rescheduleNow(context)
+    }
+    private fun later(context:Context,card:String,minutes:Long):Notification.Action {
+        val intent=Intent(context,ReminderReceiver::class.java).setAction(SNOOZE).setData(android.net.Uri.parse("ngayden://snooze/$minutes/${card.hashCode()}")).putExtra("card",card).putExtra("minutes",minutes)
+        return Notification.Action.Builder(null,if(minutes<60L) tr("%s phút nữa",minutes) else tr("%s giờ nữa",minutes/60L),PendingIntent.getBroadcast(context,card.hashCode(),intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)).build()
     }
     fun rescheduleNow(context:Context) {
         val prefs=context.getSharedPreferences("reminder_delivery",Context.MODE_PRIVATE)
@@ -125,11 +142,11 @@ object ReminderScheduler {
         val summary=if(weather || store.morningSummary()) ReminderPlanner.nextSummary(if(store.morningSummary()) events else emptyList(),Instant.ofEpochMilli(now),store.morningTime(),weather) else null
         // The system may ring minutes late. Opening the app in between must not move an alarm that is due on to the next one: it rings now.
         val due=prefs.getLong("next",0L).takeIf { it>prefs.getLong("checked",now) && it<=now }
-        val notice=ReminderPlanner.nextAll(events,Instant.ofEpochMilli(now)).firstOrNull()
+        val notice=(ReminderPlanner.nextAll(events,Instant.ofEpochMilli(now)).take(1)+putOff(prefs,events)).minByOrNull { it.at }
         val at=due ?: listOfNotNull(notice?.at,summary).minOrNull()?.toEpochMilli()
         prefs.edit().putLong("next",at ?: 0L).apply()
         if(at==null) { alarm.cancel(pending(context));return }
-        val exact=(store.preciseReminders() || notice?.kind==NoticeKind.TASK) && (Build.VERSION.SDK_INT<31 || alarm.canScheduleExactAlarms())
+        val exact=(store.preciseReminders() || notice?.kind==NoticeKind.TASK || notice?.snoozed==true) && (Build.VERSION.SDK_INT<31 || alarm.canScheduleExactAlarms())
         try {
             // ColorOS quietly makes every exact alarm but that of a clock inexact (BUG-81). A clock shows its sign in the status bar,
             // so it only takes over for the last stretch; the call before it may come up to an hour late.
@@ -177,7 +194,8 @@ object ReminderScheduler {
         val delivered=prefs.getStringSet("delivered",emptySet())!!.toMutableSet()
         val activeLive=prefs.getStringSet("active_live_ids",emptySet())!!.toMutableSet()
         val events=EventStore(context).let { it.events()+it.inbox() }
-        val notices=ReminderPlanner.nextAll(events,Instant.ofEpochMilli(from-1)).filter { it.at.toEpochMilli()<=now }
+        val again=putOff(prefs,events)
+        val notices=ReminderPlanner.nextAll(events,Instant.ofEpochMilli(from-1)).filter { it.at.toEpochMilli()<=now }+again.filter { it.at.toEpochMilli()<=now }
         val manager=context.getSystemService(NotificationManager::class.java)
         ensureChannels(manager)
         val allowed=Build.VERSION.SDK_INT<33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED
@@ -188,7 +206,7 @@ object ReminderScheduler {
           postSummary(context,events,from,now,delivered,manager)
           notices.forEach { n ->
             // The morning summary already named it.
-            val covered=n.kind==NoticeKind.REMINDER && n.offset==0L && n.event.id in shared && "summary:${Instant.ofEpochMilli(now).atZone(zone).toLocalDate()}" in delivered
+            val covered=!n.snoozed && n.kind==NoticeKind.REMINDER && n.offset==0L && n.event.id in shared && "summary:${Instant.ofEpochMilli(now).atZone(zone).toLocalDate()}" in delivered
             if(covered) delivered.add(n.key)
             if(n.key !in delivered) {
                 when(n.kind) {
@@ -218,32 +236,35 @@ object ReminderScheduler {
                         try { manager.notify(n.key.hashCode(),notification);delivered.add(n.key) } catch(_:SecurityException) { /* Permission may be revoked during delivery. */ }
                     }
                     NoticeKind.TASK -> {
-                        val task=requireNotNull(n.task);val key=n.key.hashCode();val at=requireNotNull(task.time).format(StudyPlan.CLOCK)
+                        val task=requireNotNull(n.task);val key=n.card.hashCode();val at=requireNotNull(task.time).format(StudyPlan.CLOCK)
                         val open=PendingIntent.getActivity(context,key,Intent(context,MainActivity::class.java).putExtra("event_id",n.event.id).putExtra("tasks",true)
                             .setData(android.net.Uri.parse("ngayden://reminder/${n.event.id}/tasks")).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
                         val done=PendingIntent.getBroadcast(context,key,TaskWidget.tick(context,task,true).putExtra("notice",key),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
                         val notification=Notification.Builder(context,CHANNEL).setSmallIcon(icon(context)).setContentTitle(task.name)
                             .setContentText(listOfNotNull(at,n.event.title.takeIf { n.event.id!=Event.INBOX },task.item.note.ifEmpty { null }).joinToString(" · ")).apply { tint?.let { setColor(it) } }
-                            .addAction(Notification.Action.Builder(null,tr("Đã xong"),done).build())
+                            .addAction(Notification.Action.Builder(null,tr("Đã xong"),done).build()).addAction(later(context,n.card,10L)).addAction(later(context,n.card,60L))
                             .setContentIntent(open).setAutoCancel(true).build()
                         try { manager.notify(TASK_TAG,key,notification);delivered.add(n.key) } catch(_:SecurityException) { /* Permission may be revoked during delivery. */ }
                     }
                     else -> {
                         val tap=tap(context,n.event)
                         val local=n.target.atZone(Countdown.eventClock(n.event,Clock.systemDefaultZone()).zone)
-                        val date=local.format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm",Locale.ROOT))
+                        val date=local.format(DateTimeFormatter.ofPattern(if(n.event.time==null) "EEE d/M" else "HH:mm EEE d/M",Lang.locale))
                         val arrived=n.offset==0L && n.text==null && local.toLocalDate()==java.time.LocalDate.now(local.zone)
-                        val text=n.text ?: if(arrived) arrivalText(local) else tr("Sắp đến ngày hẹn · %s",date)
+                        val text=n.text ?: if(arrived) listOfNotNull(Countdown.yearsLine(n.event,local.toLocalDate())?.replaceFirstChar(Char::uppercase),arrivalText(local)).joinToString(" · ") else tr("Còn %s · %s",Sheets.offsetName(n.offset),date)
                         val notification=Notification.Builder(context,if(n.offset>0L) QUIET_CHANNEL else CHANNEL).setSmallIcon(icon(context)).setContentTitle(if(arrived) tr("%s là hôm nay",n.event.title) else n.event.title)
                             .apply { tint?.let { setColor(it) } }
                             .setContentText(text).setStyle(Notification.BigTextStyle().bigText(text+if(n.event.notes.isNotBlank()) "\n"+n.event.notes else ""))
+                            .addAction(later(context,n.card,10L)).addAction(later(context,n.card,60L))
                             .setContentIntent(tap).setAutoCancel(true).build()
-                        try { manager.notify(n.key.hashCode(),notification);delivered.add(n.key) } catch(_:SecurityException) { /* Permission may be revoked during delivery. */ }
+                        try { manager.notify(n.card.hashCode(),notification);delivered.add(n.key) } catch(_:SecurityException) { /* Permission may be revoked during delivery. */ }
                     }
                 }
             }
           }
         }
+        // Rung, or with nothing left to ring for.
+        prefs.edit().putStringSet(SNOOZED,again.filter { it.at.toEpochMilli()>now }.map { "${it.at.toEpochMilli()} ${it.card}" }.toSet()).apply()
         prefs.edit().putLong("checked",now).putStringSet("delivered",delivered.toList().takeLast(300).toSet()).putStringSet("active_live_ids",activeLive).apply()
         rescheduleNow(context)
     }
@@ -252,7 +273,8 @@ class ReminderReceiver:BroadcastReceiver() {
     override fun onReceive(context:Context,intent:Intent) {
         val pending=runCatching { goAsync() }.getOrNull()
         Lanes.reminders.execute {
-            runCatching { ReminderScheduler.dispatch(context) }.onFailure { android.util.Log.w("Daybound","Reminders failed",it) }
+            val card=intent.getStringExtra("card")
+            runCatching { if(intent.action==ReminderScheduler.SNOOZE && card!=null) ReminderScheduler.snooze(context,card,intent.getLongExtra("minutes",10L)) else ReminderScheduler.dispatch(context) }.onFailure { android.util.Log.w("Daybound","Reminders failed",it) }
             WidgetEngine.paint(pending) { WidgetEngine.refreshAll(context,"Nhắc sự kiện") }
         }
     }

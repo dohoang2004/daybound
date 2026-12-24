@@ -4,8 +4,10 @@ import java.time.*
 
 enum class NoticeKind { REMINDER, MILESTONE, LIVE_START, LIVE_END, TASK }
 data class LiveWindow(val start:Instant,val end:Instant)
-data class PlannedNotice(val event:Event,val target:Instant,val at:Instant,val offset:Long,val text:String?=null,val kind:NoticeKind=NoticeKind.REMINDER,val task:StudyPlan.Task?=null) {
-    val key:String get()=when(kind) {
+data class PlannedNotice(val event:Event,val target:Instant,val at:Instant,val offset:Long,val text:String?=null,val kind:NoticeKind=NoticeKind.REMINDER,val task:StudyPlan.Task?=null,val snoozed:Boolean=false) {
+    /** One delivery. A card asked for again is another delivery of the same card. */
+    val key:String get()=if(snoozed) "$card:z${at.toEpochMilli()}" else card
+    val card:String get()=when(kind) {
         NoticeKind.LIVE_START -> "${event.id}:live_start:${target.toEpochMilli()}"
         NoticeKind.LIVE_END -> "${event.id}:live_end:${target.toEpochMilli()}"
         NoticeKind.TASK -> "${event.id}:task:${target.toEpochMilli()}:${text.hashCode()}"
@@ -13,6 +15,8 @@ data class PlannedNotice(val event:Event,val target:Instant,val at:Instant,val o
     }
 }
 object ReminderPlanner {
+    val DAY_ALERT:LocalTime=LocalTime.of(9,0)
+    fun alertTime(event:Event):LocalTime=event.remindAt ?: DAY_ALERT
     /** Everything that falls on [date], in the order of the day. */
     fun onDay(events:List<Event>,date:java.time.LocalDate,zone:ZoneId=ZoneId.systemDefault()):List<Event> {
         val start=Clock.fixed(date.atStartOfDay(zone).toInstant(),zone)
@@ -41,7 +45,7 @@ object ReminderPlanner {
         var probe=after.plusSeconds(offset)
         repeat(4) {
             val occ=Countdown.occurrence(event,Clock.fixed(probe,eventZone))
-            val target=if(event.time==null) occ.date.atTime(9,0).atZone(eventZone).toInstant() else occ.instant
+            val target=if(event.time==null) occ.date.atTime(alertTime(event)).atZone(eventZone).toInstant() else occ.instant
             val at=target.minusSeconds(offset)
             if(at>after) return PlannedNotice(event,target,at,offset)
             if(event.repeat==RepeatUnit.NONE && event.extraDates.none { it>occ.date }) return null
@@ -56,10 +60,10 @@ object ReminderPlanner {
         val firstDay=event.after==AfterPolicy.FIRST_DAY
         if(event.after!=AfterPolicy.COUNT_UP && !firstDay && !event.date.isBefore(today)) return null
         var milestone=Milestones.next(event.date,today,firstDay)
-        var target=milestone.date.atTime(9,0).atZone(eventZone).toInstant()
+        var target=milestone.date.atTime(alertTime(event)).atZone(eventZone).toInstant()
         if(!target.isAfter(after)) {
             milestone=Milestones.next(event.date,milestone.date.plusDays(1),firstDay)
-            target=milestone.date.atTime(9,0).atZone(eventZone).toInstant()
+            target=milestone.date.atTime(alertTime(event)).atZone(eventZone).toInstant()
         }
         return PlannedNotice(event,target,target,0L,milestone.message(event.title),NoticeKind.MILESTONE)
     }
@@ -90,6 +94,16 @@ object ReminderPlanner {
     }.mapNotNull { task ->
         val at=task.time?.let { task.day.atTime(it).atZone(zone).toInstant() }
         if(at==null || !at.isAfter(after)) null else PlannedNotice(task.event,at,at,0L,task.name,NoticeKind.TASK,task)
+    }
+    /** The card [card] as it would be now, to ring at [at]; null when its event is gone, or its task done or moved (BL-28). */
+    fun again(events:List<Event>,card:String,at:Instant,zone:ZoneId=ZoneId.systemDefault()):PlannedNotice? {
+        val parts=card.split(':');val event=events.find { it.id==parts[0].toLongOrNull() && !it.archived } ?: return null
+        val found=when {
+            parts.getOrNull(1)=="task" -> tasks(events,Instant.EPOCH,zone).find { it.card==card }
+            parts.getOrNull(1)=="m" -> parts.getOrNull(2)?.toLongOrNull()?.let { nextMilestone(event,Instant.ofEpochMilli(it-1),zone) }?.takeIf { it.card==card }
+            else -> { val target=parts.getOrNull(1)?.toLongOrNull();val offset=parts.getOrNull(2)?.toLongOrNull();if(target==null || offset==null || !event.notify) null else PlannedNotice(event,Instant.ofEpochMilli(target),at,offset) }
+        }
+        return found?.copy(at=at,snoozed=true)
     }
     fun nextAll(events:List<Event>,after:Instant,zone:ZoneId=ZoneId.systemDefault()):List<PlannedNotice> = events.flatMap { e ->
         (e.reminders+0L).distinct().mapNotNull { next(e,it,after,zone) } + listOfNotNull(nextMilestone(e,after,zone)) + nextLiveNotices(e,after,zone)

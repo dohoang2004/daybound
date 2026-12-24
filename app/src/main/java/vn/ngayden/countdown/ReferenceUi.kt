@@ -585,6 +585,18 @@ object ReferenceUi {
             addListener(object:AnimatorListenerAdapter() { override fun onAnimationEnd(animation:Animator) { then() } })
         }.start()
     }
+    /** The way back: a row just added to a list [width] wide opens its place instead of pushing the rest down at once. */
+    fun expand(view:View,width:Int) {
+        if(duration()==0L || width<=0) return
+        view.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));val full=view.measuredHeight
+        fun high(value:Int) { view.layoutParams=view.layoutParams.apply { height=value } }
+        view.alpha=0f;high(0)
+        ValueAnimator.ofInt(0,full).apply {
+            duration=240;interpolator=EASE_OUT
+            addUpdateListener { view.alpha=it.animatedFraction;high(it.animatedValue as Int) }
+            addListener(object:AnimatorListenerAdapter() { override fun onAnimationEnd(animation:Animator) { high(-2) } })
+        }.start()
+    }
     private fun fadeDim(window:Window?,from:Float,to:Float,ms:Long) {
         if(window==null) return
         ValueAnimator.ofFloat(from,to).apply {
@@ -623,6 +635,17 @@ object ReferenceUi {
                 go(if(result==android.view.PixelCopy.SUCCESS) shot else capture(decor,true))
             },android.os.Handler(android.os.Looper.getMainLooper()))
         }.onFailure { go(capture(decor,true)) }
+    }
+    /** Runs [change] under a picture of the screen as it was, which then fades: one layout melts into the next instead of jumping there. */
+    fun melt(activity:Activity,change:()->Unit) {
+        val window=activity.window;val decor=window.decorView
+        val shot=if(duration()==0L || DeviceTier.low || decor.width<=0 || decor.height<=0) null else runCatching { Bitmap.createBitmap(decor.width,decor.height,Bitmap.Config.ARGB_8888) }.getOrNull()
+        if(shot==null) { change();return }
+        runCatching {
+            android.view.PixelCopy.request(window,shot,{ result ->
+                if(!activity.isDestroyed && !activity.isFinishing) { if(result==android.view.PixelCopy.SUCCESS) { quick(window,500L);fadeAway(decor as ViewGroup,shot) };change() }
+            },android.os.Handler(android.os.Looper.getMainLooper()))
+        }.onFailure { change() }
     }
     /** Call once the recreated activity has its content. */
     fun arrive(activity:Activity) { val shot=homeShot;homeShot=null;if(shot!=null) fadeAway(activity.window.decorView as ViewGroup,shot) }
@@ -1807,7 +1830,7 @@ object ReferenceUi {
     fun picks(parent:LinearLayout,names:List<String>,columns:Int=5,on:(Int)->Boolean={ false },onPick:(Int)->Unit):LinearLayout {
         val context=parent.context;val cells=mutableListOf<TextView>()
         val gap=dp(context,if(columns>4) 6f else 8f);val room=sheetRoom(context);val sizes=listOf(TEXT_BODY,TEXT_SUBTITLE).associateWith { widths(context,names,it) }
-        fun even(across:Int,sp:Float)=sizes.getValue(sp).max()+2*dp(context,3f)<=(room-(across-1)*gap)/across.toFloat()
+        fun even(across:Int,sp:Float)=sizes.getValue(sp).max()+2*dp(context,4f)<=(room-(across-1)*gap)/across.toFloat()
         fun snug(wide:Float)=maxOf(wide+2*dp(context,5f),dp(context,36f).toFloat())
         fun line(sp:Float)=names.size<=columns && sizes.getValue(sp).map(::snug).sum()+(names.size-1)*gap<=room
         var across=columns;var own=false

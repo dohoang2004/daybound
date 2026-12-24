@@ -71,10 +71,15 @@ internal object Sheets {
         }
     }
 
-    private val OFFSETS=listOf(0L,1800L,3600L,7200L,86400L,172800L,604800L,1209600L,2419200L,7776000L)
-    private fun offsetName(seconds:Long)=when {
-        seconds==0L -> tr("Tới giờ")
-        seconds==604800L -> tr("1 tuần");seconds==1209600L -> tr("2 tuần");seconds==2419200L -> tr("4 tuần");seconds==7776000L -> tr("3 tháng")
+    private const val DAY=86400L
+    // On the day itself it always rings: these are the calls before it. Hours before a day without a time would mean little.
+    private val DAYS_BEFORE=listOf(1L,2L,3L,5L,7L,14L,28L,60L,90L).map { it*DAY }
+    private val TIME_BEFORE=listOf(600L,1800L,3600L,7200L,DAY,2*DAY,7*DAY,14*DAY,28*DAY)
+    private val SPARE=listOf(60L,3L,5L,28L,2L,14L).map { it*DAY }+7200L
+    private val ALERT_TIMES=listOf(LocalTime.of(7,0),ReminderPlanner.DAY_ALERT,LocalTime.NOON,LocalTime.of(20,0))
+    private fun clock(time:LocalTime)=time.format(DateTimeFormatter.ofPattern(if(!Lang.english) "H:mm" else if(time.minute==0) "h a" else "h:mm a",Lang.locale))
+    internal fun offsetName(seconds:Long)=when {
+        seconds==604800L -> tr("1 tuần");seconds==1209600L -> tr("2 tuần");seconds==2419200L -> tr("4 tuần");seconds==5184000L -> tr("2 tháng");seconds==7776000L -> tr("3 tháng")
         seconds%86400L==0L -> tr("%s ngày",seconds/86400L)
         seconds%3600L==0L -> tr("%s giờ",seconds/3600L)
         seconds==1800L -> tr("30 phút")
@@ -83,25 +88,71 @@ internal object Sheets {
     private fun and(words:List<String>)=if(words.size<2) words.joinToString() else words.dropLast(1).joinToString(", ")+" "+tr("và")+" "+words.last()
     /** "Không", "1 ngày", or "1 ngày, 1 tuần". */
     fun remindersName(offsets:List<Long>)=if(offsets.isEmpty()) tr("Không") else if(offsets.size>2) tr("%s lần",offsets.size) else offsets.sorted().joinToString(", ") { offsetName(it) }
-    /** When the alerts of [event] come, or how long before when there is no event yet. */
-    fun remindersLine(event:Event?,offsets:Collection<Long>):String {
-        if(offsets.isEmpty()) return tr("Chưa nhắc lần nào")
-        if(event==null) return and(offsets.sorted().map(::offsetName)).replaceFirstChar(Char::uppercase)
-        val zone=java.time.ZoneId.systemDefault();val due=Countdown.occurrence(event).instant
-        val times=offsets.sortedDescending().map { offset ->
-            val at=due.minusSeconds(offset).atZone(zone)
-            at.format(DateTimeFormatter.ofPattern(if(event.time==null && at.toLocalTime()==LocalTime.MIDNIGHT) "d/M" else "HH:mm d/M",Lang.locale))
-        }
-        return tr("Báo %s",and(if(times.size>3) times.take(2)+tr("%s lần nữa",times.size-2) else times))
+    /** The row: "9:00", "9:00 · 1 tuần", or for an event with a time "Đúng giờ", "1 giờ". */
+    fun remindersName(event:Event):String {
+        val before=event.reminders.filter { it>0L };val names=if(before.isEmpty()) "" else remindersName(before)
+        return if(event.time==null) listOf(clock(ReminderPlanner.alertTime(event)),names).filter { it.isNotEmpty() }.joinToString(" · ") else names.ifEmpty { tr("Đúng giờ") }
     }
-    fun reminders(context:Context,event:Event?,current:List<Long>,onDone:(List<Long>)->Unit) {
-        // Whatever is set already stays on offer, also when it is not one of ours.
-        val offsets=(OFFSETS+current).distinct().sorted();val on=current.toMutableSet()
-        ReferenceUi.bottomSheet(context,tr("Nhắc trước"),onDone={ onDone(on.sorted()) },keepOnBack=true) { body,_ ->
+    /** When it rings: "Báo 9:00 ngày 30/1, 5/2 và 6/2". Without an event yet, how long before. */
+    fun remindersLine(event:Event?,offsets:Collection<Long>,at:LocalTime?):String {
+        val before=offsets.filter { it>0L }.sortedDescending();val time=clock(at ?: ReminderPlanner.DAY_ALERT)
+        if(event==null) return if(before.isEmpty()) tr("Báo %s đúng ngày",time) else tr("Báo %s đúng ngày và trước %s",time,and(before.sorted().map(::offsetName)))
+        val occ=Countdown.occurrence(event);val zone=java.time.ZoneId.systemDefault()
+        val due=if(event.time==null) occ.date.atTime(at ?: ReminderPlanner.DAY_ALERT).atZone(Countdown.eventClock(event,java.time.Clock.systemDefaultZone()).zone).toInstant() else occ.instant
+        val rings=(before+0L).map { due.minusSeconds(it).atZone(zone) };val plain=event.time==null && before.all { it%DAY==0L }
+        val times=rings.map { it.format(DateTimeFormatter.ofPattern(if(plain) "d/M" else "H:mm d/M",Lang.locale)) }
+        val said=and(if(times.size>3) times.take(2)+tr("%s lần nữa",times.size-2) else times)
+        return if(plain) tr("Báo %s ngày %s",time,said) else tr("Báo %s",said)
+    }
+    /** The calls before [event] and, for a day without a time, the hour of all of them. [event]: null in the settings. */
+    fun reminders(context:Context,event:Event?,current:List<Long>,at:LocalTime?,onDone:(List<Long>,LocalTime?)->Unit) {
+        val on=current.filter { it>0L }.toMutableSet();var hour=at;val added=on.toMutableSet();val dayOnly=event?.time==null
+        ReferenceUi.bottomSheet(context,tr("Nhắc trước"),onDone={ onDone(on.sorted(),hour) },keepOnBack=true) { body,_ ->
+            fun dp(v:Float)=ReferenceUi.dp(context,v)
             val line=ReferenceUi.result(body)
-            fun show() { line.text=remindersLine(event,on) }
-            ReferenceUi.picks(body,offsets.map(::offsetName),on={ offsets[it] in on }) { i -> if(!on.remove(offsets[i])) on+=offsets[i];show() }.tag="reminder_picks"
-            show()
+            fun show() { line.text=remindersLine(event,on,hour) }
+            fun host()=LinearLayout(context).apply { orientation=LinearLayout.VERTICAL;body.addView(this,LinearLayout.LayoutParams(-1,-2)) }
+            val before=host()
+            fun offers() {
+                before.removeAllViews()
+                // Whatever is set already stays on offer, also when it is not one of ours.
+                // Nine and "Khác…" fill two rows; a distance of one's own takes the place of the least asked for.
+                val offsets=((if(dayOnly) DAYS_BEFORE else TIME_BEFORE)+added).distinct().sorted().toMutableList()
+                for(spare in SPARE) if(offsets.size>9 && spare !in on && spare !in added) offsets.remove(spare)
+                ReferenceUi.picks(before,offsets.map(::offsetName)+tr("Khác…"),on={ offsets.getOrNull(it) in on }) { i ->
+                    val offset=offsets.getOrNull(i)
+                    if(offset==null) ownOffset(context,dayOnly) { own -> added+=own;on+=own;offers();show() }
+                    else { if(!on.remove(offset)) on+=offset;show() }
+                }.tag="reminder_picks"
+            }
+            offers()
+            if(dayOnly) {
+                ReferenceUi.lineSection(body,tr("Lúc"),topDp=18f)
+                val times=host()
+                fun hours() {
+                    times.removeAllViews();val now=hour ?: ReminderPlanner.DAY_ALERT;val list=(ALERT_TIMES+now).distinct().sorted()
+                    ReferenceUi.picks(times,list.map(::clock)+"…",list.size+1,{ list.getOrNull(it)==(hour ?: ReminderPlanner.DAY_ALERT) }) { i ->
+                        val time=list.getOrNull(i)
+                        if(time==null) ReferenceUi.time(context,tr("Giờ báo"),now) { hour=it;hours();show() } else { hour=time.takeIf { it!=ReminderPlanner.DAY_ALERT };show() }
+                    }.apply { tag="reminder_times";findViewWithTag<android.view.View>("pick_${list.size}").contentDescription=tr("Giờ khác…") }
+                }
+                hours()
+            }
+            body.addView(android.widget.Space(context),LinearLayout.LayoutParams(1,dp(2f)));show()
+        }
+    }
+    private fun ownOffset(context:Context,dayOnly:Boolean,onDone:(Long)->Unit) {
+        val units=if(dayOnly) listOf(CountUnit.DAYS to DAY,CountUnit.WEEKS to 7*DAY) else listOf(CountUnit.MINUTES to 60L,CountUnit.HOURS to 3600L,CountUnit.DAYS to DAY,CountUnit.WEEKS to 7*DAY)
+        lateinit var number:android.widget.NumberPicker;lateinit var unit:android.widget.NumberPicker
+        fun value()=(number.value*units[unit.value].second).coerceAtMost(365*DAY)
+        ReferenceUi.bottomSheet(context,tr("Mốc khác"),onDone={ number.clearFocus();unit.clearFocus();onDone(value()) }) { body,_ ->
+            val line=ReferenceUi.result(body);val wheels=ReferenceUi.Wheels(context)
+            number=ReferenceUi.wheel(context,1,99,if(dayOnly) 10 else 45).apply { contentDescription=tr("Bao lâu") }
+            unit=ReferenceUi.wheel(context,0,units.lastIndex,0).apply { displayedValues=units.map { it.first.label.lowercase(Lang.locale) }.toTypedArray();contentDescription=tr("Đơn vị") }
+            fun show() { line.text=tr("Trước %s",offsetName(value())) }
+            number.setOnValueChangedListener { _,_,_ -> show() };unit.setOnValueChangedListener { _,_,_ -> show() }
+            for(wheel in listOf(number,unit)) wheels.addView(wheel,LinearLayout.LayoutParams(0,ReferenceUi.dp(context,180f),1f))
+            body.addView(wheels);show()
         }
     }
 

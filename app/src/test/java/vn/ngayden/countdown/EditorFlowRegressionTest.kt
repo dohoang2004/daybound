@@ -136,11 +136,12 @@ class EditorFlowRegressionTest {
         Robolectric.buildActivity(EventEditorActivity::class.java).setup().use { controller ->
             val decor=controller.get().window.decorView
             views(decor).filterIsInstance<EditText>().first().setText("Nhắc nhiều lần")
+            views(decor).first { it.tag=="editor_toggle_notify" }.performClick();settle()
             views(decor).first { it.tag=="editor_row_reminders" }.performClick();val reminder=dialog()
-            for(name in listOf("30 phút","1 ngày")) views(root(reminder)).filterIsInstance<TextView>().first { it.text.toString()==name }.performClick()
+            for(name in listOf("3 ngày","1 ngày")) views(root(reminder)).filterIsInstance<TextView>().first { it.text.toString()==name }.performClick()
             click(root(reminder),"Xong")
             views(decor).first { it.tag=="editor_save" }.performClick()
-            assertEquals(listOf(1800L,86400L),EventStore(context).events().first { it.title=="Nhắc nhiều lần" }.reminders)
+            assertEquals(listOf(86400L,259200L),EventStore(context).events().first { it.title=="Nhắc nhiều lần" }.reminders)
         }
     }
 

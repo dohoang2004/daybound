@@ -17,7 +17,7 @@ object EventCodec {
         e.colorStart?.let { put("colorStart",it) };e.colorEnd?.let { put("colorEnd",it) };e.colorMid?.let { put("colorMid",it) };put("textColor",e.textColor);e.patternColor?.let { put("patternColor",it) }
         put("icon",e.icon);put("pattern",e.pattern);put("photo",e.photo);put("todayMessage",e.todayMessage)
         put("after",e.after.name);put("archived",e.archived);put("weekdays",JSONArray(e.excludedWeekdays.toList()))
-        put("excludedDates",JSONArray(e.excludedDates.map { it.toString() }));put("reminders",JSONArray(e.reminders))
+        put("excludedDates",JSONArray(e.excludedDates.map { it.toString() }));put("reminders",JSONArray(e.reminders));e.remindAt?.let { put("remindAt",it.toString()) };e.since?.let { put("since",it) };if(e.pinned) put("pinned",true)
         put("notify",e.notify);put("startDate",e.startDate.toString());put("zoneId",e.zoneId);put("photoAsBackground",e.photoAsBackground);put("units",JSONArray(e.units.map { it.name }));put("showDate",e.showDate);put("dateStyle",e.dateStyle.name);put("photoEnabled",e.photoEnabled);put("gradientStyle",e.gradientStyle.name);put("photoFrame",e.photoFrame.name);put("lunar",e.lunar);put("milestones",e.milestones);put("skipHolidays",e.skipHolidays);put("location",e.location);put("liveLastDay",e.liveLastDay)
         if(e.checklist.isNotEmpty()) put("checklist",encodeChecklist(e.checklist))
     }
@@ -32,7 +32,7 @@ object EventCodec {
         todayMessage=j.optString("todayMessage","Hôm nay").take(40),after=value(j.optString("after"),AfterPolicy.COUNT_UP),archived=j.optBoolean("archived",false),
         excludedWeekdays=j.optJSONArray("weekdays")?.longs()?.map { it.toInt() }?.filter { it in 1..7 }?.toSet() ?: emptySet(),
         excludedDates=j.optJSONArray("excludedDates")?.strings()?.take(1000)?.map { LocalDate.parse(it) }?.toSet() ?: emptySet(),
-        reminders=j.optJSONArray("reminders")?.longs()?.filter { it in 0..31_536_000 }?.distinct()?.sorted() ?: emptyList(),notify=j.optBoolean("notify",false),
+        reminders=j.optJSONArray("reminders")?.longs()?.filter { it in 0..31_536_000 }?.distinct()?.sorted() ?: emptyList(),remindAt=j.optString("remindAt","").takeIf { it.isNotEmpty() }?.let { runCatching { java.time.LocalTime.parse(it) }.getOrNull() },since=j.optInt("since",0).takeIf { it in 1000..3000 },pinned=j.optBoolean("pinned",false),notify=j.optBoolean("notify",false),
         startDate=runCatching { LocalDate.parse(j.optString("startDate")) }.getOrDefault(LocalDate.now()),zoneId=j.optString("zoneId",""),photoAsBackground=j.optBoolean("photoAsBackground",true),
         units=j.optJSONArray("units")?.strings()?.mapNotNull { name -> CountUnit.entries.find { it.name==name } }?.toSet() ?: emptySet(),
         showDate=j.optBoolean("showDate",true),dateStyle=value(j.optString("dateStyle"),DateStyle.SHORT),photoEnabled=j.optBoolean("photoEnabled",true),
@@ -46,14 +46,14 @@ object EventCodec {
         checklist=decodeChecklist(j.optJSONArray("checklist")),
         liveLastDay=j.optBoolean("liveLastDay",false)
     )
-    fun encodeChecklist(items:List<CheckItem>)=JSONArray(items.take(Event.MAX_CHECKLIST_ITEMS).map { JSONObject().put("t",it.text.take(Event.MAX_CHECKLIST_ITEM_LENGTH)).put("d",it.done).apply { if(it.note.isNotEmpty()) put("n",it.note) } })
+    fun encodeChecklist(items:List<CheckItem>)=JSONArray(items.take(Event.MAX_CHECKLIST_ITEMS).map { JSONObject().put("t",it.text.take(Event.MAX_CHECKLIST_ITEM_LENGTH)).put("d",it.done).apply { if(it.note.isNotEmpty()) put("n",it.note);if(it.every!=RepeatUnit.NONE) put("e",it.every.name) } })
     fun decodeChecklist(arr:JSONArray?):List<CheckItem> {
         if(arr==null) return emptyList()
         val out=mutableListOf<CheckItem>()
         for(i in 0 until minOf(arr.length(),Event.MAX_CHECKLIST_ITEMS)) {
             val obj=arr.optJSONObject(i) ?: continue
             val text=obj.optString("t","").trim().take(Event.MAX_CHECKLIST_ITEM_LENGTH)
-            if(text.isNotEmpty()) out.add(CheckItem(text,obj.optBoolean("d",false),obj.optString("n","").take(Event.MAX_TASK_NOTE_LENGTH)))
+            if(text.isNotEmpty()) out.add(CheckItem(text,obj.optBoolean("d",false),obj.optString("n","").take(Event.MAX_TASK_NOTE_LENGTH),RepeatUnit.entries.find { it.name==obj.optString("e") } ?: RepeatUnit.NONE))
         }
         return out
     }
@@ -279,6 +279,8 @@ class EventStore(context:Context) {
         val array=JSONArray();events.forEach { array.put(EventCodec.encode(it)) }
         check(prefs.edit().putString("events",array.toString()).putInt("schema",2).commit()) { tr("Không thể lưu dữ liệu") }
     }
+    /** One event at most stands first on the home page. */
+    fun pin(id:Long,on:Boolean) { for(e in events()) { val want=on && e.id==id;if(e.pinned!=want) save(e.copy(pinned=want)) } }
     fun archive(e:Event,archived:Boolean) { save(e.copy(archived=archived,after=if(!archived && e.after==AfterPolicy.ARCHIVE) AfterPolicy.COUNT_UP else e.after)) }
     fun isArchived(e:Event)=e.archived || (e.after==AfterPolicy.ARCHIVE && Countdown.occurrence(e).past)
     fun config(id:Int):WidgetConfig = runCatching {
@@ -340,6 +342,9 @@ class EventStore(context:Context) {
         return added.size
     }
     fun sortByName()=prefs.getBoolean("sort_by_name",false)
+    /** The next days of the year under a short home (Q-231). */
+    fun soonHidden()=prefs.getBoolean("home_soon_hidden",false)
+    fun hideSoon() { prefs.edit().putBoolean("home_soon_hidden",true).apply() }
     fun setSortByName(value:Boolean) { prefs.edit().putBoolean("sort_by_name",value).apply() }
     fun preciseReminders()=prefs.getBoolean("precise_reminders",false)
     fun setPreciseReminders(value:Boolean) { prefs.edit().putBoolean("precise_reminders",value).apply() }

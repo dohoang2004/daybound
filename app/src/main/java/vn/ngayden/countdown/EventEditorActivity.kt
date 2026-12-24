@@ -398,6 +398,15 @@ class EventEditorActivity:Screen() {
         },R.drawable.ic_line_cal,chevron=true) {
             dateSheet()
         }.apply { tag="editor_row_date" }
+        // Birthdays and the like (BL-29): with the year it began, the age is counted.
+        val sinceRow=ReferenceUi.lineRow(whenGroup,"","",R.drawable.ic_line_star) { sinceSheet() }.apply { tag="editor_row_since" }
+        shells.wrap(sinceRow)
+        fun showSince() {
+            sinceRow.titleView.text=tr(if(Countdown.isBirthday(collect())) "Năm sinh" else "Từ năm")
+            val years=Countdown.yearsLine(collect(),Countdown.occurrence(draft).date)
+            sinceRow.value=listOfNotNull(Countdown.sinceYear(draft)?.toString(),years).joinToString(" · ").ifEmpty { tr("Thêm năm") };shells.set(sinceRow,Countdown.countsYears(collect()))
+        }
+        labels.add(::showSince);showSince()
 
         val lunarToggle=ReferenceUi.lineToggle(whenGroup,tr("Theo âm lịch"),draft.lunar,R.drawable.ic_line_moon) { enabled ->
             if(!syncingLabels) mutate { it.copy(lunar=enabled,repeat=if(enabled && it.repeat==RepeatUnit.NONE) RepeatUnit.YEARS else it.repeat) }
@@ -661,9 +670,12 @@ class EventEditorActivity:Screen() {
             if(!syncingLabels) { mutate { it.copy(notify=enabled) };if(enabled) notificationPermission() }
         }.apply { tag="editor_toggle_notify" }
         labels.add { notifySwitch?.let { sw -> if(sw.isChecked!=draft.notify) sw.isChecked=draft.notify } }
-        lineRow(remindGroup,tr("Nhắc trước"),{ Sheets.remindersName(draft.reminders) },R.drawable.ic_line_clock) {
+        // Off, there is nothing to set (BUG-100). Calls chosen earlier while it was off are named, and one tap switches it on.
+        val before=lineRow(remindGroup,tr("Nhắc trước"),{ if(draft.notify) Sheets.remindersName(draft) else tr("Đang tắt") },R.drawable.ic_line_clock) {
+            if(!draft.notify) { mutate { it.copy(notify=true) };notificationPermission() }
             reminderPicker()
         }.apply { tag="editor_row_reminders" }
+        shells.wrap(before);labels.add { shells.set(before,draft.notify || draft.reminders.any { it>0L }) }
         val liveToggle=ReferenceUi.lineToggle(remindGroup,tr("Đếm giờ ở ngày cuối"),draft.liveLastDay,R.drawable.ic_line_clock) { enabled ->
             if(!syncingLabels) { mutate { it.copy(liveLastDay=enabled) };if(enabled) notificationPermission() }
         }.apply { tag="editor_toggle_live" }
@@ -953,6 +965,17 @@ class EventEditorActivity:Screen() {
         }
     }
 
+    private fun sinceSheet() {
+        val event=collect();val next=Countdown.occurrence(event).date;val birthday=Countdown.isBirthday(event);lateinit var year:NumberPicker
+        ReferenceUi.bottomSheet(this,tr(if(birthday) "Năm sinh" else "Từ năm"),onDone={ year.clearFocus();mutate { it.copy(since=year.value) } }) { content,close ->
+            val line=ReferenceUi.result(content);val wheels=ReferenceUi.Wheels(this)
+            year=ReferenceUi.wheel(this,1900,next.year,(Countdown.sinceYear(event) ?: if(birthday) next.year-30 else next.year-1).coerceIn(1900,next.year)).apply { contentDescription=tr("Năm") }
+            fun show() { line.text=Countdown.yearsLine(event.copy(since=year.value),next)?.replaceFirstChar(Char::uppercase)?.let { tr("%s vào %s",it,next.format(DateTimeFormatter.ofPattern("d/M/yyyy",Locale.ROOT))) } ?: tr("Bắt đầu từ năm nay") }
+            year.setOnValueChangedListener { _,_,_ -> show() }
+            wheels.addView(year,LinearLayout.LayoutParams(0,dp(180),1f));content.addView(wheels);show()
+            if(event.since!=null) { content.space(10);ReferenceUi.picks(content,listOf(tr("Bỏ năm")),1) { mutate { it.copy(since=null) };close.dismiss() } }
+        }
+    }
     private fun customRepeatPicker() {
         lateinit var interval:NumberPicker;lateinit var unit:NumberPicker;val units=RepeatUnit.entries.filter { it!=RepeatUnit.NONE }
         ReferenceUi.bottomSheet(this,tr("Lặp tùy chỉnh"),onDone={
@@ -972,7 +995,7 @@ class EventEditorActivity:Screen() {
 
     private fun formattingPicker()=Sheets.counting(this,collect(),store.defaults()) { made -> mutate { it.copy(display=made.display,units=made.units,showDate=made.showDate,dateStyle=made.dateStyle) } }
 
-    private fun reminderPicker()=Sheets.reminders(this,collect(),draft.reminders) { chosen -> mutate { it.copy(reminders=chosen) } }
+    private fun reminderPicker()=Sheets.reminders(this,collect(),draft.reminders,draft.remindAt) { chosen,at -> mutate { it.copy(reminders=chosen,remindAt=at) } }
 
     private fun modifiersPicker()=Sheets.skipping(this,collect(),draft.excludedWeekdays,draft.excludedDates) { days,dates -> mutate { it.copy(excludedWeekdays=days,excludedDates=dates) } }
 

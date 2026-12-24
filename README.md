@@ -111,6 +111,20 @@ The app asks only when you use a feature that needs it. If you say no, everythin
 
 The automatic backup is sent by Android to the Google account on your phone, encrypted, and never passes through a Daybound server. Turn it off in **Settings → Data**; the next backup then replaces the old copy with an empty one.
 
+## Coming in 0.2.6
+
+Already in the code here, not in the download yet.
+
+![Lunar New Year on the widgets: peach blossom by night and in the rain, yellow apricot by day](docs/screenshots/en/tet.jpg)
+
+- **Lunar New Year on the widgets**: from a week before it to a week after, a branch of peach blossom (Night, Rain) or yellow apricot (Day) opens a little more every day. A widget that counts to the new year shows its buds a month ahead.
+- **Tasks that repeat** daily, weekly, monthly or yearly. Type it the way you say it: "take medicine every day 8:00", "send the report every friday". Tick one and the next is there.
+- **Reminders your way**: pick the hour for all-day events, set your own lead time (10 days, 45 minutes), and "In 10 minutes" or "In 1 hour" right on the notification.
+- **Ages and anniversaries**: "turns 60", "8 years", once you enter the year it began.
+- **Pin** one event to the top of the home screen.
+- A home screen with few events offers **the next three days of the year**, one tap each.
+- **Search** finds tasks and their notes too.
+
 ## What's new
 
 **0.2.5**

@@ -89,7 +89,7 @@ data class WidgetConfig(
 )
 
 /** [note]: a few words under the task, or nothing (Q-201). */
-data class CheckItem(val text:String,val done:Boolean=false,val note:String="")
+data class CheckItem(val text:String,val done:Boolean=false,val note:String="",/** Comes back after it is done (Q-232). */ val every:RepeatUnit=RepeatUnit.NONE)
 
 data class Event(
     val id:Long,val title:String,val date:LocalDate,val palette:Int=0,
@@ -99,7 +99,8 @@ data class Event(
     val pattern:Int=0,/** Null: the pattern follows the text colour (Q-228). */ val patternColor:Int?=null,val photo:String="",val todayMessage:String="Hôm nay",
     val after:AfterPolicy=AfterPolicy.COUNT_UP,val archived:Boolean=false,
     val excludedWeekdays:Set<Int> = emptySet(),val excludedDates:Set<LocalDate> = emptySet(),
-    val reminders:List<Long> = emptyList(),val notify:Boolean=false,val startDate:LocalDate=LocalDate.now(),
+    /** The year it all began: born, married, first met (BL-29). */ val since:Int?=null,/** Stands first on the home page (BL-30). */ val pinned:Boolean=false,
+    val reminders:List<Long> = emptyList(),/** When an all-day event speaks up; null: 9:00 (BL-26). */ val remindAt:LocalTime?=null,val notify:Boolean=false,val startDate:LocalDate=LocalDate.now(),
     val zoneId:String="",val photoAsBackground:Boolean=true,
     val units:Set<CountUnit> = emptySet(),val showDate:Boolean=true,val dateStyle:DateStyle=DateStyle.SHORT,val photoEnabled:Boolean=true,
     val gradientStyle:GradientStyle=GradientStyle.DIAGONAL,val colorMid:Int?=null,
@@ -124,7 +125,7 @@ data class Event(
         fun normalizeChecklist(items:List<CheckItem>):List<CheckItem> = items
             .mapNotNull { item ->
                 val cleaned=item.text.trim().take(MAX_CHECKLIST_ITEM_LENGTH)
-                if(cleaned.isEmpty()) null else CheckItem(cleaned,item.done,item.note.trim().take(MAX_TASK_NOTE_LENGTH))
+                if(cleaned.isEmpty()) null else CheckItem(cleaned,item.done,item.note.trim().take(MAX_TASK_NOTE_LENGTH),item.every)
             }
             .take(MAX_CHECKLIST_ITEMS)
     }
@@ -343,6 +344,19 @@ object Countdown {
         }
         return String.format(Locale.ROOT,"%s %02d/%02d",dow,date.dayOfMonth,date.monthValue)
     }
+    private val BIRTHDAYS=listOf("sinh nhật","birthday");private val ANNIVERSARIES=listOf("kỷ niệm","kỉ niệm","cưới","yêu nhau","giỗ","anniversary","wedding")
+    private fun named(event:Event,words:List<String>)=event.title.lowercase(Locale.ROOT).let { title -> words.any { it in title } }
+    fun isBirthday(event:Event)=event.icon=="🎂" || named(event,BIRTHDAYS)
+    /** Yearly days whose years people count. Tết comes every year too, but nobody asks which one it is. */
+    fun countsYears(event:Event)=event.repeat==RepeatUnit.YEARS && event.interval<=1 && (event.since!=null || isBirthday(event) || named(event,ANNIVERSARIES))
+    /** The year given, or that of a date that was set in the past on purpose. */
+    fun sinceYear(event:Event)=event.since ?: event.date.year.takeIf { event.date<event.startDate }
+    /** "tròn 60 tuổi", "8 năm"; null when there is nothing to count. */
+    fun yearsLine(event:Event,date:LocalDate):String? {
+        if(!countsYears(event)) return null
+        val years=date.year-(sinceYear(event) ?: return null)
+        return if(years !in 1..150) null else if(isBirthday(event)) tr("tròn %s tuổi",years) else tr("%s năm",years)
+    }
     fun shortRepeatLabel(event:Event):String = when {
         event.repeat==RepeatUnit.NONE -> ""
         event.interval<=1 -> when(event.repeat) {
@@ -360,7 +374,7 @@ object Countdown {
         val word=if(date==today && event.time!=null) tr("Hôm nay") else if(date==today.plusDays(1)) tr("Ngày mai") else null
         append(word ?: shortDate(date))
         event.time?.let { append(if(word!=null) ", " else " · ");append(it.format(DateTimeFormatter.ofPattern("HH:mm",Locale.ROOT))) }
-        val rep=shortRepeatLabel(event)
+        val rep=yearsLine(event,date) ?: shortRepeatLabel(event)
         if(rep.isNotEmpty()) { append(" · ");append(rep) }
     }
     fun checklistBadge(event:Event,clock:Clock=Clock.systemDefaultZone()):String {

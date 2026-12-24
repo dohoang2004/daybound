@@ -1185,10 +1185,10 @@ internal fun v7PosterCount(context:Context,event:Event,day:Boolean,clock:java.ti
     val date=if(event.showDate && (occ.date==today.plusDays(1) || occ.date==today && !occ.past && timeLeft!=null && event.time!=null)) {
         val time=event.time?.format(java.time.format.DateTimeFormatter.ofPattern(if(Lang.english) "h:mm a" else "HH:mm",Lang.locale))
         val tomorrow=tr(if(occ.date==today) "Hôm nay" else "Ngày mai")+(time?.let { ", $it" } ?: "")
-        listOf(tomorrow,Countdown.shortRepeatLabel(event)).filter { it.isNotBlank() }.joinToString(" · ")
+        listOf(tomorrow,Countdown.yearsLine(event,occ.date) ?: Countdown.shortRepeatLabel(event)).filter { it.isNotBlank() }.joinToString(" · ")
     } else Countdown.metaLine(event.copy(checklist=emptyList()),local)
     // How the tasks stand goes on a line of its own, never wrapped into the date.
-    row.addView(ReferenceUi.text(context,listOf(if(occ.past && days>0L) Countdown.passed(date) else date,Countdown.checklistBadge(event,local)).filter { it.isNotBlank() }.joinToString("\n"),12f,ReferenceUi.MUTED).apply {
+    row.addView(ReferenceUi.text(context,listOf(if(occ.past && days>0L) Countdown.passed(date) else date,Countdown.checklistBadge(event,local),if(event.pinned && !occ.past) tr("đã ghim") else "").filter { it.isNotBlank() }.joinToString("\n"),12f,ReferenceUi.MUTED).apply {
         tag="v7_hero_date";maxWidth=dp(152);gravity=Gravity.END;setLineSpacing(dp(2).toFloat(),1f)
     })
     hero.addView(row,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(22) })

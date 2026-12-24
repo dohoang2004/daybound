@@ -143,7 +143,7 @@ class OwnTasksTest {
         ReminderScheduler.dispatch(context);ReminderScheduler.dispatch(context)
         val shown=shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications.single()
         assertEquals("Gọi khách",shown.extras.getString(Notification.EXTRA_TITLE))
-        TaskWidget.tick(context,shadowOf(shown.actions.single().actionIntent).savedIntent)
+        TaskWidget.tick(context,shadowOf(shown.actions.first().actionIntent).savedIntent)
         assertTrue(store.inbox().checklist.single().done)
         fun left()=shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications.size
         assertEquals("Done, so the reminder goes",0,left())

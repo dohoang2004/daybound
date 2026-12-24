@@ -264,6 +264,8 @@ object WidgetScenes {
             if(bare!=null) c.slab(bare) else if(dark) c.drawPath(pill(.6f,.6f,w-1.2f,whole-1.2f,round),pen(rgb(0xffffff,.14f),1.2f))
         }
         private var sunless=false
+        /** The discs of the suns. On glass they are solid all over: against a dark wood the black one hardly differs from the land without it (BUG-101). */
+        private val discs=mutableListOf<Triple<Float,Float,Float>>()
 
         // ---- one landscape
         private fun Canvas.air(paint:Paint)=drawRect(0f,0f,w,h,paint)
@@ -322,7 +324,7 @@ object WidgetScenes {
             }
             if(day) {
                 glow(x,y,r*1.8f,Stops(0f to rgb(0xfff0cd,strong),.55f to rgb(0xffbe78,.7f*strong),1f to rgb(0xffaa6e,0f)))
-                drawCircle(x,y,r,ink(rgb(0xfffaf0)));rim(x,y,r,width,rgb(0xff9a5c),e)
+                drawCircle(x,y,r,ink(rgb(0xfffaf0)));rim(x,y,r,width,rgb(0xff9a5c),e);discs+=Triple(x,y,r)
                 clouds(x,y,r,near);if(sign) icon(e,x,y,r*1.12f,0xfffaf0);return
             }
             // The moon climbs from below, the sun stands above it until both are one. With an icon the moon is the larger part.
@@ -330,7 +332,7 @@ object WidgetScenes {
             val sx=x+away*.3f;val sy=y-away*.4f;val mx=x-away*.3f;val my=y+away*.4f
             glow(sx,sy,size*(1.4f+.7f*strong),Stops(0f to rgb(0xffdcb4,.9f*strong),.47f to rgb(0xffbe8c,.8f*strong),1f to rgb(0xff785a,0f)))
             if(away>.4f) fire(sx,sy,size)
-            drawCircle(mx,my,size,ink(rgb(0x0a0c22)))
+            drawCircle(mx,my,size,ink(rgb(0x0a0c22)));discs+=Triple(mx,my,size)
             rim(mx,my,size,width,rgb(0xffeccf),e)
             if(sign) { if(near<.62f) drawCircle(mx,my,size,pen(rgb(0xffeccf,.28f),1f));icon(e,mx,my,size*1.12f,0x0a0c22) }
         }
@@ -435,6 +437,7 @@ object WidgetScenes {
             fun spot(x:Float,y:Float)=y.roundToInt().coerceIn(0,ph-1)*pw+x.roundToInt().coerceIn(0,pw-1)
             fun solid(at:Int):Float {
                 val a=from[at];val b=bare[at];if(a==b) return 0f
+                val px=at%pw+.5f;val py=at/pw+.5f;if(discs.any { (x,y,r) -> hypot(px-x*k,py-y*k)<r*k-1f }) return 1f
                 return min(1f,max(max(abs((a shr 16 and 255)-(b shr 16 and 255)),abs((a shr 8 and 255)-(b shr 8 and 255))),abs((a and 255)-(b and 255)))/42f)
             }
             // The film of frost and the light on the face of the pane. They lie behind the sun as well, so it keeps its colours.
@@ -645,6 +648,7 @@ object WidgetScenes {
                 else if(beside) { val at=rows[0].first.x;veil(fade(at-26,0f,at+12,0f,rgb(paper,0f),rgb(paper,.86f))) }
                 else if(rows.isNotEmpty()) veil(fade(0f,max(y,end-60).coerceAtMost(end-16),0f,end+1,rgb(paper,0f),rgb(paper,.97f)))
                 if(suns.size>1) suns.forEach { c.sun(it.x,it.y,it.r,it.e,.55f) }
+                c.tet(if(beside) RectF(0f,0f,rows[0].first.x,whole) else RectF(0f,0f,w,if(lead.isEmpty()) whole else end),taken,suns.map { Triple(it.x,it.y,it.r) },cells.map { it.second.event },beside)
             }
             // On the pane, like the words: the frost would wipe out marks this small.
             c?.takeIf { rows.isNotEmpty() && rows[0].first.w>=185f }?.let { c ->
@@ -656,6 +660,11 @@ object WidgetScenes {
                 }
                 rows.forEach { (s,e) -> signed(e).let { sign -> c.sun(x,s.y+s.h/2,r/reach(e,sign),e,.45f,sign) } }
             }
+        }
+        /** Q-231. Like the sun it stands in front of the glass. */
+        private fun Canvas.tet(area:RectF,taken:List<RectF>,suns:List<Triple<Float,Float,Float>>,events:List<Event>,hang:Boolean=false) {
+            if(sunless) return
+            TetBranch.bloom(LocalDate.now(clock),events.map { Countdown.occurrence(it,clock).date })?.let { TetBranch.draw(this,area,taken,suns,it,day,k,hang) }
         }
         /** One of the places, its ground at [y] and lowest at [x]. [suns] go between the far land and the near. */
         private fun Canvas.place(scene:Scene,x:Float,sy:Float,y:Float,e:Entry,suns:()->Unit) {
@@ -979,10 +988,11 @@ object WidgetScenes {
             if(!scenic) card(listOf(WidgetRenderer.Slot(sky.event,0f,0f,w,h) to sky),alone=false)
             else art { c ->
                 val empty=rows.isEmpty();val free=(if(empty) h-46f else h)-end;val open=free>=54f
-                val x=w*.76f;val sy=if(open) end+free*(if(empty) .52f else .42f) else h*.36f
-                c.place(pick(w,h,2),x,sy,if(!open) h*.72f else if(empty) h-min(free*.27f,52f) else h-min(free*.27f,26f),sky) { if(open) c.sun(x,sy,min(min(free*.26f,30f),w*.16f),sky) }
+                val x=w*.76f;val sy=if(open) end+free*(if(empty) .52f else .42f) else h*.36f;val r=min(min(free*.26f,30f),w*.16f)
+                c.place(pick(w,h,2),x,sy,if(!open) h*.72f else if(empty) h-min(free*.27f,52f) else h-min(free*.27f,26f),sky) { if(open) c.sun(x,sy,r,sky) }
                 c.drawRect(0f,0f,w,h,ink(if(open) fade(0f,max(end-10,0f),0f,end+22,rgb(paper,if(empty) 0f else .72f),rgb(paper,0f)) else fade(0f,0f,0f,h,rgb(paper,.62f),rgb(paper,.78f))))
                 if(empty) c.oval(w*.24f,h-20f,w*.6f,46f,Stops(0f to rgb(paper,.8f),.6f to rgb(paper,.6f),1f to rgb(paper,0f)))
+                if(open) c.tet(RectF(0f,0f,w,h),listOf(RectF(0f,0f,w,end),RectF(0f,h-46f,if(empty) w*.8f else 0f,h)),listOf(Triple(x,sy,r)),emptyList())
             }
             val x=plan.x;val r=plan.ring
             c?.let { c ->

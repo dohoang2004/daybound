@@ -89,7 +89,7 @@ object CalendarSyncCore {
         val time = pulled.time?.toJavaLocalTime()
         val repeat = pulled.repeat.toApp()
         // The calendar only knows names and ticks; the notes stay with the tasks they were written for.
-        val checklist = pulled.checklist.map { item -> CheckItem(item.text, item.done, existing?.checklist?.find { it.text == item.text }?.note.orEmpty()) }
+        val checklist = pulled.checklist.map { item -> existing?.checklist?.find { it.text == item.text }.let { CheckItem(item.text, item.done, it?.note.orEmpty(), it?.every ?: RepeatUnit.NONE) } }
 
         return if (existing != null) {
             existing.copy(

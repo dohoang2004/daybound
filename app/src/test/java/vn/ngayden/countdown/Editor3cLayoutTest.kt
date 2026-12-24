@@ -222,7 +222,7 @@ class Editor3cLayoutTest {
         val saved=store.save(Event(
             0,"Họp dự án",startDate,
             repeat=RepeatUnit.WEEKS,interval=1,
-            reminders=listOf(3600L),
+            reminders=listOf(3600L),notify=true,
             location="Hà Nội"
         ))
         val intent=Intent(context,EventEditorActivity::class.java).putExtra("event_id",saved.id)
@@ -243,7 +243,7 @@ class Editor3cLayoutTest {
             val remRoot=ShadowDialog.getLatestDialog().window!!.decorView
             views(remRoot).filterIsInstance<TextView>().first { it.text.toString()=="1 ngày" }.performClick()
             views(remRoot).first { it.tag=="sheet_cancel" }.performClick();settle()
-            assertEquals("1 giờ",(views(decor).first { it.tag=="editor_row_reminders" } as LineRow).value)
+            assertEquals("9:00 · 1 giờ",(views(decor).first { it.tag=="editor_row_reminders" } as LineRow).value)
 
             // 3. Custom repeat sheet: change interval/unit -> Cancel keeps original.
             val origRepeat=(views(decor).first { it.tag=="editor_row_repeat" } as LineRow).value

@@ -294,6 +294,7 @@ class BackKeepsChangesTest {
             shadowOf(Looper.getMainLooper()).idle()
             views(openTab(activity)).first { it.tag=="settings_defaults" }.performClick();settle()
             val defaults=ShadowDialog.getLatestDialog().window!!.decorView
+            views(defaults).filterIsInstance<android.widget.Switch>().first { it.text.toString()=="Thông báo" }.performClick();settle()
             defaults.findViewWithTag<View>("defaults_reminders").performClick()
             shadowOf(Looper.getMainLooper()).idle()
             val reminders=ShadowDialog.getLatestDialog()
@@ -301,7 +302,7 @@ class BackKeepsChangesTest {
             pressBack(reminders);settle()
             assertFalse(reminders.isShowing)
             assertEquals(listOf(86400L),EventStore(context).defaults().reminders)
-            assertEquals("1 ngày",(defaults.findViewWithTag<View>("defaults_reminders") as LineRow).value)
+            assertEquals("9:00 · 1 ngày",(defaults.findViewWithTag<View>("defaults_reminders") as LineRow).value)
         }
     }
 }

@@ -45,18 +45,22 @@ internal object TaskSheet {
     private var opened:java.lang.ref.WeakReference<SwipeEventRow>?=null
     private fun thin()=if(ReferenceUi.theme==AppTheme.LIGHT) DawnArt.lightTypeface else DawnArt.thinNumberTypeface
 
-    private data class Read(val title:String,val day:LocalDate?,val time:LocalTime?)
+    private data class Read(val title:String,val day:LocalDate?,val time:LocalTime?,val every:RepeatUnit)
     /** "gọi khách mai 19:00" taken apart. */
-    private fun read(text:String):Read? = NoteImport.read(text).tasks.firstOrNull()?.let { task ->
-        Read(task.title,task.date?.let { LocalDate.of(it.year,it.month.ordinal+1,it.day) },task.time?.let { LocalTime.of(it.hour,it.minute) })
-    }
+    private fun read(text:String):Read? = StudyPlan.every(text).let { (rest,every) -> NoteImport.read(rest).tasks.firstOrNull()?.let { task ->
+        Read(task.title,task.date?.let { LocalDate.of(it.year,it.month.ordinal+1,it.day) },task.time?.let { LocalTime.of(it.hour,it.minute) },every)
+    } }
     private fun own(event:Event)=event.id==Event.INBOX
     private fun end(event:Event)=Countdown.occurrence(event).date
     /** [from]: the task it was, whose tick and note it keeps. */
     private fun item(event:Event,title:String,day:LocalDate,time:LocalTime?,from:CheckItem?=null)=
-        StudyPlan.dated(title,if(own(event)) day else minOf(day,end(event)),from?.done==true,time,year=own(event)).copy(note=from?.note.orEmpty())
+        StudyPlan.dated(title,if(own(event)) day else minOf(day,end(event)),from?.done==true,time,year=own(event)).copy(note=from?.note.orEmpty(),every=from?.every ?: RepeatUnit.NONE)
     /** The day of a task that names none: that of its event. A task of its own is for today, or for tomorrow when its time has passed. */
     private fun day(event:Event,time:LocalTime?):LocalDate = if(!own(event)) end(event) else if(time==null) LocalDate.now() else QuickAdd.next(time)
+    /** One that comes back starts today, or tomorrow when its time has passed, also in the list of an event. */
+    private fun first(event:Event,time:LocalTime?):LocalDate = (if(time==null) LocalDate.now() else QuickAdd.next(time)).let { if(own(event)) it else minOf(it,end(event)) }
+    private fun askEvery(activity:Activity,title:String,every:RepeatUnit,onApply:(RepeatUnit)->Unit)=
+        ReferenceUi.choices(activity,title,StudyPlan.EVERY.map(StudyPlan::everyName),StudyPlan.EVERY.indexOf(every)) { onApply(StudyPlan.EVERY[it]) }
     private fun askTime(activity:Activity,title:String,time:LocalTime?,onApply:(LocalTime)->Unit)=
         ReferenceUi.time(activity,title,time ?: LocalTime.now().plusHours(1).withMinute(0).withSecond(0).withNano(0),onApply)
 
@@ -72,12 +76,14 @@ internal object TaskSheet {
             action("Sửa việc") { ReferenceUi.input(activity,tr("Sửa việc"),name,tr("Tên việc")) { value ->
                 read(value)?.let { new -> val at=new.time ?: time
                     val on=new.day ?: day ?: at?.let { day(event,it) }
-                    write(if(on==null) item.copy(text=new.title.take(Event.MAX_CHECKLIST_ITEM_LENGTH)) else item(event,new.title,on,at,item)) }
+                    val every=if(new.every==RepeatUnit.NONE) item.every else new.every;val since=on ?: if(every==RepeatUnit.NONE) null else first(event,at)
+                    write((if(since==null) item.copy(text=new.title.take(Event.MAX_CHECKLIST_ITEM_LENGTH)) else item(event,new.title,since,at,item)).copy(every=every)) }
             } },
             action("Ghi chú") { ReferenceUi.input(activity,name,item.note,tr("Ghi chú")) { write(item.copy(note=it.trim().take(Event.MAX_TASK_NOTE_LENGTH))) } },
             action("Đổi hạn") { move(activity,event,item,write) },
             action(if(time==null) "Đặt giờ" else "Đổi giờ") { askTime(activity,name,time) { write(item(event,name,day ?: day(event,it),it,item)) } },
             if(time==null || day==null) null else action("Bỏ giờ") { write(item(event,name,day,null,item)) },
+            if(item.done) null else action("Lặp lại") { askEvery(activity,name,item.every) { every -> write((if(day==null && every!=RepeatUnit.NONE) item(event,name,first(event,time),time,item) else item).copy(every=every)) } },
             action("Xóa",ReferenceUi.RED) { write(null) })
     }
 
@@ -118,23 +124,32 @@ internal object TaskSheet {
                 else { note.setOnClickListener(null);note.isClickable=false }
             }
             lateinit var render:(List<CheckItem>)->Unit
+            fun appear(row:View) { if(ReferenceUi.duration()>0L) { row.alpha=0f;row.translationY=dp(10f).toFloat();row.animate().alpha(1f).translationY(0f).setDuration(ReferenceUi.duration()).setInterpolator(ReferenceUi.EASE_OUT) } }
             fun keep(list:List<CheckItem>) { items=list;onChange(list);refresh() }
             fun arrange(list:List<CheckItem>,fresh:List<CheckItem> = emptyList()) { keep(StudyPlan.sorted(list,end));render(fresh) }
             fun change(index:Int,item:CheckItem?) {
                 arrange(items.toMutableList().apply { if(item==null) removeAt(index) else set(index,item) })
                 if(item!=null && StudyPlan.time(item)!=null) onTimed()
             }
+            val rows=java.util.IdentityHashMap<CheckItem,View>()
             fun row(index:Int):View {
-                val item=items[index]
-                return row(activity,thread,item,StudyPlan.due(item,end),"","sheet_check_$index",{ move(activity,event,items[index]) { change(index,it) } },
-                    { actions(activity,event,items[index]) { change(index,it) } }) { on -> keep(items.mapIndexed { i,it -> if(i==index) it.copy(done=on) else it }) }
+                var item=items[index];fun at()=items.indexOfFirst { it===item }
+                return row(activity,thread,item,StudyPlan.due(item,end),"","sheet_check_$index",{ move(activity,event,item) { change(at(),it) } },
+                    { actions(activity,event,item) { change(at(),it) } }) { on ->
+                    val before=items;val i=at();val ticked=StudyPlan.tick(event.copy(checklist=before),i,on);val view=rows.remove(item)
+                    item=ticked.first { now -> now.done==on && before.none { it===now } && now.text==item.text };rows[item]=view
+                    keep(StudyPlan.sorted(ticked,end))
+                    // Only the rows that come or go move; the one under the finger keeps its tick (Q-229).
+                    before.filter { old -> old!==before[i] && items.none { it===old } }.forEach { gone -> rows.remove(gone)?.let { v -> ReferenceUi.collapse(v) { thread.removeView(v) } } }
+                    items.indices.filter { rows[items[it]]==null }.forEach { new -> row(new).let { v -> rows[items[new]]=v;thread.addView(v,items.take(new).mapNotNull { rows[it] }.maxOfOrNull(thread::indexOfChild)?.plus(1) ?: 0,LinearLayout.LayoutParams(-1,-2));ReferenceUi.expand(v,thread.width) } }
+                }
             }
             render={ fresh ->
-                thread.removeAllViews()
+                thread.removeAllViews();rows.clear()
                 items.indices.forEach { index ->
-                    val row=row(index);thread.addView(row,LinearLayout.LayoutParams(-1,-2))
+                    val row=row(index);rows[items[index]]=row;thread.addView(row,LinearLayout.LayoutParams(-1,-2))
                     if(fresh.any { it===items[index] }) {
-                        if(ReferenceUi.duration()>0L) { row.alpha=0f;row.translationY=dp(10f).toFloat();row.animate().alpha(1f).translationY(0f).setDuration(ReferenceUi.duration()).setInterpolator(ReferenceUi.EASE_OUT) }
+                        appear(row)
                         row.post { row.requestRectangleOnScreen(android.graphics.Rect(0,0,row.width,row.height)) }
                     }
                 }
@@ -153,20 +168,22 @@ internal object TaskSheet {
                 filters=arrayOf(InputFilter.LengthFilter(Event.MAX_TASK_NOTE_LENGTH));setPadding(dp(18f),0,dp(18f),dp(8f))
             }
             // What the sentence says, unless one of the two buttons says otherwise.
-            var pickedDay:LocalDate?=null;var pickedTime:LocalTime?=null
+            var pickedDay:LocalDate?=null;var pickedTime:LocalTime?=null;var pickedEvery:RepeatUnit?=null
+            fun every(said:Read?)=pickedEvery ?: said?.every ?: RepeatUnit.NONE
             fun time(said:Read?)=pickedTime ?: said?.time
             fun day(said:Read?):LocalDate? = (pickedDay ?: said?.day)?.let { if(own) it else minOf(it,end) }
-                ?: if(time(said)==null && items.any { StudyPlan.due(it,end)==null }) null else day(event,time(said))
+                ?: if(every(said)!=RepeatUnit.NONE) first(event,time(said)) else if(time(said)==null && items.any { StudyPlan.due(it,end)==null }) null else day(event,time(said))
             fun pill(name:String)=ReferenceUi.text(activity,"",14f).apply {
-                tag=name;gravity=Gravity.CENTER;minWidth=dp(64f);setPadding(dp(14f),0,dp(14f),0);isFocusable=true;fontFeatureSettings="tnum"
+                tag=name;gravity=Gravity.CENTER;maxLines=1;minWidth=dp(64f);dp(if(resources.configuration.fontScale>1.1f) 9f else 14f).let { setPadding(it,0,it,0) };isFocusable=true;fontFeatureSettings="tnum"
                 background=ReferenceUi.shape(activity,if(light) Color.WHITE else ReferenceUi.CONTROL,18f).apply { setStroke(dp(1f),ReferenceUi.SEPARATOR) }
             }
-            val dayPill=pill("sheet_add_day");val timePill=pill("sheet_add_time")
+            val dayPill=pill("sheet_add_day");val timePill=pill("sheet_add_time");val everyPill=pill("sheet_add_every")
             fun said() {
                 val said=read(input.text.toString());val day=day(said);val time=time(said);val now=LocalDate.now()
                 dayPill.text=when(day) { null -> tr("Chọn ngày");now -> tr("Hôm nay");now.plusDays(1) -> tr("Ngày mai");else -> Countdown.shortDate(day) }
                 timePill.text=time?.format(StudyPlan.CLOCK) ?: tr("Đặt giờ")
                 dayPill.contentDescription=tr("Đổi hạn")+": "+dayPill.text;timePill.contentDescription=if(time==null) tr("Đặt giờ") else tr("Đổi giờ")+": "+timePill.text
+                every(said).let { everyPill.text=if(it==RepeatUnit.NONE) tr("Lặp lại") else StudyPlan.everyName(it);everyPill.contentDescription=tr("Lặp lại")+": "+StudyPlan.everyName(it);everyPill.setTextColor(if(it==RepeatUnit.NONE) ReferenceUi.LINE_MUTED else ReferenceUi.TEXT) }
                 timePill.setTextColor(if(time==null) ReferenceUi.LINE_MUTED else ReferenceUi.TEXT);dayPill.setTextColor(if(day==null) ReferenceUi.LINE_MUTED else ReferenceUi.TEXT)
             }
             // The keyboard comes back by itself: what was picked belongs to the task being written.
@@ -177,6 +194,9 @@ internal object TaskSheet {
                 if(pickedTime==null) pickTime()
                 else ReferenceUi.menu(activity,pill,listOf(ReferenceUi.Action(tr("Đổi giờ"),ReferenceUi.TEXT) { pickTime() },ReferenceUi.Action(tr("Bỏ giờ"),ReferenceUi.TEXT) { pickedTime=null;back() }))
             }
+            everyPill.setOnClickListener { pill -> ReferenceUi.press(pill);val now=every(read(input.text.toString()))
+                ReferenceUi.menu(activity,pill,StudyPlan.EVERY.map { every -> ReferenceUi.Action(StudyPlan.everyName(every)+(if(every==now) "\n✓" else ""),ReferenceUi.TEXT) { pickedEvery=every;back() } })
+            }
             input.addTextChangedListener(object:android.text.TextWatcher {
                 override fun beforeTextChanged(s:CharSequence?,a:Int,b:Int,c:Int) {}
                 override fun onTextChanged(s:CharSequence?,a:Int,b:Int,c:Int) {}
@@ -186,8 +206,8 @@ internal object TaskSheet {
                 val said=read(input.text.toString())
                 if(said!=null && (if(own) items.count { !it.done } else items.size)<Event.MAX_CHECKLIST_ITEMS) {
                     val day=day(said);val time=time(said)
-                    val fresh=(if(day==null) CheckItem(said.title) else item(event,said.title,day,time)).copy(note=remark.text.toString().trim())
-                    pickedDay=null;pickedTime=null;input.setText("");remark.setText("");if(remark.hasFocus()) input.requestFocus()
+                    val fresh=(if(day==null) CheckItem(said.title) else item(event,said.title,day,time)).copy(note=remark.text.toString().trim(),every=every(said))
+                    pickedDay=null;pickedTime=null;pickedEvery=null;input.setText("");remark.setText("");if(remark.hasFocus()) input.requestFocus()
                     arrange(items+fresh,listOf(fresh))
                     if(time!=null) onTimed()
                 }
@@ -209,7 +229,7 @@ internal object TaskSheet {
             // Pinned under the list, where the home screen has its search. The two buttons are there while you write.
             val place=LinearLayout.LayoutParams(-1,-2).apply { setMargins(dp(16f),dp(8f),dp(16f),dp(12f)) }
             val pills=LinearLayout(activity).apply { tag="sheet_add_when";visibility=View.GONE }
-            pills.addView(dayPill,LinearLayout.LayoutParams(-2,dp(36f)));pills.addView(timePill,LinearLayout.LayoutParams(-2,dp(36f)).apply { marginStart=dp(8f) })
+            pills.addView(dayPill,LinearLayout.LayoutParams(-2,dp(36f)));for(more in listOf(timePill,everyPill)) pills.addView(more,LinearLayout.LayoutParams(-2,dp(36f)).apply { marginStart=dp(8f) })
             // Later: on the way from one line to the other neither has the focus.
             val writing=Runnable { val on=if(input.hasFocus() || remark.hasFocus() || input.text.isNotBlank()) View.VISIBLE else View.GONE;pills.visibility=on;remark.visibility=on }
             for(field in listOf(input,remark)) field.setOnFocusChangeListener { _,_ -> field.post(writing) }
@@ -236,7 +256,7 @@ internal object TaskSheet {
         fun sp(v:Float)=android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,v,context.resources.displayMetrics).toInt()
         val name=StudyPlan.stripPrefix(item.text);val left=day?.let { ChronoUnit.DAYS.between(LocalDate.now(),it) }
         val time=StudyPlan.time(item);val minutes=if(left==0L && time!=null) ChronoUnit.MINUTES.between(LocalTime.now().withSecond(0).withNano(0),time) else null
-        val detail=listOfNotNull(from.ifEmpty { null },day?.let { Countdown.shortDate(it) },time?.format(StudyPlan.CLOCK)).joinToString(" · ")
+        val detail=listOfNotNull(from.ifEmpty { null },day?.let { Countdown.shortDate(it) },time?.format(StudyPlan.CLOCK),item.every.takeIf { it!=RepeatUnit.NONE }?.let { StudyPlan.everyName(it).lowercase() }).joinToString(" · ")
         val row=LinearLayout(context).apply { gravity=Gravity.CENTER_VERTICAL;minimumHeight=dp(60f) }
         val days=LinearLayout(context).apply {
             this.tag="pick_days";gravity=Gravity.CENTER_VERTICAL or Gravity.END;minimumWidth=dp(76f);isFocusable=true

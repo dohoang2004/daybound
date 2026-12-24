@@ -19,8 +19,9 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk=[35],qualifiers="vi-rVN-w360dp-h804dp-xxxhdpi")
 class PicksTest {
     private val groups=listOf(
-        listOf("Tới giờ","30 phút","1 giờ","2 giờ","1 ngày","2 ngày","1 tuần","2 tuần","4 tuần","3 tháng") to 5,
-        listOf("On time","30 min","1 hour","2 hours","1 day","2 days","1 week","2 weeks","4 weeks","3 months") to 5,
+        listOf("1 ngày","2 ngày","3 ngày","5 ngày","1 tuần","2 tuần","4 tuần","2 tháng","3 tháng","Khác…") to 5,
+        listOf("10 min","30 min","1 hour","2 hours","1 day","2 days","1 week","2 weeks","4 weeks","Other…") to 5,
+        listOf("7:00","9:00","12:00","20:00","…") to 5,listOf("7 AM","9 AM","12 PM","8 PM","…") to 5,
         listOf("Hôm nay","Đến rồi!","Chúc mừng","Đi thôi") to 4,listOf("Hôm nay","Ngày mai","1 tuần","1 tháng","…") to 5,listOf("Today","Tomorrow","1 week","1 month","…") to 5)
     @Test fun everyWordIsWholeAndNeverSmallerThanTwelve() {
         for(scale in listOf(1f,1.15f,1.3f)) {

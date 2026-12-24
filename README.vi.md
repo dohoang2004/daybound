@@ -110,6 +110,20 @@ App chỉ hỏi khi bạn dùng tới, từ chối thì phần còn lại vẫn 
 
 Bản sao lưu tự động do Android gửi vào tài khoản Google của máy, không qua máy chủ nào của Daybound. Tắt ở **Cài đặt → Dữ liệu**; lần sao lưu kế tiếp sẽ thay bản cũ bằng một tệp rỗng.
 
+## Sắp có ở 0.2.6
+
+Đã có trong mã nguồn ở đây, chưa có trong bản tải về.
+
+![Cảnh Tết trên widget: hoa đào nền Đêm và Mưa, hoa mai nền Ngày](docs/screenshots/tet.jpg)
+
+- **Cảnh Tết trên widget**: từ 23 tháng Chạp tới mùng 7, nền Đêm và Mưa có cành đào, nền Ngày có cành mai, càng gần Tết càng nở. Widget đếm tới Tết ra nụ trước đó một tháng.
+- **Việc lặp lại** mỗi ngày, tuần, tháng, năm. Gõ như nói: "uống thuốc mỗi ngày 8h", "nộp báo cáo mỗi thứ 6". Đánh dấu xong thì lần kế tiếp tự hiện.
+- **Nhắc nhở theo ý bạn**: chọn giờ báo cho sự kiện cả ngày, tự đặt mốc (trước 10 ngày, 45 phút), nút "10 phút nữa" và "1 giờ nữa" ngay trên thông báo.
+- **Tuổi và số năm**: "tròn 60 tuổi", "8 năm", khi bạn ghi năm bắt đầu.
+- **Ghim** một sự kiện lên đầu trang chủ.
+- Trang chủ còn ít sự kiện thì gợi ý **ba ngày sắp tới trong năm**, chạm + là thêm.
+- **Ô tìm kiếm** thấy cả việc và ghi chú của việc.
+
 ## Có gì mới ở 0.2.5
 
 - Chỉnh widget và sửa sự kiện mượt hẳn: hình xem trước tan dần, không nháy; các dòng co giãn êm, trang không nhảy.

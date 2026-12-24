@@ -501,14 +501,48 @@ class MainActivity:Screen() {
 
         var sorted=emptyList<Event>()
         var filterV7:((List<Event>)->Unit)?=null
+        var tasks:List<StudyPlan.Task>?=null // read once for a search, not at every letter
+        fun taskHits()=if(query.isBlank()) emptyList() else (tasks ?: StudyPlan.all(listOf(store.inbox())+openEvents()).also { tasks=it }).filter { Lang.finds(it.name,query) || Lang.finds(it.item.note,query) }
+        /** What stands below the list, always last: the tasks a search finds (Q-232), or the next days of the year under a short list (Q-231). */
+        fun soon(again:()->Unit) {
+            for(name in listOf("home_soon","home_task_hits")) list.findViewWithTag<View>(name)?.let(list::removeView)
+            val hits=taskHits()
+            if(hits.isNotEmpty()) list.addView(LinearLayout(this).apply {
+                tag="home_task_hits";orientation=LinearLayout.VERTICAL
+                ReferenceUi.lineSection(this,tr("Việc"),topDp=16f)
+                val rows=ReferenceUi.lineGroup(this)
+                hits.take(8).forEach { task ->
+                    ReferenceUi.lineRow(rows,task.name,listOfNotNull(Countdown.shortDate(task.day),task.time?.format(StudyPlan.CLOCK)).joinToString(" · "),R.drawable.ic_line_check,chevron=true) {
+                        ReferenceUi.hideKeyboard(this@MainActivity);store.find(task.event.id)?.let { showChecklistSheet(it) { tasks=null;again() } }
+                    }
+                }
+            },LinearLayout.LayoutParams(-1,-2))
+            val picks=if(query.isNotEmpty() || store.soonHidden()) emptyList() else HomeSoon.picks(sorted)
+            if(picks.isEmpty()) return
+            fun event(pick:QuickPick)=QuickPicks.applyTo(store.newEvent(),pick)
+            var adding=false
+            list.addView(HomeSoon.view(this,picks,if(isV7 && sorted.size>1) 30f else 6f,
+                hide={ store.hideSoon();list.findViewWithTag<View>("home_soon")?.let { ReferenceUi.collapse(it,again) } },
+                open={ launchingChild=true;startActivity(Intent(this,EventEditorActivity::class.java).putExtra("prefill_event",EventCodec.encode(event(it)).toString())) }) { pick,face ->
+                    if(adding) return@view
+                    adding=true
+                    HomeSoon.done(face)
+                    val saved=store.save(event(pick))
+                    CalendarSync.syncSingleEvent(this,saved.id);eventsChanged("Thêm ngày lễ")
+                    // Long enough to see the tick, then the day takes its place in the list.
+                    list.postDelayed({ if(!isDestroyed && !isFinishing) ReferenceUi.melt(this,again) },if(ReferenceUi.duration()==0L) 0L else 220L)
+                },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(16) })
+        }
         fun populate(reload:Boolean=false) {
             openRow?.close(false);openRow=null
             if(reload) {
                 val saved=store.events()
                 val all=saved.filterNot(store::isArchived)
                 settingsSample=all.firstOrNull() ?: saved.firstOrNull()
-                sorted=if(store.sortByName()) all.sortedBy { it.title.lowercase(java.util.Locale.ROOT) } else Countdown.sorted(all)
-                filterV7=null
+                sorted=if(store.sortByName()) all.sortedBy { it.title.lowercase(java.util.Locale.ROOT) } else Countdown.sorted(all).let { list ->
+                    list.firstOrNull(::isPinned)?.let { first -> listOf(first)+(list-first) } ?: list
+                }
+                filterV7=null;tasks=null
             }
             val events=if(query.isEmpty()) sorted else sorted.filter {
                 listOf(it.title,it.notes,it.location).any { field -> Lang.finds(field,query) }
@@ -516,6 +550,7 @@ class MainActivity:Screen() {
             if(isV7 && events.isNotEmpty() && filterV7!=null) {
                 if(list.getChildAt(0)?.tag !in setOf("v7_hero_card","v7_upcoming_list")) list.removeAllViews()
                 filterV7!!(events)
+                soon { populate(reload=true) }
                 return
             }
             list.removeAllViews()
@@ -538,7 +573,7 @@ class MainActivity:Screen() {
                         startActivity(Intent(this,EventEditorActivity::class.java).putExtra("prefill_event",prefill))
                     }.apply { tag="home_quick_add_row" }
                 } else if(query.isNotBlank()) {
-                    ReferenceUi.lineGroup(list).addView(text(tr("Không có sự kiện nào khớp."),14f,muted).apply { tag="home_no_match";setPadding(dp(18),dp(16),dp(18),dp(16)) })
+                    if(taskHits().isEmpty()) ReferenceUi.lineGroup(list).addView(text(tr("Không có sự kiện nào khớp."),14f,muted).apply { tag="home_no_match";setPadding(dp(18),dp(16),dp(18),dp(16)) })
                 } else if(isDawn) {
                     val empty=LinearLayout(this).apply {
                         orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_HORIZONTAL
@@ -550,7 +585,7 @@ class MainActivity:Screen() {
                     })
                     list.addView(empty,LinearLayout.LayoutParams(-1,-2))
                 } else {
-                    list.addView(text(tr("Chưa có sự kiện. Chạm + để thêm."),14f,muted).apply { setPadding(dp(20),dp(22),dp(20),dp(22)) })
+                    list.addView(text(tr("Chưa có sự kiện. Chạm + để thêm."),14f,muted).apply { setPadding(dp(if(isV7) 6 else 20),dp(22),dp(20),dp(22)) })
                 }
             } else if(isV7) {
                 list.foreground=null
@@ -584,6 +619,7 @@ class MainActivity:Screen() {
                     }
                 }
             }
+            soon { populate(reload=true) }
         }
         fun build(index:Int):View = when(index) {
             TabBar.TASKS -> tasksPage()
@@ -1007,10 +1043,13 @@ class MainActivity:Screen() {
             onTap={ editor(e.id) })
         return swipe
     }
+    /** Holding its place at the top until its day has passed. */
+    private fun isPinned(e:Event)=e.pinned && !Countdown.occurrence(e).past
     private fun showStampMenu(anchor:View,e:Event,changed:()->Unit) {
         ReferenceUi.press(anchor);ReferenceUi.hideKeyboard(this)
         val items=mutableListOf<ReferenceUi.Action>()
         items.add(ReferenceUi.Action(tr("Việc cần làm"),ReferenceUi.TEXT) { showChecklistSheet(e,changed=changed) })
+        if(!store.sortByName() && !Countdown.occurrence(e).past) items.add(ReferenceUi.Action(tr(if(e.pinned) "Bỏ ghim" else "Ghim lên đầu"),ReferenceUi.TEXT) { store.pin(e.id,!e.pinned);changed() })
         if(e.location.isNotBlank()) items.add(ReferenceUi.Action(tr("Mở bản đồ"),ReferenceUi.TEXT) { MapsLink.open(this,e.location) })
         items.add(ReferenceUi.Action(tr("Chia sẻ"),ReferenceUi.TEXT) { EventShare.show(this,e) })
         items.add(ReferenceUi.Action(tr("Lưu trữ"),ReferenceUi.TEXT) { store.archive(e,true);CalendarSync.syncSingleEvent(this,e.id);eventsChanged("Lưu trữ");changed() })
@@ -1032,7 +1071,10 @@ class MainActivity:Screen() {
             TaskSheet.page(this,body,listOf(store.inbox())+openEvents(),{ event,item,next ->
                 store.find(event.id)?.let { fresh ->
                     val list=fresh.checklist.toMutableList();val at=list.indexOf(item)
-                    if(at>=0) { if(next==null) list.removeAt(at) else list[at]=next;saveTasks(fresh,StudyPlan.sorted(list,Countdown.occurrence(fresh).date)) }
+                    if(at>=0) {
+                        val now=if(next!=null && next.done!=item.done) StudyPlan.tick(fresh,at,next.done) else list.apply { if(next==null) removeAt(at) else set(at,next) }
+                        saveTasks(fresh,StudyPlan.sorted(now,Countdown.occurrence(fresh).date))
+                    }
                 }
                 // A tick stays where it is, struck through, until you come back to this page.
                 if(next==null || next.done==item.done) { fill();if(next!=null && StudyPlan.time(next)!=null) askNotifications() }
@@ -1213,8 +1255,12 @@ class MainActivity:Screen() {
             val now=store.defaults()
             fun set(next:Event) { store.setDefaults(next);render() }
             val alerts=ReferenceUi.lineGroup(body)
-            ReferenceUi.lineToggle(alerts,tr("Thông báo"),now.notify,R.drawable.ic_line_bell) { store.setDefaults(store.defaults().copy(notify=it)) }
-            ReferenceUi.lineRow(alerts,tr("Nhắc trước"),Sheets.remindersName(now.reminders),R.drawable.ic_line_clock) { Sheets.reminders(this,null,now.reminders) { set(store.defaults().copy(reminders=it)) } }.tag="defaults_reminders"
+            val shells=Shells()
+            val before=lineAfter(alerts,shells) {
+                ReferenceUi.lineToggle(alerts,tr("Thông báo"),now.notify,R.drawable.ic_line_bell) { on -> store.setDefaults(store.defaults().copy(notify=on));it(on) }
+                ReferenceUi.lineRow(alerts,tr("Nhắc trước"),Sheets.remindersName(now),R.drawable.ic_line_clock) { Sheets.reminders(this,null,now.reminders,now.remindAt) { chosen,at -> set(store.defaults().copy(reminders=chosen,remindAt=at)) } }
+            }
+            before.tag="defaults_reminders";shells.set(before,now.notify);shells.settle(false)
             val counting=ReferenceUi.lineGroup(body).apply { (layoutParams as LinearLayout.LayoutParams).topMargin=dp(18) }
             ReferenceUi.lineRow(counting,tr("Cách đếm"),Sheets.countingName(now),R.drawable.ic_line_wstyle) {
                 Sheets.counting(this,now.copy(title="",date=LocalDate.now().plusDays(44)),Event(0,"",LocalDate.now())) { made -> set(store.defaults().copy(display=made.display,units=made.units,showDate=made.showDate,dateStyle=made.dateStyle)) }
@@ -1231,6 +1277,12 @@ class MainActivity:Screen() {
             }.apply { tag="defaults_reset" },LinearLayout.LayoutParams(-1,dp(48)))
         }
         render()
+    }
+    /** Builds a switch and the row that only means something while it is on; the row folds with it. */
+    private fun lineAfter(group:LinearLayout,shells:Shells,build:((Boolean)->Unit)->LineRow):LineRow {
+        lateinit var row:LineRow
+        row=build { on -> shells.set(row,on);shells.settle(true) }
+        shells.wrap(row);return row
     }
     private fun afterMenu(anchor:View,current:AfterPolicy,onPick:(AfterPolicy)->Unit)=ReferenceUi.choiceMenu(this,anchor,AfterPolicy.entries.map { policy ->
         ReferenceUi.ChoiceMenuItem(policy.label,policy==current,"after_opt_${policy.name}") {

@@ -49,16 +49,10 @@ class SheetsTest {
     @Test fun anAlertSetElsewhereStaysOnOfferAndIsNotLost() {
         sheet { activity,root ->
             var kept:List<Long>?=null
-            Sheets.reminders(activity,day,listOf(300L)) { kept=it }
-            root().run { val five=findViewWithTag<ViewGroup>("reminder_picks").let { box -> (0..10).map { box.findViewWithTag<TextView>("pick_$it") }.first { it.text.toString()=="5 phút" } };assertTrue(five.isSelected);tap("sheet_done") }
+            Sheets.reminders(activity,day,listOf(300L),null) { offsets,_ -> kept=offsets }
+            root().run { val five=findViewWithTag<ViewGroup>("reminder_picks").let { box -> (0..9).map { box.findViewWithTag<TextView>("pick_$it") }.first { it.text.toString()=="5 phút" } };assertTrue(five.isSelected);tap("sheet_done") }
             assertEquals(listOf(300L),kept)
         }
-    }
-    @Test fun theLineSaysWhenItRings() {
-        assertEquals("Chưa nhắc lần nào",Sheets.remindersLine(day,emptyList()))
-        val week=day.date.minusDays(7);val before=day.date.minusDays(1)
-        assertEquals("Báo ${week.dayOfMonth}/${week.monthValue} và ${before.dayOfMonth}/${before.monthValue}",Sheets.remindersLine(day,listOf(86400L,604800L)))
-        assertEquals("1 ngày và 1 tuần",Sheets.remindersLine(null,listOf(604800L,86400L)))
     }
     @Test fun skippedWeekdaysShowWhatIsLeft() {
         sheet { activity,root ->

@@ -85,7 +85,7 @@ internal object TaskWidget {
         val at=event.checklist.indexOfFirst { it.text==text && it.done!=done }
         if(at>=0) {
             synchronized(fresh) { if(done) fresh[id to text]=SystemClock.elapsedRealtime()+STAYS else fresh.remove(id to text) }
-            store.save(event.copy(checklist=event.checklist.mapIndexed { i,item -> if(i==at) item.copy(done=done) else item }))
+            store.save(event.copy(checklist=StudyPlan.sorted(StudyPlan.tick(event,at,done),Countdown.occurrence(event).date)))
             if(id!=Event.INBOX) CalendarSync.syncSingleEvent(context,id)
         }
         WidgetEngine.paint {
