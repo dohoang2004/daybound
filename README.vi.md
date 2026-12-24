@@ -70,7 +70,7 @@ Vào thẻ **Việc**, chạm **+** rồi gõ. Việc này là **việc riêng**
 1. Thẻ **Widget** → **Thêm widget**, hoặc giữ chỗ trống ngoài màn hình chính → **Tiện ích** → **Daybound**.
 2. Tám cỡ từ 2×1 đến 4×4, cộng widget **Việc cần làm** tích xong ngay ngoài màn hình chính.
 3. Chạm một widget trong thẻ **Widget** để đổi nền (Đêm, Ngày, Mưa, Legacy…), bố cục, chọn sự kiện.
-4. **Kính lỏng:** gạt công tắc để hình nền máy lộ qua widget, chọn 25, 50, 75 hoặc 100 %. Chữ và số vẫn nét.
+4. **Kính lỏng:** chọn 25, 50, 75 hoặc 100 % để hình nền máy lộ qua widget, hoặc Tắt. Chữ và số vẫn nét.
 
 ### 4. Cài đặt và các tính năng khác
 
@@ -88,7 +88,7 @@ Vào thẻ **Việc**, chạm **+** rồi gõ. Việc này là **việc riêng**
 - **Ngày phép:** còn mấy ngày, nhắc trước khi hết hạn.
 - **Chia sẻ:** ảnh tem, ảnh động GIF, Story, mã QR.
 - **Đồng bộ lịch:** hai chiều với app Lịch của máy.
-- **Nhập và sao lưu:** một tệp chứa mọi sự kiện, việc và ảnh. Nên lưu trước khi đổi máy.
+- **Dữ liệu:** một tệp chứa mọi sự kiện, việc và ảnh. Nên lưu trước khi đổi máy.
 
 ## Cách đếm ngày
 
@@ -108,7 +108,15 @@ App chỉ hỏi khi bạn dùng tới, từ chối thì phần còn lại vẫn 
 | Vị trí gần đúng | Thời tiết. Có thể chọn thành phố thay thế |
 | Mạng | Thời tiết (khi bạn bật): gửi vị trí làm tròn khoảng 11 km. Báo có bản mới (tắt được): mỗi tuần hỏi GitHub một lần, không gửi gì về bạn |
 
-Bản sao lưu tự động do Android gửi vào tài khoản Google của máy, không qua máy chủ nào của Daybound. Tắt ở **Cài đặt → Nhập và sao lưu**; lần sao lưu kế tiếp sẽ thay bản cũ bằng một tệp rỗng.
+Bản sao lưu tự động do Android gửi vào tài khoản Google của máy, không qua máy chủ nào của Daybound. Tắt ở **Cài đặt → Dữ liệu**; lần sao lưu kế tiếp sẽ thay bản cũ bằng một tệp rỗng.
+
+## Có gì mới ở 0.2.4
+
+- Bảng chọn là tấm kính trong, nổi trên trang: thấy ngay kết quả rồi mới chọn. Bảng màu mới có 32 màu và hai thanh trượt.
+- App, bốn trang chính và widget cùng một kiểu: cùng bầu trời, cùng nét số mảnh, sáu cỡ chữ.
+- Cài đặt gọn hơn: mỗi hàng một nút, mỗi thứ một tên. Ngày phép, Lưu trữ và Ô thêm nhanh chuyển sang **Khám phá tính năng**.
+- Vuốt ngang một dòng: ba nút tròn nở ra theo ngón tay, vẫn đọc được đang sửa mục nào.
+- Lỡ vuốt ra khỏi cài đặt widget không còn mất thay đổi.
 
 ## Có gì mới ở 0.2.3
 
@@ -118,7 +126,7 @@ Bản sao lưu tự động do Android gửi vào tài khoản Google của máy
 
 - Tự sao lưu: đổi máy hay cài lại, sự kiện và ảnh tự về.
 - Xem theo tháng, có ngày âm: nút **…** ở trang Sự kiện.
-- Đếm cả ngày đầu, cho "ngày thứ 100 bên nhau": **Sau khi đến hạn → Đếm cả ngày đầu**.
+- Đếm cả ngày đầu, cho "ngày thứ 100 bên nhau": **Sau ngày đó → Đếm cả ngày đầu**.
 - Nút **Kỳ thi** có sẵn ngày thi tốt nghiệp THPT 2027 (dự kiến), vào lớp 10 và kế hoạch ôn.
 - Chọn cỡ widget bằng hình: nút **+** ở trang Widget.
 - Báo khi có bản mới. Màn chào hỏi cho người mới cài. Nền Mưa để yên không còn tốn pin.

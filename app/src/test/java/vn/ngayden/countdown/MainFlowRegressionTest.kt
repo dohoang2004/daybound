@@ -86,10 +86,16 @@ class MainFlowRegressionTest {
             val x=row.width-40f
             touch(row,MotionEvent.ACTION_DOWN,x,40f)
             touch(row,MotionEvent.ACTION_MOVE,x-250f,40f)
-            assertTrue("Event foreground must follow a left drag",foreground.translationX<0f)
+            assertTrue("The buttons follow a left drag",(row as SwipeEventRow).shift>0f)
+            assertEquals("The row itself stays, so its name can be read",0f,foreground.translationX,.01f)
             touch(row,MotionEvent.ACTION_CANCEL,x-250f,40f)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
-            assertEquals(0f,foreground.translationX,.01f)
+            assertEquals(0f,row.shift,.01f)
+            // Q-216: open, the name keeps its place, every button is whole and deleting stands outermost.
+            row.reveal(false);layout(root)
+            val buttons=views(row).filterIsInstance<android.widget.Button>().filter { it.text.isNotEmpty() }
+            assertEquals(listOf("Chia sẻ","Lưu trữ","Xóa"),buttons.map { it.text.toString() })
+            assertTrue(buttons.all { it.alpha==1f && it.scaleX==1f && it.width>0 });assertTrue("At least half of the row is left for the name",row.shift<row.width/2f)
         }
     }
 
@@ -122,7 +128,7 @@ class MainFlowRegressionTest {
             val rows=views(root).filterIsInstance<SwipeEventRow>()
             rows[0].reveal(false);rows[1].reveal(false)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
-            assertFalse(rows[0].isRevealed);assertEquals(0f,rows[0].foreground.translationX,.01f)
+            assertFalse(rows[0].isRevealed);assertEquals(0f,rows[0].shift,.01f)
             rows[1].foreground.performClick()
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
             assertFalse(rows[1].isRevealed)
@@ -261,8 +267,8 @@ class MainFlowRegressionTest {
         Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
             val root=controller.get().window.decorView;layout(root)
             button(root,"Cài đặt").performClick()
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400));button(root,"Cài đặt chung").performClick()
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600));button(root,"Đã lưu trữ").performClick()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400));views(root).first { it.tag=="settings_explore" }.performClick()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600));views(latest().window!!.decorView).first { it.tag=="explore_archive" }.performClick()
             val archive=latest().window!!.decorView;layout(archive)
             val row=views(archive).filterIsInstance<SwipeEventRow>().single { it.foreground.contentDescription==e.title }
             row.reveal(false);button(row,"Khôi phục").performClick()

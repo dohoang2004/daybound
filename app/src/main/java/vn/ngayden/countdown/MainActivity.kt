@@ -1,6 +1,7 @@
 package vn.ngayden.countdown
 
 import android.Manifest
+import android.annotation.TargetApi
 import android.app.*
 import android.appwidget.AppWidgetManager
 import android.content.*
@@ -327,17 +328,16 @@ class MainActivity:Screen() {
         val headerRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL;gravity=Gravity.BOTTOM;setPadding(dp(6),0,dp(6),0) }
         val titleColor=if(magLightPaper) ReferenceUi.MAGAZINE_INK else ReferenceUi.TEXT
         val dateColor=if(magLightPaper) ReferenceUi.MAGAZINE_MUTED else ReferenceUi.MUTED
-        val headerTitle=text(tr("Sự kiện"),if(isMagazine) 36f else 32f,titleColor,bold=true).apply {
+        val headerTitle=text(tr("Sự kiện"),32f,titleColor,bold=true).apply {
             if(isMagazine) typeface=ReferenceUi.SERIF_BOLD
             maxLines=1;ellipsize=TextUtils.TruncateAt.END
         }
-        val headerDate=text(Countdown.todayHeaderDate(),if(isMagazine) 11.5f else 13f,dateColor).apply {
+        val headerDate=text(Countdown.todayHeaderDate(),12f,dateColor).apply {
             if(isMagazine) { isAllCaps=true;letterSpacing=0.10f }
             maxLines=1;setPadding(dp(8),0,0,dp(4))
         }
         if(isV7) {
             headerTitle.setTextColor(Color.WHITE)
-            headerTitle.textSize=28f
             headerTitle.setShadowLayer(dp(12).toFloat(),0f,dp(1).toFloat(),0x40000000)
             top.addView(headerTitle,0,LinearLayout.LayoutParams(0,-2,1f))
         } else {
@@ -413,7 +413,7 @@ class MainActivity:Screen() {
             magLightPaper -> ReferenceUi.MAGAZINE_MUTED
             else -> ReferenceUi.MUTED
         }),LinearLayout.LayoutParams(dp(18),dp(18)).apply { marginEnd=dp(10) })
-        val search=field(query,tr("Tìm sự kiện")).apply { tag="home_search_input";background=null;setPadding(0,0,0,0);textSize=if(isV7) 14f else 15f;imeOptions=EditorInfo.IME_ACTION_SEARCH }
+        val search=field(query,tr("Tìm sự kiện")).apply { tag="home_search_input";background=null;setPadding(0,0,0,0);textSize=14f;imeOptions=EditorInfo.IME_ACTION_SEARCH }
         searchPill.addView(search,LinearLayout.LayoutParams(0,-1,1f))
         if(isV7) LiquidGlass.touch(searchPill,search)
         searchPill.setOnClickListener {
@@ -696,10 +696,9 @@ class MainActivity:Screen() {
         val starXs=floatArrayOf(14f,19f,16f,12f,15f)
         var rowIndex=0
         groups.forEachIndexed { gIdx,(groupTitle,items) ->
-            val header=text(groupTitle,11.5f,labelColor).apply {
+            val header=text(groupTitle,12f,labelColor).apply {
                 tag="v7_group_header"
-                typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
-                isAllCaps=true;letterSpacing=0.18f;maxLines=1
+                with(ReferenceUi) { caption() };maxLines=1
                 setPadding(dp(30),dp(if(gIdx==0) 16 else 12),dp(6),dp(4))
             }
             val rows=items.map { e ->
@@ -782,7 +781,7 @@ class MainActivity:Screen() {
         row.addView(V7StarGlyphView(this,starColor,starXDp).apply { tag="v7_star_${e.id}" },LinearLayout.LayoutParams(dp(30),dp(36)))
 
         val middle=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
-        middle.addView(text(e.title,15.5f,ReferenceUi.TEXT).apply {
+        middle.addView(text(e.title,16f,ReferenceUi.TEXT).apply {
             typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
             maxLines=2;ellipsize=TextUtils.TruncateAt.END;setLineSpacing(dp(2).toFloat(),1f)
             if(Build.VERSION.SDK_INT>=29) breakStrategy=android.graphics.text.LineBreaker.BREAK_STRATEGY_HIGH_QUALITY
@@ -804,7 +803,7 @@ class MainActivity:Screen() {
 
         val (numText,unitText,isToday)=count
         val counter=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL;gravity=Gravity.BOTTOM or Gravity.END;isBaselineAligned=false }
-        counter.addView(text(numText,if(isToday) 14f else 26f,ReferenceUi.TEXT).apply {
+        counter.addView(text(numText,if(isToday) 14f else 28f,ReferenceUi.TEXT).apply {
             typeface=if(isToday) Typeface.create("sans-serif-medium",Typeface.NORMAL) else if(isLight) DawnArt.lightTypeface else DawnArt.thinNumberTypeface
             fontFeatureSettings="tnum";letterSpacing=-0.025f;maxLines=1;gravity=Gravity.END
             if(!isToday) minWidth=dp(40)
@@ -820,9 +819,9 @@ class MainActivity:Screen() {
         lateinit var swipe:SwipeEventRow
         val gone={ ReferenceUi.collapse(swipe,changed) }
         val actions=listOf(
-            SwipeEventRow.Action(tr("Xóa"),"delete",Color.rgb(235,49,58)) { confirmDelete(e,false,gone) },
-            SwipeEventRow.Action(tr("Chia sẻ"),"share",Color.rgb(239,128,32)) { ReferenceUi.hideKeyboard(this);EventShare.show(this,e) },
-            SwipeEventRow.Action(tr("Lưu trữ"),"archive",Color.rgb(65,96,146)) { store.archive(e,true);CalendarSync.syncSingleEvent(this,e.id);eventsChanged("Lưu trữ");gone() }
+            SwipeEventRow.Action(tr("Xóa"),"delete") { confirmDelete(e,false,gone) },
+            SwipeEventRow.Action(tr("Chia sẻ"),"share") { ReferenceUi.hideKeyboard(this);EventShare.show(this,e) },
+            SwipeEventRow.Action(tr("Lưu trữ"),"archive") { store.archive(e,true);CalendarSync.syncSingleEvent(this,e.id);eventsChanged("Lưu trữ");gone() }
         )
         swipe=SwipeEventRow(this,row,actions,Color.TRANSPARENT,Color.TRANSPARENT,
             onOpen={ current -> if(openRow!==current) openRow?.close();openRow=current;ReferenceUi.hideKeyboard(this) },
@@ -855,9 +854,9 @@ class MainActivity:Screen() {
         lateinit var swipe:SwipeEventRow
         val gone={ ReferenceUi.collapse(swipe,changed) }
         val actions=listOf(
-            SwipeEventRow.Action(tr("Xóa"),"delete",Color.rgb(235,49,58)) { confirmDelete(e,false,gone) },
-            SwipeEventRow.Action(tr("Chia sẻ"),"share",Color.rgb(239,128,32)) { ReferenceUi.hideKeyboard(this);EventShare.show(this,e) },
-            SwipeEventRow.Action(tr("Lưu trữ"),"archive",Color.rgb(65,96,146)) { store.archive(e,true);CalendarSync.syncSingleEvent(this,e.id);eventsChanged("Lưu trữ");gone() }
+            SwipeEventRow.Action(tr("Xóa"),"delete") { confirmDelete(e,false,gone) },
+            SwipeEventRow.Action(tr("Chia sẻ"),"share") { ReferenceUi.hideKeyboard(this);EventShare.show(this,e) },
+            SwipeEventRow.Action(tr("Lưu trữ"),"archive") { store.archive(e,true);CalendarSync.syncSingleEvent(this,e.id);eventsChanged("Lưu trữ");gone() }
         )
         swipe=SwipeEventRow(this,holder,actions,Color.TRANSPARENT,Color.TRANSPARENT,
             onOpen={ current -> if(openRow!==current) openRow?.close();openRow=current;ReferenceUi.hideKeyboard(this) },
@@ -920,9 +919,9 @@ class MainActivity:Screen() {
         lateinit var swipe:SwipeEventRow
         val gone={ ReferenceUi.collapse(swipe,changed) }
         val actions=listOf(
-            SwipeEventRow.Action(tr("Xóa"),"delete",Color.rgb(235,49,58)) { confirmDelete(e,false,gone) },
-            SwipeEventRow.Action(tr("Chia sẻ"),"share",Color.rgb(239,128,32)) { ReferenceUi.hideKeyboard(this);EventShare.show(this,e) },
-            SwipeEventRow.Action(tr("Lưu trữ"),"archive",Color.rgb(65,96,146)) { store.archive(e,true);CalendarSync.syncSingleEvent(this,e.id);eventsChanged("Lưu trữ");gone() }
+            SwipeEventRow.Action(tr("Xóa"),"delete") { confirmDelete(e,false,gone) },
+            SwipeEventRow.Action(tr("Chia sẻ"),"share") { ReferenceUi.hideKeyboard(this);EventShare.show(this,e) },
+            SwipeEventRow.Action(tr("Lưu trữ"),"archive") { store.archive(e,true);CalendarSync.syncSingleEvent(this,e.id);eventsChanged("Lưu trữ");gone() }
         )
         swipe=SwipeEventRow(this,row,actions,rowSurface,Color.TRANSPARENT,
             onOpen={ current -> if(openRow!==current) openRow?.close();openRow=current;ReferenceUi.hideKeyboard(this) },
@@ -991,7 +990,7 @@ class MainActivity:Screen() {
             typeface=ReferenceUi.NUM_TYPEFACE;fontFeatureSettings="tnum";maxLines=1;gravity=Gravity.END
         })
         if(unitText.isNotBlank()) {
-            right.addView(text(unitText,11f,muted).apply { maxLines=1;ellipsize=TextUtils.TruncateAt.END;gravity=Gravity.END },
+            right.addView(text(unitText,12f,muted).apply { maxLines=1;ellipsize=TextUtils.TruncateAt.END;gravity=Gravity.END },
                 LinearLayout.LayoutParams(-2,-2).apply { topMargin=dp(2) })
         }
         row.addView(right,LinearLayout.LayoutParams(-2,-2))
@@ -999,9 +998,9 @@ class MainActivity:Screen() {
         lateinit var swipe:SwipeEventRow
         val gone={ ReferenceUi.collapse(swipe,changed) }
         val actions=listOf(
-            SwipeEventRow.Action(tr("Xóa"),"delete",Color.rgb(235,49,58)) { confirmDelete(e,false,gone) },
-            SwipeEventRow.Action(tr("Chia sẻ"),"share",Color.rgb(239,128,32)) { ReferenceUi.hideKeyboard(this);EventShare.show(this,e) },
-            SwipeEventRow.Action(tr("Lưu trữ"),"archive",Color.rgb(65,96,146)) { store.archive(e,true);CalendarSync.syncSingleEvent(this,e.id);eventsChanged("Lưu trữ");gone() }
+            SwipeEventRow.Action(tr("Xóa"),"delete") { confirmDelete(e,false,gone) },
+            SwipeEventRow.Action(tr("Chia sẻ"),"share") { ReferenceUi.hideKeyboard(this);EventShare.show(this,e) },
+            SwipeEventRow.Action(tr("Lưu trữ"),"archive") { store.archive(e,true);CalendarSync.syncSingleEvent(this,e.id);eventsChanged("Lưu trữ");gone() }
         )
         swipe=SwipeEventRow(this,row,actions,surface,Color.TRANSPARENT,
             onOpen={ current -> if(openRow!==current) openRow?.close();openRow=current;ReferenceUi.hideKeyboard(this) },
@@ -1083,15 +1082,15 @@ class MainActivity:Screen() {
         val numText:String;val unitText:String;val numSp:Float
         when {
             rawDays==0L -> { numText=tr(e.todayMessage.ifBlank { "Hôm nay" });unitText="";numSp=16f }
-            occ.past && e.after==AfterPolicy.ZERO -> { numText="0";unitText=tr("Đã đến hạn");numSp=30f }
-            occ.past -> { numText=absDays.toString();unitText="${Countdown.dayUnit(e,absDays)} ${tr("đã qua")}";numSp=30f }
-            else -> { numText=absDays.toString();unitText=Countdown.dayUnit(e,absDays);numSp=30f }
+            occ.past && e.after==AfterPolicy.ZERO -> { numText="0";unitText=tr("Đã đến hạn");numSp=28f }
+            occ.past -> { numText=absDays.toString();unitText="${Countdown.dayUnit(e,absDays)} ${tr("đã qua")}";numSp=28f }
+            else -> { numText=absDays.toString();unitText=Countdown.dayUnit(e,absDays);numSp=28f }
         }
         right.addView(text(numText,numSp,rowInk).apply {
             typeface=ReferenceUi.NUM_TYPEFACE;fontFeatureSettings="tnum";maxLines=1;gravity=Gravity.END
         })
         if(unitText.isNotBlank()) {
-            right.addView(text(unitText,11f,muted).apply { maxLines=1;ellipsize=TextUtils.TruncateAt.END;gravity=Gravity.END },
+            right.addView(text(unitText,12f,muted).apply { maxLines=1;ellipsize=TextUtils.TruncateAt.END;gravity=Gravity.END },
                 LinearLayout.LayoutParams(-2,-2).apply { topMargin=dp(2) })
         }
         row.addView(right,LinearLayout.LayoutParams(-2,-2))
@@ -1099,9 +1098,9 @@ class MainActivity:Screen() {
         lateinit var swipe:SwipeEventRow
         val gone={ ReferenceUi.collapse(swipe,changed) }
         val actions=listOf(
-            SwipeEventRow.Action(tr("Xóa"),"delete",Color.rgb(235,49,58)) { confirmDelete(e,false,gone) },
-            SwipeEventRow.Action(tr("Chia sẻ"),"share",Color.rgb(239,128,32)) { ReferenceUi.hideKeyboard(this);EventShare.show(this,e) },
-            SwipeEventRow.Action(tr("Lưu trữ"),"archive",Color.rgb(65,96,146)) { store.archive(e,true);CalendarSync.syncSingleEvent(this,e.id);eventsChanged("Lưu trữ");gone() }
+            SwipeEventRow.Action(tr("Xóa"),"delete") { confirmDelete(e,false,gone) },
+            SwipeEventRow.Action(tr("Chia sẻ"),"share") { ReferenceUi.hideKeyboard(this);EventShare.show(this,e) },
+            SwipeEventRow.Action(tr("Lưu trữ"),"archive") { store.archive(e,true);CalendarSync.syncSingleEvent(this,e.id);eventsChanged("Lưu trữ");gone() }
         )
         val surface=ReferenceUi.BACKGROUND
         swipe=SwipeEventRow(this,row,actions,surface,Color.TRANSPARENT,
@@ -1109,30 +1108,32 @@ class MainActivity:Screen() {
             onTap={ editor(e.id) })
         return swipe
     }
-    private fun eventRow(e:Event,archived:Boolean,changed:()->Unit):SwipeEventRow {
+    /** A row of the archive. */
+    private fun eventRow(e:Event,changed:()->Unit):SwipeEventRow {
         val row=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(16),dp(14),dp(15),dp(14));contentDescription=e.title }
         val labels=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
-        labels.addView(text(e.title,17f,bold=true).apply {
+        labels.addView(text(e.title,16f).apply {
+            typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
             maxLines=3;ellipsize=TextUtils.TruncateAt.END;setLineSpacing(dp(2).toFloat(),1f)
             if(Build.VERSION.SDK_INT>=29) breakStrategy=android.graphics.text.LineBreaker.BREAK_STRATEGY_HIGH_QUALITY
         })
         if(e.showDate) {
-            labels.space(5)
+            labels.space(2)
             val date=Countdown.displayDate(e)
-            labels.addView(text((e.time?.let { it.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))+" " } ?: "")+date,14f,muted))
+            labels.addView(text((e.time?.let { it.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))+" " } ?: "")+date,12f,muted))
         }
         row.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
         val count=Countdown.counter(e,seconds=false)
         val counterBox=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;gravity=Gravity.END }
-        val numberView=text(count.number,if(ReferenceUi.theme==AppTheme.DAWN) 24f else 21f,ReferenceUi.TEXT,bold=ReferenceUi.theme!=AppTheme.DAWN).apply {
+        val numberView=text(count.number,28f,ReferenceUi.TEXT).apply {
             fontFeatureSettings="tnum";maxLines=1;gravity=Gravity.END
-            if(ReferenceUi.theme==AppTheme.DAWN) typeface=DawnArt.thinNumberTypeface
+            typeface=if(ReferenceUi.theme==AppTheme.LIGHT) DawnArt.lightTypeface else DawnArt.thinNumberTypeface
             ReferenceUi.applyAccentGradient(this,ReferenceUi.TEXT)
         }
         counterBox.addView(numberView)
         val unitLabel=count.unit.substringBefore(" ·")
         if(unitLabel.isNotBlank()) {
-            counterBox.addView(text(unitLabel,11.5f,muted).apply {
+            counterBox.addView(text(unitLabel,12f,muted).apply {
                 maxLines=1;ellipsize=TextUtils.TruncateAt.END;gravity=Gravity.END
             },LinearLayout.LayoutParams(-2,-2).apply { topMargin=dp(2) })
         }
@@ -1140,15 +1141,14 @@ class MainActivity:Screen() {
         val dotDrawable=if(WidgetRenderer.isDawnPalette(e)) GradientDrawable().apply { shape=GradientDrawable.OVAL;setColor(DawnArt.ACCENT_SOLID) }
             else { val colors=WidgetRenderer.colors(e);WidgetRenderer.gradientDrawable(colors.first,colors.second,e.gradientStyle,oval=true,mid=e.colorMid) }
         row.addView(View(this).apply { background=dotDrawable },LinearLayout.LayoutParams(dp(14),dp(14)).apply { marginStart=dp(10);marginEnd=dp(10) })
-        row.addView(ChevronView(this,Color.rgb(108,108,114)),LinearLayout.LayoutParams(dp(10),dp(14)))
+        row.addView(ChevronView(this,ReferenceUi.LINE_CHEVRON),LinearLayout.LayoutParams(dp(10),dp(14)))
         lateinit var swipe:SwipeEventRow
         val gone={ ReferenceUi.collapse(swipe,changed) }
-        val actions=mutableListOf(SwipeEventRow.Action(tr("Xóa"),"delete",Color.rgb(235,49,58)) { confirmDelete(e,archived,gone) })
-        if(!archived) actions.add(SwipeEventRow.Action(tr("Chia sẻ"),"share",Color.rgb(239,128,32)) { ReferenceUi.hideKeyboard(this);EventShare.show(this,e) })
-        actions.add(SwipeEventRow.Action(if(archived) tr("Khôi phục") else tr("Lưu trữ"),if(archived) "restore" else "archive",Color.rgb(65,96,146)) {
-            store.archive(e,!archived);CalendarSync.syncSingleEvent(this,e.id);eventsChanged(if(archived) "Khôi phục" else "Lưu trữ");gone()
-        })
-        swipe=SwipeEventRow(this,row,actions,if(archived) ReferenceUi.ELEVATED else ReferenceUi.GROUP,Color.TRANSPARENT,
+        val actions=listOf(
+            SwipeEventRow.Action(tr("Xóa"),"delete") { confirmDelete(e,true,gone) },
+            SwipeEventRow.Action(tr("Khôi phục"),"restore") { store.archive(e,false);CalendarSync.syncSingleEvent(this,e.id);eventsChanged("Khôi phục");gone() }
+        )
+        swipe=SwipeEventRow(this,row,actions,Color.TRANSPARENT,Color.TRANSPARENT,
             onOpen={ current -> if(openRow!==current) openRow?.close();openRow=current;ReferenceUi.hideKeyboard(this) },onTap={ editor(e.id) })
         return swipe
     }
@@ -1198,7 +1198,7 @@ class MainActivity:Screen() {
                 val sorted=if(store.sortByName()) events.sortedBy { it.title.lowercase(java.util.Locale.ROOT) } else Countdown.sorted(events)
                 if(sorted.isNotEmpty()) {
                     val group=ReferenceUi.group(body)
-                    sorted.forEachIndexed { i,e -> group.addView(eventRow(e,true) { render();showHome() },LinearLayout.LayoutParams(-1,-2));if(i<sorted.lastIndex) divider(group) }
+                    sorted.forEachIndexed { i,e -> group.addView(eventRow(e) { render();showHome() },LinearLayout.LayoutParams(-1,-2));if(i<sorted.lastIndex) divider(group) }
                 }
                 ReferenceUi.lineNote(body,if(sorted.isEmpty()) tr("Chưa cất sự kiện nào. Ở trang chủ, vuốt một sự kiện sang trái rồi chọn Lưu trữ: sự kiện được giữ lại và ẩn khỏi widget.")
                     else tr("Sự kiện đã lưu trữ được giữ lại và ẩn khỏi widget. Vuốt để khôi phục hoặc xóa."))
@@ -1206,78 +1206,37 @@ class MainActivity:Screen() {
             render()
         }
     }
-    private fun defaultOptions(body:LinearLayout) {
+    /** Q-223: what a new event starts with. The same rows, in the same order, opening the same sheets as in the editor. */
+    private fun showDefaults()=ReferenceUi.sheet(this,tr("Mặc định cho sự kiện mới")) { body,_ ->
         fun render() {
             body.removeAllViews()
-            val defaults=store.defaults()
-            val group=ReferenceUi.lineGroup(body)
-            ReferenceUi.lineRow(group,tr("Nhắc trước"),if(defaults.reminders.isEmpty()) tr("Không") else tr("%s mốc",defaults.reminders.size)) {
-                val offsets=listOf(0L,300L,900L,3600L,86400L,172800L,604800L,2592000L)
-                ReferenceUi.multiChoices(this,tr("Nhắc trước"),listOf(tr("Đúng thời điểm"),tr("5 phút"),tr("15 phút"),tr("1 giờ"),tr("1 ngày"),tr("2 ngày"),tr("1 tuần"),tr("30 ngày")),BooleanArray(offsets.size) { offsets[it] in store.defaults().reminders }) { selected ->
-                    store.setDefaults(store.defaults().copy(reminders=offsets.filterIndexed { i,_ -> selected[i] }));render()
-                }
-            }
-            // Long values: under the title, so neither gets squeezed.
-            ReferenceUi.lineRow(group,tr("Sau khi đến hạn")) {
-                ReferenceUi.choices(this,tr("Sau khi đến hạn"),AfterPolicy.entries.map { it.label },store.defaults().after.ordinal) { i ->
-                    fun applyPolicy() { store.setDefaults(store.defaults().copy(after=AfterPolicy.entries[i]));render() }
-                    if(AfterPolicy.entries[i]==AfterPolicy.DELETE) ReferenceUi.confirm(this,tr("Xóa sau hạn"),tr("Các sự kiện mới dùng mặc định này sẽ tự xóa sau khi đến hạn. Không thể hoàn tác."),tr("Dùng mặc định này"),true) { applyPolicy() } else applyPolicy()
-                }
-            }.subtitle=defaults.after.label
-            ReferenceUi.lineRow(group,tr("Thông điệp ngày đến")) {
-                ReferenceUi.input(this,tr("Thông điệp ngày đến"),store.defaults().todayMessage,tr("Hôm nay")) { value -> store.setDefaults(store.defaults().copy(todayMessage=value.ifBlank { tr("Hôm nay") }.take(40)));render() }
-            }.subtitle=tr(defaults.todayMessage)
-            ReferenceUi.lineRow(group,tr("Điều chỉnh đếm"),if(defaults.excludedWeekdays.isEmpty() && defaults.excludedDates.isEmpty()) tr("Không") else tr("%s thứ · %s ngày",defaults.excludedWeekdays.size,defaults.excludedDates.size)) { showDefaultModifiers { render() } }
-            val selected=defaultUnits(defaults)
-            ReferenceUi.lineRow(group,tr("Đơn vị"),if(defaults.display==DisplayMode.AUTO) DisplayMode.AUTO.label else selected.joinToString(" + ") { it.label }) {
-                ReferenceUi.multiChoices(this,tr("Đơn vị mặc định"),CountUnit.entries.map { it.label.replaceFirstChar(Char::uppercase) },BooleanArray(CountUnit.entries.size) { CountUnit.entries[it] in defaultUnits(store.defaults()) }) { checked ->
-                    val units=CountUnit.entries.filterIndexed { i,_ -> checked[i] }.toSet().ifEmpty { setOf(CountUnit.DAYS) }
-                    store.setDefaults(store.defaults().copy(display=DisplayMode.CUSTOM,units=units));render()
-                }
-            }
-            ReferenceUi.lineRow(group,tr("Định dạng ngày"),defaults.dateStyle.label) {
-                ReferenceUi.choices(this,tr("Định dạng ngày"),DateStyle.entries.map { it.label },store.defaults().dateStyle.ordinal) { i -> store.setDefaults(store.defaults().copy(dateStyle=DateStyle.entries[i]));render() }
-            }
-            val toggles=ReferenceUi.lineGroup(body)
-            ReferenceUi.lineToggle(toggles,tr("Hiển thị ngày"),defaults.showDate) { store.setDefaults(store.defaults().copy(showDate=it)) }
-            ReferenceUi.lineToggle(toggles,tr("Thông báo"),defaults.notify) { store.setDefaults(store.defaults().copy(notify=it)) }
-            ReferenceUi.lineNote(body,tr("Các thay đổi này áp dụng cho sự kiện tạo mới."))
-            ReferenceUi.lineRow(ReferenceUi.lineGroup(body),tr("Đặt lại mặc định"),titleColor=accent) {
-                ReferenceUi.confirm(this,tr("Đặt lại mặc định?"),tr("Sự kiện đang có được giữ nguyên."),tr("Đặt lại"),false) { store.setDefaults(Event(0,tr("Mặc định"),LocalDate.now().plusDays(14)));render() }
-            }
+            val now=store.defaults()
+            fun set(next:Event) { store.setDefaults(next);render() }
+            val alerts=ReferenceUi.lineGroup(body)
+            ReferenceUi.lineToggle(alerts,tr("Thông báo"),now.notify,R.drawable.ic_line_bell) { store.setDefaults(store.defaults().copy(notify=it)) }
+            ReferenceUi.lineRow(alerts,tr("Nhắc trước"),Sheets.remindersName(now.reminders),R.drawable.ic_line_clock) { Sheets.reminders(this,null,now.reminders) { set(store.defaults().copy(reminders=it)) } }.tag="defaults_reminders"
+            val counting=ReferenceUi.lineGroup(body).apply { (layoutParams as LinearLayout.LayoutParams).topMargin=dp(18) }
+            ReferenceUi.lineRow(counting,tr("Cách đếm"),Sheets.countingName(now),R.drawable.ic_line_wstyle) {
+                Sheets.counting(this,now.copy(title="",date=LocalDate.now().plusDays(44)),Event(0,"",LocalDate.now())) { made -> set(store.defaults().copy(display=made.display,units=made.units,showDate=made.showDate,dateStyle=made.dateStyle)) }
+            }.tag="defaults_counting"
+            lateinit var after:LineRow
+            after=ReferenceUi.lineSelectorRow(counting,tr("Sau ngày đó"),now.after.label,R.drawable.ic_line_flag) { afterMenu(after,now.after) { set(store.defaults().copy(after=it)) } }.apply { tag="defaults_after" }
+            ReferenceUi.lineRow(counting,tr("Lời nhắn ngày đến"),tr(now.todayMessage),R.drawable.ic_line_msg) { Sheets.message(this,now.todayMessage) { set(store.defaults().copy(todayMessage=it.ifBlank { "Hôm nay" })) } }.tag="defaults_message"
+            ReferenceUi.lineRow(counting,tr("Bỏ qua ngày"),Sheets.skippingName(now.excludedWeekdays,now.excludedDates),R.drawable.ic_line_cal) {
+                Sheets.skipping(this,null,now.excludedWeekdays,now.excludedDates) { days,dates -> set(store.defaults().copy(excludedWeekdays=days,excludedDates=dates)) }
+            }.tag="defaults_skip"
+            ReferenceUi.note(body,tr("Chỉ áp dụng cho sự kiện tạo từ nay."))
+            body.addView(ReferenceUi.button(this,tr("Đặt lại mặc định"),false) {
+                ReferenceUi.confirm(this,tr("Đặt lại mặc định?"),tr("Sự kiện đang có được giữ nguyên."),tr("Đặt lại"),false) { set(Event(0,tr("Mặc định"),LocalDate.now().plusDays(14))) }
+            }.apply { tag="defaults_reset" },LinearLayout.LayoutParams(-1,dp(48)))
         }
         render()
     }
-    private fun defaultUnits(e:Event):Set<CountUnit> = if(e.units.isNotEmpty()) e.units else when(e.display) {
-        DisplayMode.WEEKS -> setOf(CountUnit.WEEKS,CountUnit.DAYS)
-        DisplayMode.MONTHS -> setOf(CountUnit.MONTHS,CountUnit.DAYS)
-        DisplayMode.YEARS -> setOf(CountUnit.YEARS,CountUnit.MONTHS,CountUnit.DAYS)
-        DisplayMode.LIVE -> setOf(CountUnit.DAYS,CountUnit.HOURS,CountUnit.MINUTES,CountUnit.SECONDS)
-        else -> setOf(CountUnit.DAYS)
-    }
-    private fun showDefaultModifiers(changed:()->Unit) {
-        ReferenceUi.sheet(this,tr("Điều chỉnh đếm")) { body,_ ->
-            fun render() {
-                body.removeAllViews()
-                val defaults=store.defaults()
-                val group=ReferenceUi.group(body)
-                ReferenceUi.row(group,tr("Loại trừ các thứ"),if(defaults.excludedWeekdays.isEmpty()) tr("Không") else tr("%s thứ",defaults.excludedWeekdays.size)) {
-                    ReferenceUi.multiChoices(this,tr("Loại trừ các thứ"),listOf(tr("Thứ Hai"),tr("Thứ Ba"),tr("Thứ Tư"),tr("Thứ Năm"),tr("Thứ Sáu"),tr("Thứ Bảy"),tr("Chủ nhật")),BooleanArray(7) { it+1 in store.defaults().excludedWeekdays }) { selected ->
-                        store.setDefaults(store.defaults().copy(excludedWeekdays=(1..7).filter { selected[it-1] }.toSet()));render();changed()
-                    }
-                }
-                ReferenceUi.help(body,tr("Ngày bị loại trừ không được tính trong số ngày đếm."))
-                val dates=ReferenceUi.group(body)
-                defaults.excludedDates.sorted().forEach { date -> ReferenceUi.row(dates,Countdown.formatDate(date),tr("Xóa"),color=Color.rgb(255,69,58)) {
-                    store.setDefaults(store.defaults().copy(excludedDates=store.defaults().excludedDates-date));render();changed()
-                } }
-                ReferenceUi.row(dates,tr("Thêm ngày"),icon="+",color=accent) {
-                    ReferenceUi.date(this,tr("Loại trừ ngày"),LocalDate.now()) { date -> store.setDefaults(store.defaults().copy(excludedDates=store.defaults().excludedDates+date));render();changed() }
-                }
-            }
-            render()
+    private fun afterMenu(anchor:View,current:AfterPolicy,onPick:(AfterPolicy)->Unit)=ReferenceUi.choiceMenu(this,anchor,AfterPolicy.entries.map { policy ->
+        ReferenceUi.ChoiceMenuItem(policy.label,policy==current,"after_opt_${policy.name}") {
+            if(policy==AfterPolicy.DELETE) ReferenceUi.confirm(this,tr("Tự xoá sự kiện?"),tr("Các sự kiện mới dùng mặc định này sẽ tự xóa sau khi đến hạn. Không thể hoàn tác."),tr("Tự xoá")) { onPick(policy) } else onPick(policy)
         }
-    }
+    })
     private fun requestCalendarImport() {
         ReferenceUi.hideKeyboard(this)
         if(checkSelfPermission(Manifest.permission.READ_CALENDAR)==PackageManager.PERMISSION_GRANTED) importCalendar()
@@ -1395,11 +1354,11 @@ class MainActivity:Screen() {
         thumbHost.addView(thumb,FrameLayout.LayoutParams(-1,-1,Gravity.CENTER))
         row.addView(thumbHost,LinearLayout.LayoutParams(dp(76),dp(58)).apply { marginEnd=dp(14) })
         val labels=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
-        labels.addView(text(title,16f,bold=true).apply { maxLines=1;ellipsize=TextUtils.TruncateAt.END })
+        labels.addView(text(title,16f).apply { typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL);maxLines=1;ellipsize=TextUtils.TruncateAt.END })
         labels.space(3)
-        labels.addView(text(detail,13.5f,muted).apply { maxLines=1;ellipsize=TextUtils.TruncateAt.END })
+        labels.addView(text(detail,12f,muted).apply { maxLines=1;ellipsize=TextUtils.TruncateAt.END })
         row.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
-        row.addView(ChevronView(this,Color.rgb(108,108,114)),LinearLayout.LayoutParams(dp(10),dp(14)).apply { marginStart=dp(10) })
+        row.addView(ChevronView(this,ReferenceUi.LINE_CHEVRON),LinearLayout.LayoutParams(dp(10),dp(14)).apply { marginStart=dp(10) })
         return row
     }
     private fun pinWidget() {
@@ -1424,12 +1383,14 @@ class MainActivity:Screen() {
             section(tr("Thêm trong vài giây"))
             row("sentence",tr("Gõ nhanh một câu"),tr("“họp mai 9h” là xong một sự kiện"),R.drawable.ic_line_text) { quickAdd() }
             row("notes",tr("Từ ghi chú"),tr("Dán danh sách từ Keep, Docs"),R.drawable.ic_line_notes) { NoteImport.paste(this) { eventsChanged("Nhập từ ghi chú") } }
+            if(Build.VERSION.SDK_INT>=33) row("tile",tr("Ô thêm nhanh"),tr("Thêm ngày từ thanh trạng thái"),R.drawable.ic_line_plus) { askTile() }
             row("holidays",tr("Lễ, Tết, ngày giỗ"),tr("Chọn sẵn, tự tính theo âm lịch"),R.drawable.ic_line_moon) { form("editor_quick_holidays") }
             section(tr("Đếm theo cách của bạn"))
             row("month",tr("Theo tháng"),tr("Cả tháng trong một bảng, có ngày âm"),R.drawable.ic_line_cal) { showMonth() }
             row("workdays",tr("Chỉ tính ngày làm việc"),tr("Bỏ thứ Bảy, Chủ nhật và ngày lễ"),R.drawable.ic_line_cal) { form("editor_toggle_workdays") }
             row("milestones",tr("Mốc tròn"),tr("Báo khi đủ 100 ngày, 1 năm"),R.drawable.ic_line_flag) { form("editor_toggle_milestones") }
             row("leave",tr("Ngày phép"),tr("Còn mấy ngày, nhắc trước hạn"),R.drawable.ic_line_sun) { showLeaveSheet {} }
+            row("archive",tr("Đã lưu trữ"),tr("Sự kiện cất đi, ẩn khỏi widget"),R.drawable.ic_line_archive) { showArchive() }
             section(tr("Việc cần làm"))
             row("tasks",tr("Việc riêng, có giờ"),tr("“gọi khách 19:00”, tới giờ là nhắc"),R.drawable.ic_line_check) { page(TabBar.TASKS) }
             row("tasks_widget",tr("Widget Việc cần làm"),tr("Tích xong ngay trên màn hình chính"),R.drawable.ic_line_widgets) { pinTasks() }
@@ -1442,6 +1403,16 @@ class MainActivity:Screen() {
             section(tr("Mang đi nơi khác"))
             row("stamp",tr("Ảnh tem và ảnh động"),tr("PNG, GIF để đăng Story hoặc gửi bạn"),R.drawable.ic_line_image) { EventShare.showStamp(this,next) }
             row("sync",tr("Đồng bộ lịch"),tr("Hai chiều với app Lịch của máy"),R.drawable.ic_line_repeat,store.syncEnabled()) { setting("settings_calendar_sync") }
+        }
+    }
+    @TargetApi(33)
+    private fun askTile() {
+        getSystemService(android.app.StatusBarManager::class.java).requestAddTileService(
+            ComponentName(this,AddEventTileService::class.java),getString(R.string.tile_add_day),
+            android.graphics.drawable.Icon.createWithResource(this,R.drawable.ic_line_plus),mainExecutor
+        ) { result ->
+            if(result==android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED || result==android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED)
+                Toast.makeText(this,tr("Đã có ô Thêm ngày trong Cài đặt nhanh"),Toast.LENGTH_SHORT).show()
         }
     }
     private fun help() {
@@ -1477,11 +1448,11 @@ class MainActivity:Screen() {
             }.apply { tag="settings_widget_bg" }
             // Q-153: one switch for every widget on the home screen, with the same steps as the glass inside the app.
             fun saveGlass() { store.setWidgetGlass(WidgetEngine.active(this).map { it.second });WidgetEngine.refreshSoon(this,"Đổi kính widget");refresh() }
-            glassRow(group,tr("Kính lỏng"),"settings_widget",store.widgetGlass()>0,
-                { tr(LiquidGlass.STEPS.first { it.first==store.widgetGlassStep() }.second) },{ on -> store.chooseWidgetGlass(on);saveGlass() }) { done ->
+            glassRow(group,tr("Kính lỏng"),"settings_widget",{ store.widgetGlass()>0 },
+                { tr(LiquidGlass.STEPS.first { it.first==store.widgetGlassStep() }.second) },{ store.chooseWidgetGlass(false);saveGlass() }) { done ->
                 val theme=settingsWidgetTheme.takeIf { it.poster } ?: WidgetTheme.AUTO
                 LiquidGlass.STEPS.map { (step,name) ->
-                    ReferenceUi.ChoiceMenuItem(tr(name),step==store.widgetGlassStep(),"widget_liquid_$step",preview=ReferenceUi.widgetThemePreview(this,theme,settingsSample,liquid=step)) {
+                    ReferenceUi.ChoiceMenuItem(tr(name),store.widgetGlass()>0 && step==store.widgetGlassStep(),"widget_liquid_$step",preview=ReferenceUi.widgetThemePreview(this,theme,settingsSample,liquid=step)) {
                         store.chooseWidgetGlass(true,step);saveGlass();done()
                     }
                 }
@@ -1539,14 +1510,15 @@ class MainActivity:Screen() {
     private fun settingsPage()=ReferenceUi.page(this,tr("Cài đặt")) { body ->
             body.foreground=IconThread(body)
             val folds=Folds { settingsDoor=it };settingsFolds=folds
+            fun row(title:String,icon:Int)=LineRow(this,title,"",icon).apply { iconView.setColorFilter(ReferenceUi.TEXT);titleView.typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL) }
             fun door(group:LinearLayout,title:String,icon:Int,tag:String,fill:(LinearLayout)->Unit):LineRow {
-                val row=LineRow(this,title,"",icon).apply { this.tag=tag;iconView.setColorFilter(ReferenceUi.TEXT) }
+                val row=row(title,icon).apply { this.tag=tag }
                 group.addView(row,LinearLayout.LayoutParams(-1,-2));folds.add(tag,row,keep=tag=="settings_look",fill=fill);return row
             }
             fun group()=ReferenceUi.lineGroup(body).apply { if(body.childCount>1) (layoutParams as LinearLayout.LayoutParams).topMargin=dp(18) }
             Updates.waiting(this)?.let { version ->
-                group().addView(LineRow(this,tr("Có bản %s",version),"",R.drawable.ic_line_down).apply {
-                    tag="settings_new_version";subtitle=tr("Mở trang tải. Cài đè, dữ liệu giữ nguyên");iconView.setColorFilter(ReferenceUi.TEXT)
+                group().addView(row(tr("Có bản %s",version),R.drawable.ic_line_down).apply {
+                    tag="settings_new_version";subtitle=tr("Mở trang tải. Cài đè, dữ liệu giữ nguyên")
                     setOnClickListener { ReferenceUi.press(this);runCatching { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(Updates.PAGE))) } }
                 },LinearLayout.LayoutParams(-1,-2))
             }
@@ -1558,14 +1530,11 @@ class MainActivity:Screen() {
             door(days,tr("Nhắc nhở"),R.drawable.ic_line_bell,"settings_reminders",::reminderOptions)
             door(days,tr("Đồng bộ lịch"),R.drawable.ic_line_repeat,"settings_calendar_sync",::syncOptions)
             door(days,tr("Thời tiết"),R.drawable.ic_line_cloud,"settings_weather",::weatherOptions)
-            door(group(),tr("Nhập và sao lưu"),R.drawable.ic_line_down,"settings_import_backup",::backupOptions).apply {
-                subtitle=tr("Lịch máy, tệp .ics, bản sao lưu")
-                (iconView.layoutParams as LinearLayout.LayoutParams).apply { gravity=Gravity.CENTER_VERTICAL;topMargin=0 }
-            }
+            door(group(),tr("Dữ liệu"),R.drawable.ic_line_down,"settings_import_backup",::backupOptions)
             door(group(),tr("Cài đặt chung"),R.drawable.ic_line_sliders,"settings_general",::generalOptions)
             // The one row that is a page: it leads out of the settings, to everything else.
-            group().addView(LineRow(this,tr("Khám phá tính năng"),"",R.drawable.ic_line_star).apply {
-                tag="settings_explore";iconView.setColorFilter(ReferenceUi.TEXT);setOnClickListener { ReferenceUi.press(this);explore() }
+            group().addView(row(tr("Khám phá tính năng"),R.drawable.ic_line_star).apply {
+                tag="settings_explore";setOnClickListener { ReferenceUi.press(this);explore() }
             },LinearLayout.LayoutParams(-1,-2))
             if(store.syncMissingNotice()) {
                 store.setSyncMissingNotice(false)
@@ -1585,8 +1554,8 @@ class MainActivity:Screen() {
             }
             val footer=TextView(this).apply {
                 tag="settings_footer_license"
-                text=footText;textSize=12.5f;setTextColor(ReferenceUi.LINE_MUTED);includeFontPadding=false
-                gravity=Gravity.CENTER;minHeight=dp(44);isClickable=true;isFocusable=true
+                text=footText;textSize=12f;setTextColor(ReferenceUi.LINE_MUTED);includeFontPadding=false
+                gravity=Gravity.CENTER;minHeight=dp(48);isClickable=true;isFocusable=true
                 background=ReferenceUi.rowBackground()
                 setPadding(dp(12),dp(10),dp(12),dp(10))
                 setOnClickListener {
@@ -1607,7 +1576,7 @@ class MainActivity:Screen() {
     private fun lookOptions(body:LinearLayout) {
         val byWeather=Weather.theme()!=null
         val currentTheme=store.appTheme()
-        ReferenceUi.lineSection(body,tr("Nền"),topDp=4f)
+        ReferenceUi.lineSection(body,tr("Bầu trời"),topDp=4f)
         val stamps=LinearLayout(this).apply { tag="settings_app_bg";setPadding(dp(16),dp(6),dp(16),dp(4)) }
         ReferenceUi.lineGroup(body).addView(stamps,LinearLayout.LayoutParams(-1,-2))
         for(option in listOf(AppTheme.DAWN,AppTheme.LIGHT,AppTheme.RAIN,AppTheme.SYSTEM)) {
@@ -1626,16 +1595,18 @@ class MainActivity:Screen() {
             }
             if(option!=AppTheme.DAWN) stamps.addView(View(this),LinearLayout.LayoutParams(0,1,1f)) // the outer stamps end where the rows do
             cell.addView(SkyStampView(this,option,on),LinearLayout.LayoutParams(dp(56),dp(68)))
-            cell.addView(text(if(option==AppTheme.SYSTEM) tr("Tự động") else option.label,13f,if(on) ReferenceUi.TEXT else ReferenceUi.LINE_MUTED,bold=on).apply {
-                gravity=Gravity.CENTER;maxLines=1;setAutoSizeTextTypeUniformWithConfiguration(8,13,1,android.util.TypedValue.COMPLEX_UNIT_SP)
+            cell.addView(text(if(option==AppTheme.SYSTEM) tr("Tự động") else option.label,12f,if(on) ReferenceUi.TEXT else ReferenceUi.LINE_MUTED,bold=on).apply {
+                gravity=Gravity.CENTER;maxLines=1;setAutoSizeTextTypeUniformWithConfiguration(8,12,1,android.util.TypedValue.COMPLEX_UNIT_SP)
             },LinearLayout.LayoutParams(-1,dp(20)).apply { topMargin=dp(6) }) // shrinks to its stamp: one line in every language, with large system text too
             stamps.clipChildren=false;stamps.addView(cell,LinearLayout.LayoutParams(dp(56),-2))
         }
         if(byWeather) ReferenceUi.lineNote(body,tr("Đang đổi theo thời tiết. Chọn một nền để giữ nguyên."))
 
         // Q-131: the first dot is the theme's own accent ("Mặc định"); the old Bình minh gradient slot maps to it.
-        ReferenceUi.lineSection(body,tr("Màu nhấn"),topDp=22f)
         val accents=ReferenceUi.ACCENTS
+        fun accentName()=if(ReferenceUi.selectedAccent==ReferenceUi.DAWN_ACCENT_INDEX) tr(if(ReferenceUi.theme==AppTheme.LIGHT) "Mực xanh" else if(ReferenceUi.rain) "Xanh mưa" else "Kem") else accents[ReferenceUi.selectedAccent].first
+        val accentLabel=text(accentName(),12f,ReferenceUi.TEXT).apply { tag="settings_accent_name" }
+        ReferenceUi.lineSection(body,tr("Màu nhấn"),topDp=22f,trailing=accentLabel)
         val dots=LinearLayout(this).apply { tag="settings_accent";setPadding(dp(12),dp(2),dp(12),dp(2)) }
         ReferenceUi.lineGroup(body).addView(dots,LinearLayout.LayoutParams(-1,-2))
         for(index in listOf(ReferenceUi.DAWN_ACCENT_INDEX)+accents.indices.filter { it!=ReferenceUi.DAWN_ACCENT_INDEX }) {
@@ -1649,6 +1620,7 @@ class MainActivity:Screen() {
                     if(isDefault) store.clearAccent() else store.setAccentIndex(index)
                     ReferenceUi.applyTheme(this@MainActivity)
                     for(i in 0 until dots.childCount) dots.getChildAt(i).apply { isSelected=this===it;invalidate() }
+                    accentLabel.text=accentName()
                     WidgetEngine.refreshSoon(this@MainActivity,"Đổi màu nhấn")
                     showHome()
                 }
@@ -1657,12 +1629,12 @@ class MainActivity:Screen() {
 
         val group=ReferenceUi.lineGroup(body).apply { (layoutParams as LinearLayout.LayoutParams).topMargin=dp(6) }
         lateinit var homeStyleRow:LineRow
-        if(LiquidGlass.supported) glassRow(group,tr("Kính lỏng"),"settings_liquid",store.liquidGlass()>0,
+        if(LiquidGlass.supported) glassRow(group,tr("Kính lỏng"),"settings_liquid",{ store.liquidGlass()>0 },
             { tr(LiquidGlass.STEPS.first { it.first==store.liquidGlassStep() }.second) },
-            { on -> store.setLiquidGlass(on);LiquidGlass.update(store.liquidGlass()) }) { changed ->
+            { store.setLiquidGlass(false);LiquidGlass.update(0) }) { changed ->
             LiquidGlass.STEPS.map { (step,name) ->
-                ReferenceUi.ChoiceMenuItem(tr(name),step==store.liquidGlassStep(),"liquid_step_$step",previewView=LiquidGlass.SampleView(this,step)) {
-                    store.setLiquidGlassStep(step);LiquidGlass.update(step);changed()
+                ReferenceUi.ChoiceMenuItem(tr(name),store.liquidGlass()>0 && step==store.liquidGlassStep(),"liquid_step_$step",previewView=LiquidGlass.SampleView(this,step)) {
+                    store.setLiquidGlassStep(step);store.setLiquidGlass(true);LiquidGlass.update(step);changed()
                 }
             }
         }
@@ -1734,7 +1706,7 @@ class MainActivity:Screen() {
         val iconTile=AppAppearance.tile(this,icon)
         lateinit var iconRow:LineRow
         fun nameIcon(index:Int) { iconRow.contentDescription=tr("Biểu tượng ứng dụng")+", "+AppAppearance.labels[index] }
-        iconRow=ReferenceUi.lineSelectorRow(group,tr("Biểu tượng ứng dụng"),icon=R.drawable.ic_line_appicon) {
+        iconRow=ReferenceUi.lineSelectorRow(group,tr("Biểu tượng"),icon=R.drawable.ic_line_appicon) {
             AppAppearance.showIcons(this,iconRow) { index -> iconTile.art=AppAppearance.art(index);nameIcon(index) }
         }.apply {
             tag="settings_app_icon"
@@ -1758,41 +1730,20 @@ class MainActivity:Screen() {
             })
         }.apply { tag="settings_language" }
 
-        Folds().add("defaults",ReferenceUi.lineRow(group,tr("Mặc định cho sự kiện mới"),"",R.drawable.ic_line_star).apply { tag="settings_defaults" },12f,fill=::defaultOptions)
+        ReferenceUi.lineRow(group,tr("Mặc định cho sự kiện mới"),"",R.drawable.ic_line_star) { showDefaults() }.tag="settings_defaults"
 
-        lateinit var leaveRow:LineRow
-        leaveRow=ReferenceUi.lineRow(group,tr("Ngày phép"),LeaveTracker.settingsValue(store.leaveConfig()),R.drawable.ic_line_cal) {
-            showLeaveSheet { leaveRow.value=LeaveTracker.settingsValue(store.leaveConfig()) }
-        }.apply { tag="settings_leave" }
-
-        if(android.os.Build.VERSION.SDK_INT>=33) ReferenceUi.lineRow(group,tr("Ô thêm nhanh"),"",R.drawable.ic_line_plus) {
-            getSystemService(android.app.StatusBarManager::class.java).requestAddTileService(
-                ComponentName(this,AddEventTileService::class.java),getString(R.string.tile_add_day),
-                android.graphics.drawable.Icon.createWithResource(this,R.drawable.ic_line_plus),mainExecutor
-            ) { result ->
-                if(result==android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED || result==android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED)
-                    Toast.makeText(this,tr("Đã có ô Thêm ngày trong Cài đặt nhanh"),Toast.LENGTH_SHORT).show()
-            }
-        }.apply { tag="settings_quick_tile";subtitle=tr("Thêm ngày từ thanh trạng thái") }
         if(Updates.ours(this)) ReferenceUi.lineToggle(group,tr("Báo khi có bản mới"),Updates.on(this),R.drawable.ic_line_down,tr("Hỏi GitHub mỗi tuần một lần")) {
             Updates.set(this,it);if(it) Updates.refresh(this) { if(!isDestroyed && !isFinishing) showHome() }
         }.tag="settings_updates"
 
-        // Nothing archived, no row.
-        val archived=store.events().count { store.isArchived(it) }
-        if(archived>0) ReferenceUi.lineRow(ReferenceUi.lineGroup(body),
-            tr("Đã lưu trữ"),archived.toString(),R.drawable.ic_line_archive) { showArchive() }.tag="settings_archive"
     }
-    /** Q-177: the switch and its level share a line. Off, a tap anywhere turns it on; on, a tap on the line picks the level. */
-    private fun glassRow(parent:LinearLayout,title:String,key:String,checked:Boolean,step:()->String,onSwitch:(Boolean)->Unit,
-        choices:(()->Unit)->List<ReferenceUi.ChoiceMenuItem>):LineRow {
+    /** Q-223: one control for a line; "Tắt" is simply the first of the levels. */
+    private fun glassRow(parent:LinearLayout,title:String,key:String,on:()->Boolean,step:()->String,off:()->Unit,choices:(()->Unit)->List<ReferenceUi.ChoiceMenuItem>):LineRow {
         lateinit var row:LineRow
-        val control=ReferenceUi.rowSwitch(this,checked).apply { tag=key+"_glass";contentDescription=title }
-        fun show() { row.value=if(control.isChecked) step() else "";row.showSelector=control.isChecked }
+        fun show() { row.value=if(on()) step() else tr("Tắt") }
         row=ReferenceUi.lineSelectorRow(parent,title,"",R.drawable.ic_line_glass) {
-            if(control.isChecked) ReferenceUi.choiceMenu(this,row,choices(::show)) else control.toggle()
-        }.apply { tag=key+"_level";addView(control,LinearLayout.LayoutParams(-2,-1).apply { marginStart=dp(10) }) }
-        control.setOnCheckedChangeListener { _,on -> onSwitch(on);show() }
+            ReferenceUi.choiceMenu(this,row,listOf(ReferenceUi.ChoiceMenuItem(tr("Tắt"),!on(),key+"_off") { off();show() })+choices(::show))
+        }.apply { tag=key+"_level" }
         show()
         return row
     }
@@ -1877,9 +1828,9 @@ class MainActivity:Screen() {
                 hour=morningTimeRow(hourBox)
                 val now=Weather.line()?.second
                 val at=Weather.forecast?.let { java.time.Instant.ofEpochMilli(it.fetched).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm dd/MM",Lang.locale)) }
+                ReferenceUi.lineSection(box,tr("Nguồn dữ liệu"),tr("Cập nhật 2 lần mỗi ngày, mỗi lần khoảng 3 KB và lưu sẵn 10 ngày để dùng khi mất mạng. App chỉ gửi vị trí làm tròn khoảng 11 km."))
                 ReferenceUi.lineNote(box,listOfNotNull(now?.let { "$it ("+tr("cập nhật %s",at)+")." },
-                    tr("Cập nhật 2 lần mỗi ngày, mỗi lần khoảng 3 KB và lưu sẵn 10 ngày để dùng khi mất mạng. App chỉ gửi vị trí làm tròn khoảng 11 km."),
-                    tr("Nguồn: Open-Meteo.com (CC BY 4.0).")).joinToString("\n")).tag="weather_note"
+                    tr("Nguồn: Open-Meteo.com (CC BY 4.0).")).joinToString(" ")).tag="weather_note"
             }
         }
         fill()
@@ -1897,6 +1848,15 @@ class MainActivity:Screen() {
     }
     private fun reminderOptions(body:LinearLayout) {
         val group=ReferenceUi.lineGroup(body)
+        lateinit var morning:LineRow
+        fun morningName()=if(store.morningSummary()) store.morningTime().toString() else tr("Tắt")
+        morning=ReferenceUi.lineSelectorRow(group,tr("Tóm tắt buổi sáng"),morningName(),R.drawable.ic_line_sun) {
+            fun set(on:Boolean) { store.setMorningSummary(on);morning.value=morningName();ReminderScheduler.reschedule(this) }
+            fun pickTime()=ReferenceUi.time(this,tr("Tóm tắt buổi sáng"),store.morningTime()) { store.setMorningTime(it);set(true) }
+            ReferenceUi.choiceMenu(this,morning,listOf(ReferenceUi.ChoiceMenuItem(tr("Tắt"),!store.morningSummary(),"morning_off") { set(false) },
+                ReferenceUi.ChoiceMenuItem(tr("Lúc %s",store.morningTime()),store.morningSummary(),"morning_on") { set(true) },
+                ReferenceUi.ChoiceMenuItem(tr("Giờ khác…"),false,"morning_other") { pickTime() }))
+        }.apply { tag="morning_summary";subtitle=tr("Gộp mọi mốc trong ngày thành một thông báo") }
         // On only when the phone allows it too: it used to stay on after "Hủy" and do nothing.
         val allowed=Build.VERSION.SDK_INT<31 || getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
         ReferenceUi.lineToggle(group,tr("Nhắc đúng giờ"),store.preciseReminders() && allowed,R.drawable.ic_line_clock) { enabled ->
@@ -1908,10 +1868,6 @@ class MainActivity:Screen() {
             }
             ReminderScheduler.reschedule(this)
         }
-        ReferenceUi.lineToggle(group,tr("Tóm tắt buổi sáng"),store.morningSummary(),R.drawable.ic_line_sun,tr("Nhiều mốc cùng ngày gộp thành một thông báo, im lặng")) {
-            store.setMorningSummary(it);ReminderScheduler.reschedule(this)
-        }.tag="morning_summary"
-        morningTimeRow(group)
         ReferenceUi.lineRow(group,tr("Thông báo của máy"),"",R.drawable.ic_line_bell) {
             startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,packageName))
         }
@@ -1923,16 +1879,20 @@ class MainActivity:Screen() {
             if(last>0L) tr("Vào tài khoản Google của máy. Gần nhất: %s",java.text.SimpleDateFormat("HH:mm dd/MM",Lang.locale).format(java.util.Date(last))) else tr("Vào tài khoản Google của máy, cần có khoá màn hình")) {
             CloudBackup.set(this,it)
         }.tag="cloud_backup"
-        ReferenceUi.lineRow(group,tr("Lấy mốc từ lịch máy"),"",R.drawable.ic_line_cal) { requestCalendarImport() }
-        ReferenceUi.lineRow(group,tr("Nhập từ tệp .ics"),"",R.drawable.ic_line_doc) { pickIcsFile() }
-        ReferenceUi.lineRow(group,tr("Nhập bản sao lưu"),"",R.drawable.ic_line_down) {
-            ReferenceUi.confirm(this,tr("Nhập bản sao lưu"),tr("Các sự kiện nhập được thêm thành bản mới; dữ liệu đang có được giữ lại."),tr("Chọn file"),false) {
-                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { type="application/json";addCategory(Intent.CATEGORY_OPENABLE) },62)
-            }
-        }
-        ReferenceUi.lineRow(group,tr("Xuất sự kiện và ảnh"),"",R.drawable.ic_line_up) {
+        lateinit var bring:LineRow
+        bring=ReferenceUi.lineRow(group,tr("Nhập…"),"",R.drawable.ic_line_down,chevron=false) {
+            ReferenceUi.choiceMenu(this,bring,listOf(
+                ReferenceUi.ChoiceMenuItem(tr("Lịch của máy"),tag="import_calendar") { requestCalendarImport() },
+                ReferenceUi.ChoiceMenuItem(tr("Tệp .ics"),tag="import_ics") { pickIcsFile() },
+                ReferenceUi.ChoiceMenuItem(tr("Bản sao lưu"),tag="import_backup") {
+                    ReferenceUi.confirm(this,tr("Nhập bản sao lưu"),tr("Các sự kiện nhập được thêm thành bản mới; dữ liệu đang có được giữ lại."),tr("Chọn tệp"),false) {
+                        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { type="application/json";addCategory(Intent.CATEGORY_OPENABLE) },62)
+                    }
+                }))
+        }.apply { tag="backup_import";subtitle=tr("Lịch máy, tệp .ics, bản sao lưu") }
+        ReferenceUi.lineRow(group,tr("Xuất…"),"",R.drawable.ic_line_up,chevron=false) {
             startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply { type="application/json";addCategory(Intent.CATEGORY_OPENABLE);putExtra(Intent.EXTRA_TITLE,"NgayDen-${LocalDate.now()}.json") },61)
-        }
+        }.apply { tag="backup_export";subtitle=tr("Mọi sự kiện và ảnh") }
     }
     private val LICENSE_NOTE get()=tr("© 2026 dohoang2004. Bảo lưu mọi quyền. Bạn được tải và dùng app miễn phí. Không được sao chép, sửa đổi hay phát hành lại app hoặc mã nguồn khi chưa được phép.")+
         "\n\n"+tr("App dùng thư viện ZXing để tạo và đọc mã QR, © ZXing authors, và kotlinx-datetime, © JetBrains, theo Giấy phép Apache 2.0:")+"\nhttps://www.apache.org/licenses/LICENSE-2.0"+
@@ -1957,8 +1917,8 @@ class MainActivity:Screen() {
                     store.setLeaveConfig(store.leaveConfig().copy(enabled=enabled))
                     onSummaryChanged()
                 }.apply { tag="leave_toggle_enabled" }
-                ReferenceUi.lineRow(settingsGroup,tr("Số ngày phép mỗi năm"),tr("%s ngày",cfg.annualDays),R.drawable.ic_line_cal) {
-                    ReferenceUi.input(this,tr("Số ngày phép mỗi năm"),cfg.annualDays.toString(),"12") { raw ->
+                ReferenceUi.lineRow(settingsGroup,tr("Ngày phép mỗi năm"),tr("%s ngày",cfg.annualDays),R.drawable.ic_line_cal) {
+                    ReferenceUi.input(this,tr("Ngày phép mỗi năm"),cfg.annualDays.toString(),"12") { raw ->
                         val parsed=raw.trim().toIntOrNull()?.coerceIn(1,365) ?: return@input
                         store.setLeaveConfig(store.leaveConfig().copy(annualDays=parsed))
                         onSummaryChanged();render()
@@ -1973,8 +1933,8 @@ class MainActivity:Screen() {
                 }.apply { tag="leave_cutoff_row" }
 
                 ReferenceUi.lineSection(body,tr("Ngày đã nghỉ"))
-                val listGroup=ReferenceUi.group(body)
-                ReferenceUi.row(listGroup,tr("Thêm ngày nghỉ"),icon="+",color=accent) {
+                val listGroup=ReferenceUi.lineGroup(body)
+                ReferenceUi.lineRow(listGroup,tr("Thêm ngày nghỉ"),icon=R.drawable.ic_line_plus) {
                     ReferenceUi.date(this,tr("Ngày nghỉ"),LocalDate.now()) { picked ->
                         val current=store.leaveConfig()
                         val updated=current.entries.filterNot { it.date==picked }+LeaveEntry(picked,false)
@@ -1994,7 +1954,7 @@ class MainActivity:Screen() {
                         tag="leave_half_${entry.date}";text="½";isAllCaps=false;textSize=14f
                         minWidth=0;minimumWidth=0;minHeight=0;minimumHeight=0
                         setPadding(dp(12),dp(5),dp(12),dp(5))
-                        setTextColor(if(entry.half) Color.WHITE else ReferenceUi.MUTED)
+                        setTextColor(if(entry.half) ReferenceUi.ON_ACCENT else ReferenceUi.MUTED)
                         typeface=Typeface.create("sans-serif",if(entry.half) Typeface.BOLD else Typeface.NORMAL)
                         background=GradientDrawable().apply {
                             cornerRadius=dp(12).toFloat()
@@ -2012,13 +1972,13 @@ class MainActivity:Screen() {
                     }
                     rowContent.addView(halfBtn,LinearLayout.LayoutParams(-2,-2))
                     lateinit var swipe:SwipeEventRow
-                    val actions=listOf(SwipeEventRow.Action(tr("Xóa"),"delete",Color.rgb(235,49,58)) {
+                    val actions=listOf(SwipeEventRow.Action(tr("Xóa"),"delete") {
                         val current=store.leaveConfig()
                         store.setLeaveConfig(current.copy(entries=current.entries.filterNot { it.date==entry.date }))
                         onSummaryChanged()
                         ReferenceUi.collapse(swipe) { render() }
                     })
-                    swipe=SwipeEventRow(this,rowContent,actions,ReferenceUi.GROUP,Color.TRANSPARENT,
+                    swipe=SwipeEventRow(this,rowContent,actions,Color.TRANSPARENT,Color.TRANSPARENT,
                         onOpen={ current -> if(openLeaveRow!==current) openLeaveRow?.close();openLeaveRow=current },
                         onTap={})
                     listGroup.addView(swipe,LinearLayout.LayoutParams(-1,-2))
@@ -2103,7 +2063,7 @@ class MainActivity:Screen() {
                 render()
             }
         }
-        render={
+        render=draw@{
             rendering=true
             body.removeAllViews()
             val hasPerm=CalendarSync.hasPermissions(this)
@@ -2149,23 +2109,10 @@ class MainActivity:Screen() {
                 }
             }.apply { tag="sync_toggle_enabled" }
 
-            if(permissionDenied || !hasPerm) {
-                val msg=if(permissionDenied) tr("Cần quyền đọc và ghi lịch để đồng bộ.") else tr("Chưa cấp quyền đọc và ghi lịch. Bật công tắc để cấp quyền.")
-                body.addView(text(msg,13f,if(permissionDenied) ReferenceUi.RED else muted).apply {
-                    tag="sync_permission_note"
-                    setPadding(dp(16),dp(8),dp(16),dp(4))
-                },LinearLayout.LayoutParams(-1,-2))
-            }
-
-            if(enabled && hasPerm && store.syncCalendarId()<=0L) {
-                body.addView(text(tr("Chọn một lịch bên dưới để bắt đầu. Daybound chỉ ghi vào lịch bạn chọn."),13f,accent).apply {
-                    tag="sync_pick_note"
-                    setPadding(dp(16),dp(8),dp(16),dp(4))
-                },LinearLayout.LayoutParams(-1,-2))
-            }
-            ReferenceUi.lineSection(body,tr("Lịch dùng để đồng bộ"))
-            val calGroup=ReferenceUi.lineGroup(body)
-            if(hasPerm && available==null && !loading) {
+            if(permissionDenied) ReferenceUi.lineNote(body,tr("Cần quyền đọc và ghi lịch để đồng bộ.")).apply { tag="sync_permission_note";setTextColor(ReferenceUi.RED) }
+            // Off: one switch and what it does. The choices come with it.
+            if(!enabled || !hasPerm) { if(!permissionDenied) ReferenceUi.lineNote(body,tr("Sự kiện hiện trong app Lịch của máy, sửa ở đâu cũng được."));rendering=false;return@draw }
+            if(available==null && !loading) {
                 loading=true
                 readCalendar({ CalendarSync.writableCalendars(contentResolver) }) { result ->
                     loading=false
@@ -2176,83 +2123,37 @@ class MainActivity:Screen() {
                     }
                 }
             }
-            val calendars=if(hasPerm) available.orEmpty() else emptyList()
-            val selectedId=store.syncCalendarId()
-            calendars.forEach { cal ->
-                val label=if(cal.isLocal) "${cal.name} · ${tr("chỉ trên máy này")}" else if(cal.name==cal.accountName) cal.name else cal.label
-                ReferenceUi.lineRow(calGroup,label,if(cal.id==selectedId) "✓" else "",chevron=false) {
-                    if(cal.id!=store.syncCalendarId()) store.clearCalMap()
-                    store.setSyncCalendarId(cal.id)
-                    store.setSyncCalendarName(cal.name)
-                    store.setSyncPullAll(CalendarSyncCore.defaultPullAllForCalendar(cal.name))
-                    render()
-                    if(store.syncEnabled() && CalendarSync.hasPermissions(this)) {
-                        CalendarSync.sync(this,"Đổi lịch đồng bộ") { res ->
-                            if(!isDestroyed && !isFinishing) {
-                                render()
-                                if(res.changed) showHome()
-                            }
-                        }
+            val calendars=available.orEmpty();val selectedId=store.syncCalendarId()
+            fun nameOf(cal:CalendarSync.WritableCalendar)=if(cal.isLocal) "${cal.name} · ${tr("chỉ trên máy này")}" else if(cal.name==cal.accountName) cal.name else cal.label
+            fun syncNow(why:String)=CalendarSync.sync(this,why) { res -> if(!isDestroyed && !isFinishing) { render();if(res.changed) showHome() } }
+            lateinit var calRow:LineRow
+            calRow=ReferenceUi.lineSelectorRow(topGroup,tr("Lịch"),calendars.find { it.id==selectedId }?.name ?: store.syncCalendarName().ifBlank { tr("Chọn") },R.drawable.ic_line_cal) {
+                ReferenceUi.choiceMenu(this,calRow,calendars.map { cal ->
+                    ReferenceUi.ChoiceMenuItem(nameOf(cal),cal.id==selectedId,"sync_cal_${cal.id}") {
+                        if(cal.id!=store.syncCalendarId()) store.clearCalMap()
+                        store.setSyncCalendarId(cal.id);store.setSyncCalendarName(cal.name)
+                        store.setSyncPullAll(CalendarSyncCore.defaultPullAllForCalendar(cal.name))
+                        render();syncNow("Đổi lịch đồng bộ")
                     }
-                }.apply { tag="sync_cal_${cal.id}" }
+                }+ReferenceUi.ChoiceMenuItem(tr("Lịch mới, chỉ trên máy này"),tag="sync_create_local_cal") { createAndSelectLocalCalendar() })
+            }.apply { tag="sync_calendar" }
+            if(selectedId<=0L) ReferenceUi.lineNote(body,tr("Chọn một lịch để bắt đầu. Daybound chỉ ghi vào lịch bạn chọn.")).tag="sync_pick_note"
+            else {
+                val pullAll=store.syncPullAll()
+                lateinit var pull:LineRow
+                pull=ReferenceUi.lineSelectorRow(topGroup,tr("Lấy về"),tr(if(pullAll) "Mọi sự kiện" else "Có #daybound"),R.drawable.ic_line_down) {
+                    ReferenceUi.choiceMenu(this,pull,listOf(ReferenceUi.ChoiceMenuItem(tr("Mọi sự kiện"),pullAll,"sync_pull_all") { store.setSyncPullAll(true);render() },
+                        ReferenceUi.ChoiceMenuItem(tr("Có #daybound"),!pullAll,"sync_pull_tagged") { store.setSyncPullAll(false);render() }))
+                }.apply { tag="sync_pull" }
+                val failed=store.syncLastError().isNotBlank()
+                val status=when {
+                    failed -> tr("Lỗi: %s",store.syncLastError())
+                    store.syncLastTime()>0L -> tr("Lần cuối: %s · %s",Instant.ofEpochMilli(store.syncLastTime()).atZone(ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm",java.util.Locale.ROOT)),tr("%s sự kiện",store.syncLastCount()))
+                    else -> tr("Chưa đồng bộ lần nào")
+                }
+                ReferenceUi.lineRow(topGroup,tr("Đồng bộ ngay"),"",R.drawable.ic_line_repeat,chevron=false) { syncNow("Thủ công") }.apply { tag="sync_now_btn";subtitle=status;if(failed) subtitleView.setTextColor(ReferenceUi.RED) }
             }
-            ReferenceUi.lineRow(calGroup,tr("Tạo lịch Daybound chỉ trên máy này"),"",R.drawable.ic_line_cal,chevron=false,titleColor=accent) {
-                if(!CalendarSync.hasPermissions(this)) {
-                    permissionDenied=true
-                    pendingSyncAction={ permissionDenied=false;createAndSelectLocalCalendar() }
-                    render()
-                    askPermissions(arrayOf(Manifest.permission.READ_CALENDAR,Manifest.permission.WRITE_CALENDAR),82)
-                } else {
-                    createAndSelectLocalCalendar()
-                }
-            }.apply { tag="sync_create_local_cal" }
-            body.space(8)
-            ReferenceUi.note(body,tr("Muốn tách riêng trên Google: tạo lịch tên Daybound trong Google Lịch, rồi chọn ở đây.")+"\n"+tr("Lịch tạo trên máy chỉ lưu nội bộ, không tự đẩy lên Google."))
-
-            ReferenceUi.lineSection(body,tr("Lấy về từ lịch"))
-            val pullGroup=ReferenceUi.lineGroup(body)
-            val pullAll=store.syncPullAll()
-            ReferenceUi.lineRow(pullGroup,tr("Mọi sự kiện trong lịch này"),if(pullAll) "✓" else "",chevron=false) {
-                store.setSyncPullAll(true);render()
-            }.apply { tag="sync_pull_all" }
-            ReferenceUi.lineRow(pullGroup,tr("Chỉ sự kiện có #daybound trong tên hoặc mô tả"),if(!pullAll) "✓" else "",chevron=false) {
-                store.setSyncPullAll(false);render()
-            }.apply { tag="sync_pull_tagged" }
-
-            body.space(14)
-            val actionGroup=ReferenceUi.lineGroup(body)
-            ReferenceUi.lineRow(actionGroup,tr("Đồng bộ ngay"),"",R.drawable.ic_line_repeat,chevron=false,titleColor=accent) {
-                if(!CalendarSync.hasPermissions(this)) {
-                    permissionDenied=true;render()
-                    askPermissions(arrayOf(Manifest.permission.READ_CALENDAR,Manifest.permission.WRITE_CALENDAR),82)
-                } else if(store.syncCalendarId()<=0L) {
-                    Toast.makeText(this,tr("Hãy chọn một lịch để đồng bộ."),Toast.LENGTH_SHORT).show()
-                } else {
-                    if(!store.syncEnabled()) { store.setSyncEnabled(true);registerCalendarObserver() }
-                    CalendarSync.sync(this,"Thủ công") { res ->
-                        if(!isDestroyed && !isFinishing) {
-                            render()
-                            if(res.changed) showHome()
-                        }
-                    }
-                }
-            }.apply { tag="sync_now_btn" }
-
-            val statusText=when {
-                store.syncLastError().isNotBlank() -> tr("Lỗi: %s",store.syncLastError())
-                store.syncLastTime()>0L -> {
-                    val hhmm=Instant.ofEpochMilli(store.syncLastTime()).atZone(ZoneId.systemDefault())
-                        .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm",java.util.Locale.ROOT))
-                    tr("Lần cuối: %s · %s",hhmm,tr("%s sự kiện",store.syncLastCount()))
-                }
-                else -> tr("Chưa đồng bộ lần nào")
-            }
-            body.addView(text(statusText,12.5f,if(store.syncLastError().isNotBlank()) ReferenceUi.RED else muted).apply {
-                tag="sync_status_line"
-                setPadding(dp(16),dp(8),dp(16),dp(10))
-            },LinearLayout.LayoutParams(-1,-2))
-
-            ReferenceUi.note(body,tr("Màu, ảnh, kiểu đếm không lên lịch; ngày âm lịch chỉ ghi lần kế tiếp."))
+            ReferenceUi.lineSection(body,tr("Cách hoạt động"),listOf("Màu, ảnh, kiểu đếm không lên lịch; ngày âm lịch chỉ ghi lần kế tiếp.","Có #daybound: chỉ lấy về sự kiện có chữ này trong tên hoặc mô tả.","Muốn tách riêng trên Google: tạo lịch tên Daybound trong Google Lịch, rồi chọn ở đây.","Lịch tạo trên máy chỉ lưu nội bộ, không tự đẩy lên Google.").joinToString("\n\n") { tr(it) })
             rendering=false
         }
         render()

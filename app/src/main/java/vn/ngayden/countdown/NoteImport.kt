@@ -54,20 +54,14 @@ internal object NoteImport {
                 tag="note_input";hint=tr("☐ Đặt vé tàu 26/12\n☐ Mua quà cho mẹ, hạn 28/12\n☐ Dọn nhà")
                 setTextColor(ReferenceUi.TEXT);setHintTextColor(ReferenceUi.MUTED);textSize=16f;setLineSpacing(dp(4f).toFloat(),1f)
                 inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-                minLines=7;maxLines=14;gravity=Gravity.TOP or Gravity.START;background=ReferenceUi.lineGroupFill(body)
-                setPadding(dp(16f),dp(14f),dp(16f),dp(14f))
+                minLines=7;maxLines=14;gravity=Gravity.TOP or Gravity.START;
             }
-            body.addView(input,LinearLayout.LayoutParams(-1,-2))
-            body.addView(Button(activity).apply {
-                tag="note_paste";text=tr("Dán từ bộ nhớ tạm");isAllCaps=false;textSize=ReferenceUi.TEXT_ROW;setTextColor(ReferenceUi.TEXT)
-                background=ReferenceUi.shape(activity,ReferenceUi.CONTROL,14f);stateListAnimator=null
-                setOnClickListener {
-                    ReferenceUi.press(this)
+            ReferenceUi.addField(body,input)
+            body.addView(ReferenceUi.button(activity,tr("Dán từ bộ nhớ tạm"),false) {
                     val clip=activity.getSystemService(ClipboardManager::class.java)?.primaryClip?.takeIf { it.itemCount>0 }?.getItemAt(0)?.coerceToText(activity)?.toString().orEmpty()
                     if(clip.isBlank()) Toast.makeText(activity,tr("Bộ nhớ tạm đang trống."),Toast.LENGTH_SHORT).show()
                     else { input.setText(clip.take(MAX_CHARS));input.setSelection(input.text.length) }
-                }
-            },LinearLayout.LayoutParams(-1,dp(48f)).apply { topMargin=dp(12f) })
+            }.apply { tag="note_paste" },LinearLayout.LayoutParams(-1,dp(48f)).apply { topMargin=dp(12f) })
             ReferenceUi.lineNote(body,tr("Mỗi dòng là một việc. Ngày viết trong dòng (26/12, thứ 6, mai 9h, 15/1 âm) thành hạn của việc đó."))
             ReferenceUi.lineNote(body,tr("Nhanh hơn: trong Google Keep, Docs hoặc app ghi chú, chọn Chia sẻ rồi chọn Daybound."))
         }

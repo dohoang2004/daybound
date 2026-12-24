@@ -32,7 +32,7 @@ class KeepPlaceTest {
         val main=Robolectric.buildActivity(MainActivity::class.java).setup()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
         views(main.get().window.decorView).first { it is android.widget.Button && it.text==tr("Cài đặt") }.performClick();shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
-        views(openFold(openTab(main.get()),"settings_general")).first { it.tag=="settings_archive" }.performClick();shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+        views(openTab(main.get())).first { it.tag=="settings_explore" }.performClick();shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500));views(org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView).first { it.tag=="explore_archive" }.performClick();shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
         assertTrue(ReferenceUi.hasOpenSheets(main.get()))
         leave(main.get());main.userLeaving().pause().stop().restart().start().resume()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(700))

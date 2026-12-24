@@ -107,7 +107,7 @@ class WidgetCellsTest {
             EventStore(first).let { it.archive(it.save(Event(0,"Chuyến đi mẫu",java.time.LocalDate.now().plusDays(3))),true) }
             views(first.window.decorView).filterIsInstance<Button>().first { it.text.toString()=="Cài đặt" }.performClick()
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
-            views(openFold(openTab(first),"settings_general")).first { it.tag=="settings_archive" }.performClick()
+            views(openTab(first)).first { it.tag=="settings_explore" }.performClick();shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500));views(org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView).first { it.tag=="explore_archive" }.performClick()
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
             assertTrue("Expected the sheet open",ReferenceUi.openSheets.any { activityOf(it.context)===first })
 

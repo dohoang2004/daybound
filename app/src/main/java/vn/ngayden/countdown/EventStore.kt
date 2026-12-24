@@ -330,7 +330,7 @@ class EventStore(context:Context) {
     }
     @Synchronized fun importJson(raw:String):Int {
         val root=JSONObject(raw);require(root.optString("app")=="NgayDen") { tr("Không phải bản sao lưu Daybound") }
-        val array=root.getJSONArray("events");require(array.length()<=2000) { tr("File chứa quá nhiều sự kiện") }
+        val array=root.getJSONArray("events");require(array.length()<=2000) { tr("Tệp chứa quá nhiều sự kiện") }
         val parsed=(0 until array.length()).map { EventCodec.decode(array.getJSONObject(it)).copy(id=0) }
         require(parsed.all { it.title.isNotBlank() }) { tr("Tên sự kiện không hợp lệ") }
         val current=events();var next=maxOf(System.currentTimeMillis(),(current.maxOfOrNull { it.id } ?: 0)+1)

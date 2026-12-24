@@ -143,7 +143,7 @@ class ColorsAndGradientTest {
             views(root).filterIsInstance<EditText>().first().setText("Sự kiện phối màu")
             button(root,"Rừng").performClick();settle()
             views(root).first { it.tag=="editor_color_custom" }.performClick();settle()
-            button(ShadowDialog.getLatestDialog().window!!.decorView,"Kiểu gradient").performClick();settle()
+            button(ShadowDialog.getLatestDialog().window!!.decorView,"Kiểu chuyển màu").performClick();settle()
             button(ShadowDialog.getLatestDialog().window!!.decorView,"Toả tròn").performClick();settle()
 
             views(root).first { it.tag=="editor_color_custom" }.performClick();settle()

@@ -90,11 +90,7 @@ internal object ArrivalMoment {
             },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(16f) })
         }
         val scroll=ScrollView(activity).apply { isVerticalScrollBarEnabled=false;clipToPadding=false;clipChildren=false;addView(body) }
-        val share=Button(activity).apply {
-            text=tr("Chia sẻ");isAllCaps=false;textSize=15f;setTextColor(ReferenceUi.ON_ACCENT);typeface=DawnArt.semiboldTypeface
-            stateListAnimator=null;background=ReferenceUi.shape(activity,ReferenceUi.ACCENT,24f)
-            setOnClickListener { ReferenceUi.press(this);EventShare.showStamp(activity,event) }
-        }
+        val share=ReferenceUi.button(activity,tr("Chia sẻ")) { EventShare.showStamp(activity,event) }
         val close=CircleAction(activity,"×",Color.TRANSPARENT,Color.WHITE).apply {
             text=tr("Xong");setOnClickListener { dialog.dismiss() }
             LiquidGlass.apply(this,20f,0x22FFFFFF,0x59101014)

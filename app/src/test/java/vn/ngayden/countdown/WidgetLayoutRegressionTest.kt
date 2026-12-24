@@ -940,7 +940,7 @@ class WidgetLayoutRegressionTest {
             val noSheenBitmap=(preview.drawable as BitmapDrawable).bitmap.copy(Bitmap.Config.ARGB_8888,false)
             assertFalse("Preview must update immediately when sheen changes",vignetteBitmap.sameAs(noSheenBitmap))
 
-            views(root).filterIsInstance<Button>().first { it.text.toString()=="Lưu widget" }.performClick()
+            views(root).filterIsInstance<Button>().first { it.text.toString()=="Lưu" }.performClick()
             val saved=store.config(id)
             assertEquals(WidgetTheme.GLASS,saved.theme)
             assertEquals(GlassStyle.VIGNETTE,saved.glassStyle)
@@ -1358,7 +1358,7 @@ class WidgetLayoutRegressionTest {
                     val option=views(root).filterIsInstance<LineRow>().first { it.title==title }
                     assertEquals(if(store.config(id).theme.poster) View.GONE else View.VISIBLE,option.visibility)
                 }
-                val expand=views(root).filterIsInstance<android.widget.Switch>().first { it.text.toString()=="Đổi sang danh sách khi kéo cao" }
+                val expand=views(root).filterIsInstance<android.widget.Switch>().first { it.text.toString()=="Kéo cao thành danh sách" }
                 val chrono=views(root).filterIsInstance<android.widget.Switch>().first { it.text.toString()=="Sắp xếp theo ngày" }
                 assertEquals("$theme AUTO must hide manual options container",View.GONE,manualOptions.visibility)
                 assertEquals("$theme AUTO must hide expand toggle",View.GONE,expand.visibility)
@@ -1411,8 +1411,10 @@ class WidgetLayoutRegressionTest {
                 for(x in (item.box.left*k).toInt()+2 until (item.box.right*k).toInt()-2) {
                     val hsv=FloatArray(3);val core=clear.getPixel(x,middle)
                     // Bright, coloured and the same all around: the middle of a stroke, not its edge and not the land.
-                    val near=if(theme.scenic) -2..2 else -1..1 // the digits of a Legacy list are smaller
-                    if(near.all { a -> near.all { b -> val p=clear.getPixel(x+a,middle+b);Color.colorToHSV(p,hsv)
+                    val near=-1..1 // the digits of a Legacy list are small
+                    // Q-218: on a landscape a digit is a thin line in the colour of the words.
+                    if(theme.scenic) { val ink=if(theme==WidgetTheme.DAY) 0x1b2239 else 0xfaf7f4;if(listOf(16,8,0).all { s -> kotlin.math.abs((ink ushr s and 255)-(core ushr s and 255))<=1 }) numbers+=x to middle }
+                    else if(near.all { a -> near.all { b -> val p=clear.getPixel(x+a,middle+b);Color.colorToHSV(p,hsv)
                         hsv[1]>.45f && hsv[2]>.5f && listOf(16,8,0).all { s -> kotlin.math.abs((p ushr s and 255)-(core ushr s and 255))<=10 } } }) numbers+=x to middle
                 }
             }
@@ -1432,7 +1434,7 @@ class WidgetLayoutRegressionTest {
         }
     }
 
-    /** Q-191: the switch turns the glass on and shows its steps under the row; there is no page of its own any more. */
+    /** Q-191, Q-223: the row opens its levels in place, "Tắt" first; one control for a line. */
     @Test fun liquidGlassOpensInPlace() {
         val store=EventStore(context);store.save(Event(0,"Mốc",LocalDate.now().plusDays(5)))
         val manager=AppWidgetManager.getInstance(context);val shadow=shadowOf(manager)
@@ -1444,14 +1446,13 @@ class WidgetLayoutRegressionTest {
             work(it.get().window.decorView);@Suppress("DEPRECATION") it.get().onBackPressed();shadowOf(Looper.getMainLooper()).idle()
         }
         open { root ->
-            val row=root.findViewWithTag<LineRow>("widget_liquid");val fold=openFold(row)
-            assertTrue(root.findViewWithTag<android.widget.Switch>("widget_liquid_switch").isChecked);assertFalse(ReferenceUi.hasOpenSheets(row.context as android.app.Activity))
+            val row=root.findViewWithTag<LineRow>("widget_liquid");assertEquals("Tắt",row.value);val fold=openFold(row)
+            assertFalse(ReferenceUi.hasOpenSheets(row.context as android.app.Activity))
             choice(fold,"100%").performClick();assertEquals("100%",row.value)
         }
         assertEquals(100,store.config(id).liquid)
         open { root ->
-            root.findViewWithTag<android.widget.Switch>("widget_liquid_switch").toggle();shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
-            assertEquals("",root.findViewWithTag<LineRow>("widget_liquid").value)
+            val row=root.findViewWithTag<LineRow>("widget_liquid");choice(openFold(row),"Tắt").performClick();assertEquals("Tắt",row.value)
         }
         assertEquals(0,store.config(id).liquid)
     }

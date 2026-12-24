@@ -69,7 +69,7 @@ Open **Tasks**, tap **+** and type. A task needs no event.
 1. **Widget** tab → **+**, or long-press your home screen → **Widgets** → **Daybound**.
 2. Eight sizes from 2×1 to 4×4, plus a **To-do list** widget you can tick right on the home screen.
 3. Tap a widget on the **Widget** tab to change its background (Night, Day, Rain, Legacy…), layout and events.
-4. **Liquid glass:** switch it on and your wallpaper shows through at 25, 50, 75 or 100 %. Text and numbers stay sharp.
+4. **Liquid glass:** choose 25, 50, 75 or 100 % and your wallpaper shows through, or turn it off. Text and numbers stay sharp.
 
 ### 4. Settings and everything else
 
@@ -87,7 +87,7 @@ Open **Tasks**, tap **+** and type. A task needs no event.
 - **Annual leave:** how many days are left, with a reminder before they expire.
 - **Share:** stamp picture, animated GIF, Story, QR code.
 - **Calendar sync:** both ways with the calendar on your phone.
-- **Import and backup:** one file with all events, tasks and photos. Save one before you change phones.
+- **Data:** one file with all events, tasks and photos. Save one before you change phones.
 
 The app speaks English and Vietnamese. A new install follows the language of your phone; change it in **Settings → General → Language**.
 
@@ -109,9 +109,17 @@ The app asks only when you use a feature that needs it. If you say no, everythin
 | Approximate location | Weather. You can pick a city instead |
 | Network | Weather (when you turn it on): sends a location rounded to about 11 km. New version notice (can be turned off): asks GitHub once a week and sends nothing about you |
 
-The automatic backup is sent by Android to the Google account on your phone, encrypted, and never passes through a Daybound server. Turn it off in **Settings → Import and backup**; the next backup then replaces the old copy with an empty one.
+The automatic backup is sent by Android to the Google account on your phone, encrypted, and never passes through a Daybound server. Turn it off in **Settings → Data**; the next backup then replaces the old copy with an empty one.
 
 ## What's new
+
+**0.2.4**
+
+- Choices open in a sheet of clear glass that floats over the page and shows the result first. A new colour picker with 32 colours and two sliders.
+- The app, its four pages and the widgets share one look: the same sky, the same thin numbers, six text sizes.
+- Calmer settings: one control per line, one name for each thing. Annual leave, Archived and the quick add tile moved to **Explore features**.
+- Swipe a line and three round buttons grow with your finger; you can still read which line it is.
+- Swiping out of the widget settings no longer loses your changes.
 
 **0.2.3**
 
@@ -121,7 +129,7 @@ The automatic backup is sent by Android to the Google account on your phone, enc
 
 - Automatic backup: change phones or reinstall and your events and photos come back.
 - Month view with lunar dates: the **…** button on the Events page.
-- Count the first day, for "our 100th day together": **After the date → Count the first day too**.
+- Count the first day, for "our 100th day together": **After the day → Count the first day too**.
 - The **Exam** button has the date of Vietnam's 2027 high school graduation exam (planned), grade 10 entry and a study plan.
 - Pick a widget size by its picture: the **+** button on the Widget page.
 - A notice when a new version is out. A welcome for new users. The Rain background no longer uses battery while untouched.

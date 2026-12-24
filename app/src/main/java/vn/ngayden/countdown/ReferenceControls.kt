@@ -12,7 +12,7 @@ import android.widget.TextView
 
 /** The parts of a row in their order from the left, whichever of them exist. */
 private class RowParts(private val row:LinearLayout,labels:android.view.View) {
-    private val made=arrayOfNulls<android.view.View>(4).also { it[0]=labels }
+    private val made=arrayOfNulls<android.view.View>(5).also { it[0]=labels }
     fun has(rank:Int)=made[rank]!=null
     fun put(rank:Int,view:android.view.View,params:LinearLayout.LayoutParams) {
         row.addView(view,row.indexOfChild((rank-1 downTo 0).firstNotNullOf { made[it] })+1,params);made[rank]=view
@@ -42,14 +42,18 @@ class ReferenceRow(context:Context):LinearLayout(context) {
         if(resources.configuration.fontScale>=1.2f) maxWidth=resources.displayMetrics.widthPixels*46/100 // a whole date, still leaving the name its room
         parts.put(1,this,LayoutParams(-2,-2).apply { marginStart=ReferenceUi.dp(context,12f) })
     } }
-    internal val checkView:TextView by lazy(LazyThreadSafetyMode.NONE) { ReferenceUi.text(context,"✓",ReferenceUi.TEXT_ROW,checkColor,bold=true).apply {
-        visibility=GONE;parts.put(2,this,LayoutParams(-2,-2).apply { marginStart=ReferenceUi.dp(context,12f) })
+    internal val checkView by lazy(LazyThreadSafetyMode.NONE) { CheckView(context,checkColor).apply {
+        visibility=GONE;parts.put(2,this,LayoutParams(ReferenceUi.dp(context,20f),ReferenceUi.dp(context,20f)).apply { marginStart=ReferenceUi.dp(context,12f) })
     } }
-    private val chevronView by lazy(LazyThreadSafetyMode.NONE) { ChevronView(context,if(ReferenceUi.theme==AppTheme.LIGHT) ReferenceUi.LINE_CHEVRON else Color.rgb(108,108,114)).apply {
+    private val chevronView by lazy(LazyThreadSafetyMode.NONE) { ChevronView(context,ReferenceUi.LINE_CHEVRON).apply {
         visibility=GONE;parts.put(3,this,LayoutParams(ReferenceUi.dp(context,9f),ReferenceUi.dp(context,14f)).apply { marginStart=ReferenceUi.dp(context,12f) })
     } }
     private var ready=false
 
+    /** As a [LineRow] in a form, so both kinds of rows look like one (Q-217). */
+    internal fun formSizes() {
+        minimumHeight=ReferenceUi.dp(context,52f);titleView.textSize=ReferenceUi.TEXT_ROW;titleView.typeface=android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL)
+    }
     var labelColor:Int=ReferenceUi.TEXT
         set(value) {
             field=value
@@ -61,7 +65,7 @@ class ReferenceRow(context:Context):LinearLayout(context) {
             }
         }
     var checkColor:Int=ReferenceUi.ACCENT
-        set(value) { field=value;if(parts.has(2)) checkView.setTextColor(value) }
+        set(value) { field=value;if(parts.has(2)) checkView.color=value }
     var checked:Boolean=false
         set(value) { field=value;isSelected=value;syncContent() }
     var leadingIcon:String=""
@@ -71,9 +75,13 @@ class ReferenceRow(context:Context):LinearLayout(context) {
             badgeHost.clipToOutline=false
             badgeHost.outlineProvider=android.view.ViewOutlineProvider.BACKGROUND
             if(value.isNotBlank()) {
-                val size=ReferenceUi.dp(context,29f)
-                badgeHost.layoutParams=(badgeHost.layoutParams as LayoutParams).apply { width=size;height=size }
-                badgeHost.addView(BadgeView(context,value),FrameLayout.LayoutParams(size,size))
+                val line=when(value) { "+" -> R.drawable.ic_line_plus;"×" -> R.drawable.ic_line_trash;"▤" -> R.drawable.ic_line_archive;"▧" -> R.drawable.ic_line_image
+                    "◐" -> R.drawable.ic_line_sun;"⇩" -> R.drawable.ic_line_down;"⚙" -> R.drawable.ic_line_sliders;else -> 0 }
+                val size=ReferenceUi.dp(context,if(line!=0) 20f else 29f)
+                badgeHost.layoutParams=(badgeHost.layoutParams as LayoutParams).apply { width=size;height=size;marginEnd=ReferenceUi.dp(context,if(line!=0) 8f else 13f) }
+                badgeHost.addView(if(line==0) BadgeView(context,value) else android.widget.ImageView(context).apply {
+                    setImageResource(line);setColorFilter(labelColor);scaleType=android.widget.ImageView.ScaleType.FIT_CENTER
+                },FrameLayout.LayoutParams(size,size))
                 badgeHost.visibility=VISIBLE
             } else badgeHost.visibility=GONE
         }
@@ -169,7 +177,7 @@ class ReferenceRow(context:Context):LinearLayout(context) {
         if(showSubtitle || hasSubtitle) { subtitleView.text=if(showSubtitle) value else "";subtitleView.visibility=if(showSubtitle) VISIBLE else GONE }
         val showPill=valuePill && value.isNotBlank()
         if(showPill || parts.has(1)) { pillView.text=if(showPill) value else "";pillView.visibility=if(showPill) VISIBLE else GONE }
-        parts.show(2,checked || isCheck) { checkView }
+        parts.show(2,checked || isCheck) { checkView };isSelected=checked || isCheck
         contentDescription=if(value.isBlank() || isCheck) label else "$label, $value"
         updateAccessories()
     }
@@ -205,13 +213,13 @@ class LineRow(
         setLineSpacing(ReferenceUi.dp(context,2f).toFloat(),1f)
     }
     private var hasSubtitle=false
-    internal val subtitleView:TextView by lazy(LazyThreadSafetyMode.NONE) { ReferenceUi.text(context,this.subtitle,subtitleSize,ReferenceUi.LINE_MUTED).apply {
+    internal val subtitleView:TextView by lazy(LazyThreadSafetyMode.NONE) { ReferenceUi.text(context,this.subtitle,ReferenceUi.TEXT_SUBTITLE,ReferenceUi.LINE_MUTED).apply {
         tag=ReferenceUi.TAG_ROW_SUBTITLE;maxLines=if(resources.configuration.fontScale>=1.2f) 4 else 2;ellipsize=TextUtils.TruncateAt.END
         setLineSpacing(ReferenceUi.dp(context,1.5f).toFloat(),1f)
         visibility=if(text.isBlank()) GONE else VISIBLE
         hasSubtitle=true;labels.addView(this,LayoutParams(-1,-2).apply { topMargin=ReferenceUi.dp(context,2f) })
     } }
-    internal val valueView:TextView by lazy(LazyThreadSafetyMode.NONE) { ReferenceUi.text(context,"",valueSize,ReferenceUi.LINE_MUTED).apply {
+    internal val valueView:TextView by lazy(LazyThreadSafetyMode.NONE) { ReferenceUi.text(context,"",ReferenceUi.TEXT_BODY,ReferenceUi.LINE_MUTED).apply {
         tag=ReferenceUi.TAG_ROW_VALUE;maxLines=1;ellipsize=TextUtils.TruncateAt.END
         visibility=GONE
         if(resources.configuration.fontScale>=1.2f) {
@@ -220,6 +228,9 @@ class LineRow(
             maxWidth=(screen-ReferenceUi.dp(context,150f)-word).coerceIn(screen*3/10,screen*46/100);maxLines=2;gravity=Gravity.END
         }
         parts.put(1,this,LayoutParams(-2,-2).apply { marginStart=ReferenceUi.dp(context,10f) })
+    } }
+    private val checkView by lazy(LazyThreadSafetyMode.NONE) { CheckView(context,ReferenceUi.ACCENT).apply {
+        parts.put(4,this,LayoutParams(ReferenceUi.dp(context,20f),ReferenceUi.dp(context,20f)).apply { marginStart=ReferenceUi.dp(context,10f) })
     } }
     internal val chevronView by lazy(LazyThreadSafetyMode.NONE) { ChevronView(context,ReferenceUi.LINE_CHEVRON).apply {
         visibility=GONE;parts.put(2,this,LayoutParams(ReferenceUi.dp(context,8f),ReferenceUi.dp(context,13f)).apply { marginStart=ReferenceUi.dp(context,8f) })
@@ -231,10 +242,6 @@ class LineRow(
     /** The sizes of a form. Set before anything but the title is on show. */
     var form=false
         set(on) { field=on;if(on && parts.has(3)) selectorView.layoutParams=(selectorView.layoutParams as LayoutParams).apply { width=ReferenceUi.dp(context,10f);height=ReferenceUi.dp(context,13f) } }
-    var subtitleSize=ReferenceUi.TEXT_SUBTITLE
-        set(size) { field=size;if(hasSubtitle) subtitleView.textSize=size }
-    var valueSize=14f
-        set(size) { field=size;if(parts.has(1)) valueView.textSize=size }
     private var ready=false
     var showChevron:Boolean=chevron
         set(value) { field=value;updateAccessories() }
@@ -309,7 +316,8 @@ class LineRow(
     }
 
     private fun syncValue() {
-        val v=value
+        val tick=value=="✓";val v=if(tick) "" else value
+        parts.show(4,tick) { checkView };isSelected=tick
         val shown=v.isNotBlank() || parts.has(1)
         if(shown) { valueView.text=v;valueView.visibility=if(v.isBlank()) GONE else VISIBLE }
         if(!shown) {} else if(valuePill) {
@@ -425,7 +433,7 @@ class CalendarSheetCard(context:Context,event:Event,private val compact:Boolean=
             val padH=dp(if(compact) 18f else 20f)
             setPadding(padH,dp(if(compact) 20f else 22f),padH,dp(if(compact) 12f else 16f))
         }
-        captionView=ReferenceUi.text(context,"",10.5f,ReferenceUi.SHEET_SUB).apply {
+        captionView=ReferenceUi.text(context,"",12f,ReferenceUi.SHEET_SUB).apply {
             isAllCaps=true;letterSpacing=0.15f;maxLines=1;ellipsize=TextUtils.TruncateAt.END
         }
         inner.addView(captionView,LinearLayout.LayoutParams(-1,-2))
@@ -434,7 +442,7 @@ class CalendarSheetCard(context:Context,event:Event,private val compact:Boolean=
             setTextColor(ReferenceUi.SHEET_RED);typeface=ReferenceUi.NUM_TYPEFACE
             includeFontPadding=false;letterSpacing=-0.02f;maxLines=1
         }
-        unitView=ReferenceUi.text(context,"",if(compact) 16f else 17f,ReferenceUi.SHEET_INK).apply {
+        unitView=ReferenceUi.text(context,"",16f,ReferenceUi.SHEET_INK).apply {
             tag="calendar_sheet_unit"
             typeface=ReferenceUi.NUM_TYPEFACE;letterSpacing=if(compact) 0.25f else 0.30f
             maxLines=1;ellipsize=TextUtils.TruncateAt.END
@@ -451,17 +459,17 @@ class CalendarSheetCard(context:Context,event:Event,private val compact:Boolean=
         inner.addView(android.view.View(context).apply { setBackgroundColor(ReferenceUi.SHEET_INK) },
             LinearLayout.LayoutParams(-1,dp(1f).coerceAtLeast(1)).apply { topMargin=dp(if(compact) 12f else 14f) })
         val footer=LinearLayout(context).apply { orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL }
-        titleView=ReferenceUi.text(context,"",if(compact) 15f else 16f,ReferenceUi.SHEET_INK,bold=true).apply {
+        titleView=ReferenceUi.text(context,"",16f,ReferenceUi.SHEET_INK,bold=true).apply {
             tag="calendar_sheet_title";maxLines=2;ellipsize=TextUtils.TruncateAt.END
             setLineSpacing(dp(2f).toFloat(),1f)
         }
-        dateView=ReferenceUi.text(context,"",if(compact) 13f else 14f,ReferenceUi.SHEET_SUB).apply {
+        dateView=ReferenceUi.text(context,"",if(compact) 12f else 14f,ReferenceUi.SHEET_SUB).apply {
             tag="calendar_sheet_date";maxLines=1;ellipsize=TextUtils.TruncateAt.END
         }
         footer.addView(titleView,LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(10f) })
         footer.addView(dateView,LinearLayout.LayoutParams(-2,-2))
         inner.addView(footer,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(if(compact) 8f else 10f) })
-        locationView=ReferenceUi.text(context,"",if(compact) 11.5f else 12.5f,ReferenceUi.SHEET_SUB).apply {
+        locationView=ReferenceUi.text(context,"",12f,ReferenceUi.SHEET_SUB).apply {
             tag="hero_location";maxLines=1;ellipsize=TextUtils.TruncateAt.END;visibility=GONE
         }
         inner.addView(locationView,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(4f) })
@@ -565,7 +573,7 @@ class DawnSkyHeroCard(context:Context,event:Event,private val compact:Boolean=fa
             orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
             setPadding(dp(20f),dp(18f),dp(20f),0)
         }
-        captionView=ReferenceUi.text(context,"",10.5f,Color.argb(180,0xFF,0xE9,0xD6)).apply {
+        captionView=ReferenceUi.text(context,"",12f,Color.argb(180,0xFF,0xE9,0xD6)).apply {
             isAllCaps=true;letterSpacing=0.14f;maxLines=1;ellipsize=TextUtils.TruncateAt.END
         }
         percentView=ReferenceUi.text(context,"",12f,Color.argb(192,0xFF,0xE9,0xD6)).apply {
@@ -586,7 +594,7 @@ class DawnSkyHeroCard(context:Context,event:Event,private val compact:Boolean=fa
             includeFontPadding=false;letterSpacing=-0.02f;maxLines=1
             setShadowLayer(dp(10f).toFloat(),0f,dp(2f).toFloat(),Color.argb(90,5,5,7))
         }
-        unitView=ReferenceUi.text(context,"",if(compact) 14f else 15f,DawnArt.STAR_CREAM).apply {
+        unitView=ReferenceUi.text(context,"",if(compact) 14f else 16f,DawnArt.STAR_CREAM).apply {
             tag="dawn_sky_unit";typeface=DawnArt.lightTypeface;letterSpacing=0.22f
             maxLines=1;ellipsize=TextUtils.TruncateAt.END
         }
@@ -595,16 +603,16 @@ class DawnSkyHeroCard(context:Context,event:Event,private val compact:Boolean=fa
         bottomBar.addView(numGroup,LinearLayout.LayoutParams(-2,-2))
 
         val rightInfo=LinearLayout(context).apply { orientation=LinearLayout.VERTICAL;gravity=Gravity.END }
-        titleView=ReferenceUi.text(context,"",if(compact) 15.5f else 17f,DawnArt.STAR_CREAM).apply {
+        titleView=ReferenceUi.text(context,"",16f,DawnArt.STAR_CREAM).apply {
             tag="dawn_sky_title";typeface=DawnArt.semiboldTypeface;gravity=Gravity.END
             maxLines=2;ellipsize=TextUtils.TruncateAt.END;setLineSpacing(dp(2f).toFloat(),1f)
         }
-        dateView=ReferenceUi.text(context,"",if(compact) 12f else 13f,Color.argb(216,0xFF,0xF4,0xEA)).apply {
+        dateView=ReferenceUi.text(context,"",12f,Color.argb(216,0xFF,0xF4,0xEA)).apply {
             tag="dawn_sky_date";gravity=Gravity.END;maxLines=1;ellipsize=TextUtils.TruncateAt.END
         }
         rightInfo.addView(titleView,LinearLayout.LayoutParams(-1,-2))
         rightInfo.addView(dateView,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(3f) })
-        locationView=ReferenceUi.text(context,"",if(compact) 11f else 12f,Color.argb(200,0xFF,0xF4,0xEA)).apply {
+        locationView=ReferenceUi.text(context,"",12f,Color.argb(200,0xFF,0xF4,0xEA)).apply {
             tag="hero_location";gravity=Gravity.END;maxLines=1;ellipsize=TextUtils.TruncateAt.END;visibility=GONE
         }
         rightInfo.addView(locationView,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(3f) })
@@ -733,7 +741,7 @@ class DawnProgressRowView(context:Context,event:Event):FrameLayout(context) {
             typeface=ReferenceUi.NUM_TYPEFACE;fontFeatureSettings="tnum";maxLines=1;gravity=Gravity.END
         })
         if(unitText.isNotBlank()) {
-            right.addView(ReferenceUi.text(context,unitText,11f,Color.argb(140,0xFF,0xE9,0xD6)).apply {
+            right.addView(ReferenceUi.text(context,unitText,12f,Color.argb(140,0xFF,0xE9,0xD6)).apply {
                 maxLines=1;ellipsize=TextUtils.TruncateAt.END
             },LinearLayout.LayoutParams(-2,-2).apply { marginStart=dp(3f);bottomMargin=dp(2f) })
         }
@@ -787,24 +795,24 @@ class MagazineHeroCard(
         val right=LinearLayout(context).apply {
             orientation=VERTICAL;setPadding(0,0,0,dp(4f))
         }
-        kickerView=ReferenceUi.text(context,"",10.5f,subColor).apply {
+        kickerView=ReferenceUi.text(context,"",12f,subColor).apply {
             isAllCaps=true;letterSpacing=0.14f;maxLines=1;ellipsize=TextUtils.TruncateAt.END
         }
-        unitView=ReferenceUi.text(context,"",if(compact) 11.5f else 12.5f,subColor).apply {
-            tag="magazine_hero_unit";typeface=Typeface.create(ReferenceUi.SERIF_NORMAL,Typeface.ITALIC);textSize=if(compact) 14f else 17f;maxLines=1;ellipsize=TextUtils.TruncateAt.END
+        unitView=ReferenceUi.text(context,"",12f,subColor).apply {
+            tag="magazine_hero_unit";typeface=Typeface.create(ReferenceUi.SERIF_NORMAL,Typeface.ITALIC);textSize=if(compact) 14f else 16f;maxLines=1;ellipsize=TextUtils.TruncateAt.END
         }
-        titleView=ReferenceUi.text(context,"",if(compact) 20f else 26f,ink).apply {
+        titleView=ReferenceUi.text(context,"",if(compact) 20f else 28f,ink).apply {
             tag="magazine_hero_title";typeface=ReferenceUi.SERIF_NORMAL
             maxLines=2;ellipsize=TextUtils.TruncateAt.END;setLineSpacing(dp(2f).toFloat(),1f)
         }
-        dateView=ReferenceUi.text(context,"",if(compact) 12f else 13f,dateColor).apply {
+        dateView=ReferenceUi.text(context,"",12f,dateColor).apply {
             tag="magazine_hero_date";maxLines=1;ellipsize=TextUtils.TruncateAt.END
         }
         right.addView(kickerView,LayoutParams(-1,-2))
         right.addView(unitView,LayoutParams(-1,-2).apply { topMargin=dp(2f) })
         right.addView(titleView,LayoutParams(-1,-2).apply { topMargin=dp(5f) })
         right.addView(dateView,LayoutParams(-1,-2).apply { topMargin=dp(6f) })
-        locationView=ReferenceUi.text(context,"",if(compact) 11.5f else 12.5f,dateColor).apply {
+        locationView=ReferenceUi.text(context,"",12f,dateColor).apply {
             tag="hero_location";maxLines=1;ellipsize=TextUtils.TruncateAt.END;visibility=GONE
         }
         right.addView(locationView,LayoutParams(-1,-2).apply { topMargin=dp(4f) })
@@ -1001,14 +1009,14 @@ class DotsHeroCard(context:Context,event:Event,private val compact:Boolean=false
         background=ReferenceUi.shape(context,cardBg,22f).apply {
             if(isLight) setStroke(dp(1f),ReferenceUi.SEPARATOR)
         }
-        val pad=dp(if(compact) 16f else 18f)
+        val pad=dp(if(compact) 16f else 20f)
         setPadding(pad,pad,pad,dp(if(compact) 14f else 16f))
 
         val header=LinearLayout(context).apply { orientation=HORIZONTAL;gravity=Gravity.CENTER_VERTICAL }
-        titleView=ReferenceUi.text(context,"",if(compact) 15.5f else 17f,ReferenceUi.TEXT,bold=true).apply {
+        titleView=ReferenceUi.text(context,"",16f,ReferenceUi.TEXT,bold=true).apply {
             tag="dots_hero_title";maxLines=1;ellipsize=TextUtils.TruncateAt.END
         }
-        dateView=ReferenceUi.text(context,"",12.5f,ReferenceUi.MUTED).apply {
+        dateView=ReferenceUi.text(context,"",12f,ReferenceUi.MUTED).apply {
             tag="dots_hero_date";maxLines=1;ellipsize=TextUtils.TruncateAt.END
         }
         header.addView(titleView,LayoutParams(0,-2,1f).apply { marginEnd=dp(10f) })
@@ -1024,7 +1032,7 @@ class DotsHeroCard(context:Context,event:Event,private val compact:Boolean=false
         }
         addView(gridView,LayoutParams(-1,-2).apply { topMargin=dp(if(compact) 12f else 16f) })
 
-        overflowView=ReferenceUi.text(context,"",11f,ReferenceUi.MUTED).apply {
+        overflowView=ReferenceUi.text(context,"",12f,ReferenceUi.MUTED).apply {
             tag="dots_hero_overflow";gravity=Gravity.END;visibility=GONE
         }
         addView(overflowView,LayoutParams(-1,-2).apply { topMargin=dp(4f) })
@@ -1039,7 +1047,7 @@ class DotsHeroCard(context:Context,event:Event,private val compact:Boolean=false
         unitView=ReferenceUi.text(context,"",14f,ReferenceUi.MUTED).apply {
             tag="dots_hero_unit";maxLines=1;ellipsize=TextUtils.TruncateAt.END
         }
-        legendView=ReferenceUi.text(context,"",11.5f,ReferenceUi.MUTED).apply {
+        legendView=ReferenceUi.text(context,"",12f,ReferenceUi.MUTED).apply {
             tag="dots_hero_legend";gravity=Gravity.END;setLineSpacing(dp(2f).toFloat(),1f)
         }
         footer.addView(numberView,LayoutParams(-2,-2))
@@ -1180,7 +1188,7 @@ internal fun v7PosterCount(context:Context,event:Event,day:Boolean,clock:java.ti
         listOf(tomorrow,Countdown.shortRepeatLabel(event)).filter { it.isNotBlank() }.joinToString(" · ")
     } else Countdown.metaLine(event.copy(checklist=emptyList()),local)
     // How the tasks stand goes on a line of its own, never wrapped into the date.
-    row.addView(ReferenceUi.text(context,listOf(if(occ.past && days>0L) Countdown.passed(date) else date,Countdown.checklistBadge(event,local)).filter { it.isNotBlank() }.joinToString("\n"),13f,ReferenceUi.MUTED).apply {
+    row.addView(ReferenceUi.text(context,listOf(if(occ.past && days>0L) Countdown.passed(date) else date,Countdown.checklistBadge(event,local)).filter { it.isNotBlank() }.joinToString("\n"),12f,ReferenceUi.MUTED).apply {
         tag="v7_hero_date";maxWidth=dp(152);gravity=Gravity.END;setLineSpacing(dp(2).toFloat(),1f)
     })
     hero.addView(row,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(22) })
@@ -1807,7 +1815,7 @@ class V7StampHeroCard(context:Context,event:Event,private val compact:Boolean=fa
             setPadding(padH,padV,padH,padV)
         }
         val textPad=dp(4f)
-        kickerView=ReferenceUi.text(context,"",9.5f,Color.argb(235,255,255,255)).apply {
+        kickerView=ReferenceUi.text(context,"",12f,Color.argb(235,255,255,255)).apply {
             tag="v7_hero_kicker"
             isAllCaps=true;letterSpacing=0.16f;maxLines=1;ellipsize=TextUtils.TruncateAt.END
             typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
@@ -1835,7 +1843,7 @@ class V7StampHeroCard(context:Context,event:Event,private val compact:Boolean=fa
             setPadding(textPad,textPad,textPad,textPad)
             setShadowLayer(dp(3.5f).toFloat(),0f,countShadowDy,countShadowColor)
         }
-        unitView=ReferenceUi.text(context,"",if(compact) 14f else 15.5f,unitInk).apply {
+        unitView=ReferenceUi.text(context,"",if(compact) 14f else 16f,unitInk).apply {
             tag="v7_hero_unit";typeface=DawnArt.lightTypeface;maxLines=1
             background=null
             setPadding(dp(2f),dp(2f),dp(2f),dp(2f))
@@ -1869,11 +1877,11 @@ class V7StampHeroCard(context:Context,event:Event,private val compact:Boolean=fa
             setPadding(dp(2f),dp(if(compact) 12f else 15f),dp(2f),0)
         }
         val row1=LinearLayout(context).apply { orientation=HORIZONTAL;gravity=Gravity.CENTER_VERTICAL }
-        titleView=ReferenceUi.text(context,"",if(compact) 16f else 18f,ReferenceUi.TEXT).apply {
+        titleView=ReferenceUi.text(context,"",if(compact) 16f else 20f,ReferenceUi.TEXT).apply {
             tag="v7_hero_title";typeface=DawnArt.semiboldTypeface
             maxLines=2;ellipsize=TextUtils.TruncateAt.END;setLineSpacing(dp(2f).toFloat(),1f)
         }
-        dateView=ReferenceUi.text(context,"",13f,ReferenceUi.MUTED).apply {
+        dateView=ReferenceUi.text(context,"",14f,ReferenceUi.MUTED).apply {
             tag="v7_hero_date";maxLines=1;ellipsize=TextUtils.TruncateAt.END
         }
         row1.addView(titleView,LayoutParams(0,-2,1f).apply { marginEnd=dp(12f) })
@@ -1890,7 +1898,7 @@ class V7StampHeroCard(context:Context,event:Event,private val compact:Boolean=fa
             setPadding(0,dp(10f),0,0)
         }
         progressView=V7ProgressBarView(context,isLight)
-        waitedView=ReferenceUi.text(context,"",11.5f,ReferenceUi.MUTED).apply {
+        waitedView=ReferenceUi.text(context,"",12f,ReferenceUi.MUTED).apply {
             tag="v7_hero_waited";maxLines=1
         }
         barRow.addView(progressView,LayoutParams(0,dp(2.5f).coerceAtLeast(2),1f).apply { marginEnd=dp(10f) })
@@ -2153,6 +2161,15 @@ class SearchGlyphView(context:Context,private val tint:Int=Color.WHITE):android.
         val offset=r*0.72f
         canvas.drawLine(cx+offset,cy+offset,s*0.85f,s*0.85f,paint)
     }
+}
+
+/** The one tick at the end of the chosen row (Q-221). */
+class CheckView(context:Context,color:Int):android.view.View(context) {
+    var color=color
+        set(value) { field=value;invalidate() }
+    private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
+    init { importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_NO }
+    override fun onDraw(canvas:Canvas) { paint.color=color;Glyphs.line(canvas,"✓",width/2f,height/2f,height*1.05f,paint) }
 }
 
 class ChevronView(context:Context,private val tint:Int=Color.rgb(108,108,114)):android.view.View(context) {

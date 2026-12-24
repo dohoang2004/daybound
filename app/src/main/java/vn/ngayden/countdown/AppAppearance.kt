@@ -84,7 +84,7 @@ object AppAppearance {
                             orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_HORIZONTAL;isFocusable=true
                             tag="app_icon_$index";contentDescription=names[index]
                             addView(tile(activity,index,ringed=true),LinearLayout.LayoutParams(dp(62f),dp(62f)))
-                            addView(ReferenceUi.text(activity,names[index],11f,ReferenceUi.MUTED).apply {
+                            addView(ReferenceUi.text(activity,names[index],12f,ReferenceUi.MUTED).apply {
                                 gravity=Gravity.CENTER;maxLines=2;ellipsize=TextUtils.TruncateAt.END
                                 importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
                             },LinearLayout.LayoutParams(-1,-2))
@@ -124,7 +124,7 @@ object AppAppearance {
         addView(LinearLayout(context).apply {
             orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_HORIZONTAL
             addView(live,LinearLayout.LayoutParams(dp(44f),dp(44f)))
-            addView(ReferenceUi.text(context,"Daybound",10f,if(ReferenceUi.theme==AppTheme.LIGHT) ReferenceUi.TEXT else Color.WHITE).apply { if(ReferenceUi.theme!=AppTheme.LIGHT) setShadowLayer(dp(2f).toFloat(),0f,dp(1f).toFloat(),0x80000000.toInt()) },LinearLayout.LayoutParams(-2,-2).apply { topMargin=dp(4f) })
+            addView(ReferenceUi.text(context,"Daybound",12f,if(ReferenceUi.theme==AppTheme.LIGHT) ReferenceUi.TEXT else Color.WHITE).apply { setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,12f);maxLines=1;if(ReferenceUi.theme!=AppTheme.LIGHT) setShadowLayer(dp(2f).toFloat(),0f,dp(1f).toFloat(),0x80000000.toInt()) },LinearLayout.LayoutParams(-2,-2).apply { topMargin=dp(4f) })
         },LinearLayout.LayoutParams(0,-2,1f))
     }
 }

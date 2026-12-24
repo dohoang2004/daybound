@@ -28,7 +28,7 @@ object WidgetPicker {
         // The widest is four cells of 72dp less the gap.
         val scale=(column-10f)/272f
         ReferenceUi.bottomSheet(activity,title,onDone={}) { body,dialog ->
-            body.addView(ReferenceUi.text(activity,tr("Chạm để đặt. Sau này kéo giãn được."),15f,ReferenceUi.MUTED).apply { gravity=Gravity.CENTER },
+            body.addView(ReferenceUi.text(activity,tr("Chạm để đặt. Sau này kéo giãn được."),16f,ReferenceUi.MUTED).apply { gravity=Gravity.CENTER },
                 LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(14f) })
             for(kinds in shapes) {
                 val row=LinearLayout(activity).apply { orientation=LinearLayout.HORIZONTAL;gravity=Gravity.BOTTOM }
@@ -37,8 +37,8 @@ object WidgetPicker {
             }
             // A tap is the answer, so there is nothing to confirm.
             dialog.window?.decorView?.apply {
-                findViewWithTag<View>("sheet_done")?.visibility=View.GONE
-                findViewWithTag<Button>("sheet_cancel")?.apply { text=later;(layoutParams as LinearLayout.LayoutParams).marginEnd=0 }
+                findViewWithTag<View>("sheet_done")?.visibility=View.INVISIBLE
+                findViewWithTag<Button>("sheet_cancel")?.text=later
             }
         }
     }

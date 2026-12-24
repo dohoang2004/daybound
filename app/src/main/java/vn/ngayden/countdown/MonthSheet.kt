@@ -47,9 +47,9 @@ object MonthSheet {
         var month=YearMonth.now();var chosen=LocalDate.now();var shown=App.changes
         lateinit var render:()->Unit
         val head=LinearLayout(activity).apply { gravity=Gravity.CENTER_VERTICAL;setPadding(dp(8),0,0,dp(6)) }
-        val heading=ReferenceUi.text(activity,"",18f,ReferenceUi.TEXT,bold=true).apply { tag="month_heading";if(android.os.Build.VERSION.SDK_INT>=28) isAccessibilityHeading=true }
+        val heading=ReferenceUi.text(activity,"",20f,ReferenceUi.TEXT,bold=true).apply { tag="month_heading";if(android.os.Build.VERSION.SDK_INT>=28) isAccessibilityHeading=true }
         head.addView(heading,LinearLayout.LayoutParams(0,-2,1f))
-        fun key(sign:String,says:String,tag:String,act:()->Unit)=ReferenceUi.text(activity,sign,if(sign.length>1) 15f else 24f,ReferenceUi.ACCENT).apply {
+        fun key(sign:String,says:String,tag:String,act:()->Unit)=ReferenceUi.text(activity,sign,if(sign.length>1) 16f else 24f,ReferenceUi.ACCENT).apply {
             this.tag=tag;gravity=Gravity.CENTER;contentDescription=says;isFocusable=true;minWidth=dp(44);setPadding(dp(8),0,dp(8),0)
             setOnClickListener { ReferenceUi.press(this);act();render() }
             head.addView(this,LinearLayout.LayoutParams(-2,dp(44)))

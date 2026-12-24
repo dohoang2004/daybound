@@ -487,10 +487,12 @@ object ReferenceUi {
     }
     fun blurBehind(@Suppress("UNUSED_PARAMETER") window:Window?) = Unit
     const val SHEET_BODY="sheet_body"
-    const val TEXT_PAGE_TITLE=17f
-    const val TEXT_SECTION=14f
+    /** The only sizes of text in the app (Q-220): 32 the count of a page, 28 names of the main pages and numbers in rows, then these four. */
+    val TEXT_SIZES=setOf(32f,28f,20f,16f,14f,12f)
+    const val TEXT_PAGE_TITLE=20f
     const val TEXT_ROW=16f
-    const val TEXT_SUBTITLE=13f
+    const val TEXT_BODY=14f
+    const val TEXT_SUBTITLE=12f
     const val GROUP_GAP=28f
     const val SECTION_GAP=8f
     const val CARD_PAD_H=16f
@@ -511,7 +513,7 @@ object ReferenceUi {
     val LINE_GROUP_BG get()=GROUP
     val LINE_DIVIDER get()=SEPARATOR
     val LINE_ICON get()=MUTED
-    val LINE_CHEVRON get()=if(theme==AppTheme.LIGHT) Color.rgb(0xC7,0xC7,0xCC) else if(theme==AppTheme.RAIN) Color.rgb(104,114,142) else Color.rgb(78,78,82)
+    val LINE_CHEVRON get()=if(theme==AppTheme.LIGHT) Color.rgb(0x8C,0x88,0x80) else if(theme==AppTheme.RAIN) Color.rgb(126,136,164) else Color.rgb(118,117,126)
     val LINE_MUTED get()=MUTED
     val SHEET_PAPER=Color.rgb(241,236,226)
     val SHEET_INK=Color.rgb(26,26,26)
@@ -728,8 +730,8 @@ object ReferenceUi {
             closing=true
             val view=content
             if(view==null || duration()==0L) { super.dismiss();return }
-            view.animate().withLayer().translationY(view.height.toFloat()).alpha(0f).setDuration(250).setInterpolator(EASE_IN).withEndAction { superDismiss() }.start()
-            fadeDim(window,.48f,0f,250)
+            view.animate().withLayer().translationY(view.height*1.2f).alpha(0f).setDuration(250).setInterpolator(EASE_IN).withEndAction { superDismiss() }.start()
+            fadeDim(window,window?.attributes?.dimAmount ?: 0f,0f,250)
         }
         // The activity may be recreated (theme change) while the close animation runs; its window is gone then.
         private fun superDismiss() { if(window?.decorView?.isAttachedToWindow==true) super.dismiss() }
@@ -749,10 +751,12 @@ object ReferenceUi {
     internal fun styleFormHeader(bar:LinearLayout) {
         val inset=dp(bar.context,20f)
         bar.setPadding(inset,0,inset,0)
-        (bar.getChildAt(0) as? CircleAction)?.let { LiquidGlass.apply(it,20f,if(theme==AppTheme.LIGHT) 0x99FFFFFF.toInt() else 0x22FFFFFF,if(theme==AppTheme.LIGHT) Color.WHITE else CONTROL);LiquidGlass.touch(it) }
+        (bar.getChildAt(0) as? CircleAction)?.let { LiquidGlass.apply(it,20f,if(theme==AppTheme.LIGHT) 0x99FFFFFF.toInt() else 0xA60C0D16.toInt(),if(theme==AppTheme.LIGHT) Color.WHITE else CONTROL);LiquidGlass.touch(it) }
         bar.findViewWithTag<TextView>(TAG_PAGE_TITLE).apply {
             gravity=Gravity.START or Gravity.CENTER_VERTICAL
-            textSize=28f
+            // Large on the four main pages; beside an arrow one smaller size for all, which gives way before a long name is cut.
+            setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE)
+            if(bar.getChildAt(0)===this) textSize=28f else { textSize=TEXT_PAGE_TITLE;fitLine(this) }
             (layoutParams as LinearLayout.LayoutParams).marginStart=if(bar.getChildAt(0)===this) 0 else dp(context,12f)
         }
     }
@@ -791,7 +795,7 @@ object ReferenceUi {
             val open=1f-(y.toFloat()/drop).coerceIn(0f,1f)
             title.pivotY=title.height/2f
             title.translationY=drop*open;title.translationX=if(bar.getChildAt(0)===title) 0f else -dp(bar.context,52f)*open
-            title.scaleX=1f+.25f*open;title.scaleY=title.scaleX
+            title.scaleX=1f+(32f/28f-1f)*open;title.scaleY=title.scaleX
         }
         title.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ -> place(scroll.scrollY) }
         scroll.setOnScrollChangeListener { _,_,y,_,_ -> place(y) }
@@ -803,12 +807,13 @@ object ReferenceUi {
         scroll.isVerticalFadingEdgeEnabled=true
         scroll.setFadingEdgeLength(dp(scroll.context,18f))
     }
-    internal fun addFormSky(panel:FrameLayout,body:LinearLayout,orb:Boolean=true) {
+    /** [low]: a page of text; the bright bands end behind its header, so nothing has to be read on them. */
+    internal fun addFormSky(panel:FrameLayout,body:LinearLayout,orb:Boolean=true,low:Boolean=false) {
         val inset=dp(panel.context,20f)
         body.setPadding(inset,body.paddingTop,inset,body.paddingBottom)
         panel.addView(V7PosterView(panel.context,theme==AppTheme.LIGHT,form=true,orb=orb).apply {
             tag="form_sky";importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        },FrameLayout.LayoutParams(-1,-1))
+        },FrameLayout.LayoutParams(-1,-1).apply { if(low) topMargin=-dp(panel.context,108f) })
         if(rain) panel.addView(RainView(panel.context),FrameLayout.LayoutParams(-1,-1))
     }
 
@@ -847,38 +852,42 @@ object ReferenceUi {
     }
     internal fun pageInsets(page:FrameLayout,top:Int,bottom:Int)=formInsets(page,page.findViewWithTag("settings_header_bar"),page.findViewWithTag(SHEET_BODY),top,bottom)
 
+    /** A page inside a page (Q-217): the same sky, header and glass cards as the event form, without the eclipse, which belongs to the four main pages. */
     fun sheet(context:Context,title:String,build:(LinearLayout,()->Unit)->Unit):Dialog {
         if(context is Activity) hideKeyboard(context)
         val dialog=Sheet(context)
         val outer=FrameLayout(context)
-        val sheetBg=panelBackground(context,dialog.window)
         val bar=LinearLayout(context).apply { gravity=Gravity.CENTER_VERTICAL;setPadding(dp(context,16f),dp(context,9f),dp(context,16f),dp(context,9f)) }
-        bar.addView(CircleAction(context,"‹",ELEVATED,TEXT).apply { text=tr("Quay lại");setOnClickListener { dialog.handleBack() } },LinearLayout.LayoutParams(dp(context,40f),dp(context,40f)))
+        bar.addView(CircleAction(context,"‹",Color.TRANSPARENT,TEXT,if(theme==AppTheme.LIGHT) SEPARATOR else Color.argb(30,255,255,255)).apply { text=tr("Quay lại");setOnClickListener { dialog.handleBack() } },LinearLayout.LayoutParams(dp(context,40f),dp(context,40f)))
         bar.addView(text(context,title,TEXT_PAGE_TITLE,bold=true).apply { tag=TAG_PAGE_TITLE;gravity=Gravity.CENTER;fitLine(this) },LinearLayout.LayoutParams(0,-2,1f).apply { marginStart=dp(context,8f);marginEnd=dp(context,8f) })
         bar.addView(Button(context).apply {
-            tag="reference_done";text=tr("Xong");isAllCaps=false;textSize=TEXT_ROW;setTextColor(ACCENT)
-            typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
-            background=null;minWidth=0;minimumWidth=0;minHeight=0;minimumHeight=0
-            setPadding(dp(context,8f),0,0,0);setOnClickListener { dialog.dismiss() }
-            applyAccentGradient(this)
+            // The arrow already leads back; a button stands here only when there is something to apply, see [setDone].
+            tag="reference_done";text=tr("Xong");isAllCaps=false;textSize=16f;setTextColor(ON_ACCENT);visibility=View.GONE
+            typeface=Typeface.create("sans-serif",Typeface.BOLD);background=shape(context,ACCENT,20f);stateListAnimator=null
+            minWidth=0;minimumWidth=0;minHeight=0;minimumHeight=0
+            setPadding(dp(context,18f),0,dp(context,18f),0);setOnClickListener { dialog.dismiss() }
         },LinearLayout.LayoutParams(-2,dp(context,40f)))
+        styleFormHeader(bar)
         val scroll=ScrollView(context).apply { tag="sheet_scroll";isFillViewport=true;isVerticalScrollBarEnabled=false;clipToPadding=false }
         val barHeightPx=dp(context,60f)
         val body=LinearLayout(context).apply { tag=SHEET_BODY;orientation=LinearLayout.VERTICAL;setPadding(dp(context,16f),dp(context,18f),dp(context,16f),dp(context,30f));isFocusableInTouchMode=true }
         scroll.addView(body,FrameLayout.LayoutParams(-1,-2))
-        val panel=LinearLayout(context).apply {
-            orientation=LinearLayout.VERTICAL;background=sheetBg;clipToOutline=true
+        scroll.isVerticalFadingEdgeEnabled=true;scroll.setFadingEdgeLength(dp(context,18f))
+        val column=LinearLayout(context).apply {
+            orientation=LinearLayout.VERTICAL
             addView(bar,LinearLayout.LayoutParams(-1,barHeightPx))
             addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         }
+        val panel=FrameLayout(context).apply { setBackgroundColor(formSkyColor);addFormSky(this,body,orb=false,low=true);addView(column,FrameLayout.LayoutParams(-1,-1)) }
         dialog.content=panel
-        outer.addView(panel,FrameLayout.LayoutParams(-1,-1).apply { topMargin=dp(context,18f) })
+        outer.addView(panel,FrameLayout.LayoutParams(-1,-1))
         if(Build.VERSION.SDK_INT>=30) outer.setOnApplyWindowInsetsListener { v,insets ->
             val edges=insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime() or WindowInsets.Type.displayCutout())
             val keyboard=insets.isVisible(WindowInsets.Type.ime())
             // The sheet itself runs behind the gesture bar; only its last row stops above it.
             body.setPadding(body.paddingLeft,body.paddingTop,body.paddingRight,dp(context,30f)+if(keyboard) 0 else edges.bottom)
-            v.setPadding(edges.left,edges.top,edges.right,if(keyboard) edges.bottom else 0);insets
+            column.setPadding(0,edges.top,0,0)
+            v.setPadding(edges.left,0,edges.right,if(keyboard) edges.bottom else 0);insets
         } else outer.fitsSystemWindows=true
         dialog.setContentView(outer)
         dialog.window?.apply {
@@ -887,9 +896,7 @@ object ReferenceUi {
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
             applySystemBars(this)
             drawBehindBars(this)
-            lightClock(this)
         }
-        blurBehind(dialog.window)
         dialog.show()
         dialog.window?.setLayout(-1,-1)
         outer.requestApplyInsets()
@@ -906,17 +913,38 @@ object ReferenceUi {
     }
     fun setDone(dialog:Dialog,label:String=tr("Xong"),enabled:Boolean=true,applyOnBack:Boolean=true,action:()->Unit) {
         dialog.window?.decorView?.findViewWithTag<Button>("reference_done")?.apply {
+            visibility=View.VISIBLE
             text=label;isEnabled=enabled;alpha=if(enabled) 1f else .35f;setOnClickListener { action() }
-            applyAccentGradient(this)
         }
         (dialog as? Sheet)?.backAction=if(applyOnBack && enabled) action else null
     }
     fun group(parent:LinearLayout):LinearLayout = LinearLayout(parent.context).apply {
         orientation=LinearLayout.VERTICAL
         if(folded(parent)) { parent.addView(this,LinearLayout.LayoutParams(-1,-2));return@apply }
-        background=shape(context,groupColor(parent),CARD_RADIUS).apply { if(theme==AppTheme.DAWN) setStroke(1,DawnArt.CARD_STROKE) }
-        clipToOutline=true
+        formCard(parent)
         parent.addView(this,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(context,GROUP_GAP) })
+    }
+    /** The one card of the app: glass on a sky, a quiet plate elsewhere. */
+    private fun View.formCard(parent:LinearLayout) {
+        background=lineGroupFill(parent)
+        if(parent.onSky()) LiquidGlass.card(this,22f,if(theme==AppTheme.LIGHT) 0xB8FFFFFF.toInt() else if(rain) 0x7A1C2434 else 0x801A1B24.toInt(),if(theme==AppTheme.LIGHT) Color.WHITE else GROUP)
+        clipToOutline=true
+    }
+    /** The mark where one types wears the accent, not the blue of the system. */
+    fun caret(field:EditText) { if(Build.VERSION.SDK_INT>=29) field.textCursorDrawable=field.textCursorDrawable?.mutate()?.apply { setTint(ACCENT) } }
+    /** A box to type in is a card like any other (Q-221). */
+    fun addField(parent:LinearLayout,field:EditText,height:Int=-2) {
+        parent.addView(field,LinearLayout.LayoutParams(-1,height));field.formCard(parent);caret(field)
+        val side=dp(parent.context,CARD_PAD_H);val high=dp(parent.context,14f);field.setPadding(side,high,side,high)
+    }
+    /** The ground of quiet buttons, and of cards on a sheet that is dark itself. */
+    val QUIET get()=if(theme==AppTheme.LIGHT) Color.argb(20,30,25,20) else Color.argb(24,255,255,255)
+    /** The one button with a ground of its own (Q-221): a capsule, in the accent when it does what the page is for. */
+    fun button(context:Context,label:String,main:Boolean=true,act:(Button)->Unit)=Button(context).apply {
+        text=label;isAllCaps=false;textSize=TEXT_ROW;setTextColor(if(main) ON_ACCENT else TEXT);typeface=Typeface.create("sans-serif",Typeface.BOLD)
+        background=shape(context,if(main) ACCENT else QUIET,99f);stateListAnimator=null;gravity=Gravity.CENTER
+        minWidth=0;minimumWidth=0;minHeight=0;minimumHeight=0
+        setOnClickListener { press(this);act(this) }
     }
     /** Inside a row that opened in place: rows without boxes, lines or icons of their own. */
     private fun folded(parent:View)=Fold.holds(parent)
@@ -928,6 +956,7 @@ object ReferenceUi {
         divider(parent)
         return ReferenceRow(parent.context).apply {
             labelColor=if(icon.isNotBlank() && color==ACCENT) TEXT else color
+            if(parent.inForm()) formSizes()
             leadingIcon=icon
             if(onClick!=null) setOnClickListener { press(this);onClick() } else { isClickable=false;isFocusable=false }
             text=if(value.isBlank()) label else "$label\n$value"
@@ -968,8 +997,10 @@ object ReferenceUi {
         parent.addView(box);return box
     }
     /** Grey line under a group that says what it does. */
-    fun lineNote(parent:LinearLayout,value:String):TextView=text(parent.context,value,TEXT_SUBTITLE,LINE_MUTED).apply {
-        tag="line_note";setLineSpacing(dp(context,2f).toFloat(),1f);setPadding(dp(context,16f),dp(context,8f),dp(context,16f),0)
+    fun lineNote(parent:LinearLayout,value:String):TextView=text(parent.context,value,TEXT_BODY,LINE_MUTED).apply {
+        tag="line_note";setLineSpacing(dp(context,2f).toFloat(),1f);if(Build.VERSION.SDK_INT>=29) breakStrategy=android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED
+        val side=dp(context,if(folded(parent) || parent.background!=null) 16f else 6f) // in line with the caption, or with the rows of its card
+        setPadding(side,dp(context,8f),side,0)
         parent.addView(this,LinearLayout.LayoutParams(-1,-2))
     }
     /** Stands in for a wallpaper, so glass has something to show. */
@@ -994,7 +1025,7 @@ object ReferenceUi {
                 if(i!=null) {
                     cell.tag="choice_$i";cell.contentDescription=names[i];cell.isClickable=true;cell.isFocusable=true
                     preview?.let {
-                        cell.addView(ImageView(context).apply { background=wallpaper(context,15f);setImageDrawable(it(i));clipToOutline=true;outlineProvider=ViewOutlineProvider.BACKGROUND },LinearLayout.LayoutParams(dp(context,58f),dp(context,58f)))
+                        cell.addView(ImageView(context).apply { background=wallpaper(context,15f);setImageDrawable(it(i));clipToOutline=true;outlineProvider=ViewOutlineProvider.BACKGROUND },dp(context,if(columns>4) 44f else 58f).let { LinearLayout.LayoutParams(it,it) })
                     }
                     cell.addView(text(context,names[i],if(preview!=null) 12f else 14f).apply { gravity=Gravity.CENTER;maxLines=if(preview!=null) 2 else 1;ellipsize=android.text.TextUtils.TruncateAt.END },
                         LinearLayout.LayoutParams(-1,-2).apply { if(preview!=null) topMargin=dp(context,6f) })
@@ -1007,25 +1038,34 @@ object ReferenceUi {
         }
         mark(selected);parent.addView(box,LinearLayout.LayoutParams(-1,-2))
     }
-    /** iOS segmented control. */
-    fun segments(parent:LinearLayout,options:List<String>,selected:Int,onPick:(Int)->Unit):LinearLayout {
+    /** One of a few (Q-217): the chosen cell is filled like the tiles of the widget settings. [side]: the margin to the edges, 16 inside a card. */
+    fun segments(parent:LinearLayout,options:List<String>,selected:Int,side:Float=16f,bottom:Float=14f,onPick:(Int)->Unit):LinearLayout {
         val context=parent.context
-        val box=LinearLayout(context).apply { background=shape(context,CONTROL,10f);setPadding(dp(context,2f),dp(context,2f),dp(context,2f),dp(context,2f)) }
+        val box=LinearLayout(context).apply { background=shape(context,QUIET,22f);setPadding(dp(context,4f),dp(context,4f),dp(context,4f),dp(context,4f)) }
         val cells=mutableListOf<TextView>()
         fun mark(on:Int)=cells.forEachIndexed { i,cell ->
             cell.isSelected=i==on
-            cell.background=if(i==on) shape(context,if(theme==AppTheme.LIGHT) Color.WHITE else blend(CONTROL,Color.WHITE,.22f),8f) else null
+            cell.background=if(i==on) shape(context,ACCENT,18f) else null;cell.setTextColor(if(i==on) ON_ACCENT else TEXT)
             cell.typeface=Typeface.create(if(i==on) "sans-serif-medium" else "sans-serif",Typeface.NORMAL)
         }
         options.forEachIndexed { i,label ->
             val cell=text(context,label,14f,TEXT).apply {
-                tag="segment_$i";gravity=Gravity.CENTER;maxLines=1;minHeight=dp(context,44f);isFocusable=true
+                tag="segment_$i";gravity=Gravity.CENTER;maxLines=1;setPadding(dp(context,6f),0,dp(context,6f),0);minHeight=dp(context,44f);minWidth=dp(context,44f);isFocusable=true
                 setOnClickListener { if(!isSelected) { press(this);mark(i);onPick(i) } }
             }
-            cells+=cell;box.addView(cell,LinearLayout.LayoutParams(0,dp(context,44f),1f))
+            cells+=cell;box.addView(cell,LinearLayout.LayoutParams(if(options.size>3) -2 else 0,dp(context,44f),1f)) // many cells: each as wide as its word needs
         }
         mark(selected)
-        parent.addView(box,LinearLayout.LayoutParams(-1,-2).apply { setMargins(dp(context,16f),dp(context,4f),dp(context,16f),dp(context,14f)) })
+        parent.addView(box,LinearLayout.LayoutParams(-1,-2).apply { setMargins(dp(context,side),dp(context,4f),dp(context,side),dp(context,bottom)) })
+        // All words of the row in one size: 14, or 12 when they do not fit.
+        val shared=options.size>3
+        box.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ ->
+            if(cells.any { it.width==0 }) return@addOnLayoutChangeListener
+            val need=widths(context,options,TEXT_BODY);val pads=cells.map { it.paddingLeft+it.paddingRight }
+            val fits=if(shared) need.indices.sumOf { maxOf(need[it]+pads[it],dp(context,44f).toFloat()).toDouble() }<=box.width-box.paddingLeft-box.paddingRight else cells.indices.all { need[it]+pads[it]<=cells[it].width }
+            val size=if(fits) TEXT_BODY else TEXT_SUBTITLE
+            if(kotlin.math.abs(cells[0].textSize-size*context.resources.displayMetrics.scaledDensity)>.5f) box.post { cells.forEach { it.textSize=size } }
+        }
         return box
     }
     /** One day to pick: how many days are left, its name and date, and a tick at the end. */
@@ -1034,11 +1074,11 @@ object ReferenceUi {
         if(parent.childCount>0) parent.addView(View(context).apply { setBackgroundColor(LINE_DIVIDER) },LinearLayout.LayoutParams(-1,1).apply { marginStart=dp(context,74f) })
         val count=WidgetRenderer.posterCount(event,java.time.Clock.systemDefaultZone());val word=count.unit.isEmpty()
         val row=LinearLayout(context).apply { gravity=Gravity.CENTER_VERTICAL;minimumHeight=dp(context,62f);background=rowBackground() }
-        val days=text(context,"",11.5f,LINE_MUTED).apply {
+        val days=text(context,"",12f,LINE_MUTED).apply {
             tag="pick_days";gravity=Gravity.CENTER;maxLines=2
             val top=if(word) "0" else count.value;val foot=if(word) Lang.unit(CountUnit.DAYS,0) else if(Countdown.occurrence(event).past) tr("đã qua") else count.unit
             text=android.text.SpannableString(top+"\n"+foot).apply {
-                setSpan(android.text.style.AbsoluteSizeSpan(if(top.length>3) 16 else 21,true),0,top.length,0)
+                setSpan(android.text.style.AbsoluteSizeSpan(if(top.length>3) 16 else 20,true),0,top.length,0)
                 setSpan(android.text.style.StyleSpan(Typeface.BOLD),0,top.length,0);setSpan(android.text.style.ForegroundColorSpan(TEXT),0,top.length,0)
             }
             if(onDays!=null) { isFocusable=true;contentDescription=tr("Đổi hạn")+": "+Countdown.eventDate(event);setOnClickListener { press(this);onDays() } }
@@ -1047,9 +1087,9 @@ object ReferenceUi {
         val box=tickBox(context).apply {
             text=android.text.SpannableString(event.title+"\n"+detail).apply {
                 setSpan(android.text.style.StyleSpan(Typeface.BOLD),0,event.title.length,0)
-                setSpan(android.text.style.AbsoluteSizeSpan(13,true),event.title.length+1,length,0);setSpan(android.text.style.ForegroundColorSpan(LINE_MUTED),event.title.length+1,length,0)
+                setSpan(android.text.style.AbsoluteSizeSpan(12,true),event.title.length+1,length,0);setSpan(android.text.style.ForegroundColorSpan(LINE_MUTED),event.title.length+1,length,0)
             }
-            textSize=15f;setTextColor(TEXT);setLineSpacing(dp(context,2f).toFloat(),1f)
+            textSize=TEXT_ROW;setTextColor(TEXT);setLineSpacing(dp(context,2f).toFloat(),1f)
             gravity=Gravity.CENTER_VERTICAL;minHeight=dp(context,62f);setPadding(0,dp(context,10f),dp(context,12f),dp(context,10f))
             isChecked=checked;setOnCheckedChangeListener { _,on -> onChange(on) }
         }
@@ -1092,19 +1132,19 @@ object ReferenceUi {
         override fun setColorFilter(cf:android.graphics.ColorFilter?) {}
         @Suppress("OVERRIDE_DEPRECATION") override fun getOpacity()=android.graphics.PixelFormat.TRANSLUCENT
     }
-    private fun View.inForm()=rootView.findViewWithTag<View>("form_sky")!=null
+    private fun View.onSky()=rootView.findViewWithTag<View>("form_sky")!=null
+    private fun View.inPanel()=rootView.findViewWithTag<View>("bottom_sheet_panel")!=null
+    private fun View.inForm()=onSky() || inPanel()
 
     private fun LineRow.styleFoldRow() {
         styleFormRow();minimumHeight=dp(context,46f)
-        titleView.typeface=Typeface.create("sans-serif",Typeface.NORMAL);valueSize=14f
+        titleView.typeface=Typeface.create("sans-serif",Typeface.NORMAL)
         setPadding(paddingLeft,dp(context,7f),paddingRight,dp(context,7f)) // a switch is 31 dp high
     }
     private fun LineRow.styleFormRow() {
         minimumHeight=dp(context,52f)
-        titleView.textSize=15f
         titleView.typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
-        subtitleSize=12f;form=true
-        if(context is MainActivity) valueSize=15f
+        form=true
         iconView.setColorFilter(TEXT)
         (iconView.layoutParams as LinearLayout.LayoutParams).apply {
             width=dp(context,20f);height=width;marginEnd=dp(context,8f)
@@ -1112,7 +1152,7 @@ object ReferenceUi {
     }
 
     /** Row showing its level; tapping it opens a 0..100 slider under the row. 0 reads "Tắt". */
-    fun lineGroupFill(parent:LinearLayout)=shape(parent.context,if(theme==AppTheme.LIGHT) groupColor(parent) else LINE_GROUP_BG,if(parent.inForm()) 22f else 18f).apply {
+    fun lineGroupFill(parent:LinearLayout)=shape(parent.context,if(parent.inPanel()) QUIET else if(theme==AppTheme.LIGHT) groupColor(parent) else LINE_GROUP_BG,if(parent.inForm()) 22f else 18f).apply {
         if(theme==AppTheme.DAWN) setStroke(1,DawnArt.CARD_STROKE)
         else if(theme==AppTheme.LIGHT) setStroke(1,SEPARATOR)
     }
@@ -1120,36 +1160,25 @@ object ReferenceUi {
         orientation=LinearLayout.VERTICAL
         // Q-185: in a fold the card is the one around it; no box inside a box.
         if(folded(parent)) { parent.addView(this,LinearLayout.LayoutParams(-1,-2));return@apply }
-        background=lineGroupFill(parent)
-        if(parent.inForm()) LiquidGlass.card(this,22f,if(theme==AppTheme.LIGHT) 0xB8FFFFFF.toInt() else if(rain) 0x7A1C2434 else 0x801A1B24.toInt(),if(theme==AppTheme.LIGHT) Color.WHITE else GROUP)
-        clipToOutline=true
+        formCard(parent)
         parent.addView(this,LinearLayout.LayoutParams(-1,-2))
     }
     fun lineDivider(parent:LinearLayout,icon:Boolean=true) {
         if(parent.childCount==0 || folded(parent)) return
         parent.addView(View(parent.context).apply { setBackgroundColor(LINE_DIVIDER) },LinearLayout.LayoutParams(-1,1).apply { marginStart=dp(parent.context,if(!icon) 16f else if(parent.inForm()) 44f else 54f) })
     }
-    fun lineSection(parent:LinearLayout,title:String,helpMessage:String?=null,topDp:Float=18f,trailing:View?=null,motif:Boolean=false):LinearLayout {
+    /** The one way a group is named, on every page (Q-217). */
+    fun TextView.caption() { textSize=TEXT_SUBTITLE;typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL);isAllCaps=true;letterSpacing=.16f }
+    fun lineSection(parent:LinearLayout,title:String,helpMessage:String?=null,topDp:Float=18f,trailing:View?=null):LinearLayout {
         val context=parent.context
         val row=LinearLayout(context).apply {
             tag=SECTION;orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
             if(folded(parent)) setPadding(dp(context,16f),dp(context,minOf(topDp,12f)),dp(context,16f),dp(context,2f))
-            else setPadding(dp(context,if(motif) 2f else 6f),dp(context,topDp),dp(context,2f),dp(context,if(motif) 8f else 6f))
+            else setPadding(dp(context,6f),dp(context,topDp),dp(context,2f),dp(context,8f))
         }
-        if(motif) {
-            if(theme==AppTheme.LIGHT) {
-                row.addView(DawnArt.CloudGlyphView(context).apply { tag="section_glyph_cloud" },
-                    LinearLayout.LayoutParams(dp(context,13f),dp(context,8.5f)).apply { marginEnd=dp(context,6f) })
-            } else if(rain) {
-                row.addView(DawnArt.DropGlyphView(context).apply { tag="section_glyph_drop" },
-                    LinearLayout.LayoutParams(dp(context,8f),dp(context,11f)).apply { marginEnd=dp(context,6f) })
-            } else {
-                row.addView(DawnArt.StarGlyphView(context).apply { tag="section_glyph_star" },
-                    LinearLayout.LayoutParams(dp(context,10f),dp(context,10f)).apply { marginEnd=dp(context,6f) })
-            }
-        }
-        row.addView(text(context,title,TEXT_SUBTITLE,if(motif && theme==AppTheme.LIGHT) 0xFF465670.toInt() else LINE_MUTED).apply {
-            tag=TAG_SECTION_TITLE;typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL);maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END
+        // The first name of a page inside a page stands on the red of the sky (BUG-84).
+        row.addView(text(context,title,TEXT_SUBTITLE,if(parent.childCount==0 && !folded(parent) && parent.onSky()) TEXT else LINE_MUTED).apply {
+            tag=TAG_SECTION_TITLE;caption();maxLines=if(resources.configuration.fontScale>=1.2f) 2 else 1;ellipsize=android.text.TextUtils.TruncateAt.END
         },LinearLayout.LayoutParams(0,-2,1f))
         if(helpMessage!=null) {
             val helpBtn=FrameLayout(context).apply {
@@ -1217,15 +1246,14 @@ object ReferenceUi {
         val iconSize=dp(context,if(form) 20f else 24f)
         val gap=dp(context,if(form) 8f else 14f)
         fun mark()=tintedLineDrawable(context,icon,if(form) TEXT else LINE_ICON)
-        val titleSize=if(form) 15f else TEXT_ROW
         val titleFont=Typeface.create(if(form && !inside) "sans-serif-medium" else "sans-serif",Typeface.NORMAL)
         fun control()=buildSwitch(context,checked)
         if(subtitle.isBlank()) {
             return control().apply {
-                text=title;textSize=titleSize;setTextColor(TEXT);includeFontPadding=false;background=rowBackground()
+                text=title;textSize=TEXT_ROW;setTextColor(TEXT);includeFontPadding=false;background=rowBackground()
                 typeface=titleFont
                 maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END;tag=TAG_ROW_TITLE
-                setPadding(dp(context,16f),dp(context,12f),dp(context,16f),dp(context,12f))
+                setPadding(dp(context,16f),dp(context,10f),dp(context,16f),dp(context,10f)) // a switch is 31 dp high and is cut by the padding
                 minHeight=dp(context,if(inside) 46f else if(form) 52f else 54f);minimumHeight=minHeight
                 if(inside) setPadding(paddingLeft,dp(context,7f),paddingRight,dp(context,7f))
                 setSwitchPadding(dp(context,12f))
@@ -1252,10 +1280,10 @@ object ReferenceUi {
             },LinearLayout.LayoutParams(iconSize,iconSize).apply { marginEnd=gap })
         }
         val labels=LinearLayout(context).apply { orientation=LinearLayout.VERTICAL }
-        labels.addView(text(context,title,titleSize,TEXT).apply {
+        labels.addView(text(context,title,TEXT_ROW,TEXT).apply {
             tag=TAG_ROW_TITLE;typeface=titleFont;maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END
         })
-        labels.addView(text(context,subtitle,if(form) 12f else TEXT_SUBTITLE,LINE_MUTED).apply {
+        labels.addView(text(context,subtitle,TEXT_SUBTITLE,LINE_MUTED).apply {
             tag=TAG_ROW_SUBTITLE;maxLines=if(resources.configuration.fontScale>=1.2f) 4 else 2;ellipsize=android.text.TextUtils.TruncateAt.END
         },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(context,2f) })
         row.addView(labels,LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(context,if(form) 8f else 12f) })
@@ -1364,13 +1392,8 @@ object ReferenceUi {
     private const val SECTION="reference_section"
     /** Section caption; a help() in the same section puts its "?" at the end of this row. */
     fun section(parent:LinearLayout,title:String) {
-        val row=LinearLayout(parent.context).apply { tag=SECTION;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(context,CARD_PAD_H),0,dp(context,8f),dp(context,SECTION_GAP)) }
-        if(rain) {
-            row.addView(DawnArt.DropGlyphView(parent.context),LinearLayout.LayoutParams(dp(parent.context,8f),dp(parent.context,11f)).apply { marginEnd=dp(parent.context,6f) })
-        } else if(theme==AppTheme.DAWN) {
-            row.addView(DawnArt.StarGlyphView(parent.context),LinearLayout.LayoutParams(dp(parent.context,10f),dp(parent.context,10f)).apply { marginEnd=dp(parent.context,6f) })
-        }
-        row.addView(text(parent.context,title,TEXT_SECTION,MUTED).apply { tag=TAG_SECTION_TITLE;maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END },LinearLayout.LayoutParams(0,-2,1f))
+        val row=LinearLayout(parent.context).apply { tag=SECTION;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(context,6f),0,dp(context,8f),dp(context,SECTION_GAP)) }
+        row.addView(text(parent.context,title,TEXT_SUBTITLE,if(parent.childCount==0 && parent.onSky()) TEXT else MUTED).apply { tag=TAG_SECTION_TITLE;caption();maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END },LinearLayout.LayoutParams(0,-2,1f))
         parent.addView(row,LinearLayout.LayoutParams(-1,-2))
     }
     private class HelpButton(context:Context,var message:String):TextView(context)
@@ -1378,22 +1401,16 @@ object ReferenceUi {
     fun help(parent:LinearLayout,message:String) {
         val context=parent.context
         val header=(parent.childCount-1 downTo 0).map { parent.getChildAt(it) }.firstOrNull { it.tag==SECTION } as? LinearLayout
-        (header?.getChildAt(header.childCount-1) as? HelpButton)?.let { it.message+="\n\n"+message;return }
+        if(header==null) { note(parent,message);return } // no heading to hang the mark on
+        (header.getChildAt(header.childCount-1) as? HelpButton)?.let { it.message+="\n\n"+message;return }
         val button=HelpButton(context,message).apply {
             text="?";textSize=12f;typeface=Typeface.DEFAULT_BOLD;gravity=Gravity.CENTER;setTextColor(MUTED)
             background=shape(context,CONTROL,11f);contentDescription=tr("Hướng dẫn")
             setOnClickListener { popover(this,this.message) }
         }
-        val size=LinearLayout.LayoutParams(dp(context,22f),dp(context,22f))
-        if(header!=null) {
-            header.addView(button,size)
-            // The mark stays small; a finger gets the whole end of the heading.
-            header.addOnLayoutChangeListener { v,_,_,_,_,_,_,_,_ -> header.touchDelegate=android.view.TouchDelegate(android.graphics.Rect(button.left-dp(context,22f),0,v.width,v.height),button) }
-        }
-        else parent.addView(LinearLayout(context).apply {
-            gravity=Gravity.END;setPadding(0,dp(context,2f),dp(context,8f),dp(context,14f));addView(button,size)
-            addOnLayoutChangeListener { v,_,_,_,_,_,_,_,_ -> touchDelegate=android.view.TouchDelegate(android.graphics.Rect(button.left-dp(context,22f),0,v.width,v.height),button) }
-        },LinearLayout.LayoutParams(-1,-2))
+        header.addView(button,LinearLayout.LayoutParams(dp(context,22f),dp(context,22f)))
+        // The mark stays small; a finger gets the whole end of the heading.
+        header.addOnLayoutChangeListener { v,_,_,_,_,_,_,_,_ -> header.touchDelegate=android.view.TouchDelegate(android.graphics.Rect(button.left-dp(context,22f),0,v.width,v.height),button) }
     }
     private fun popover(anchor:View,message:String) {
         val context=anchor.context;val screen=context.resources.displayMetrics
@@ -1410,7 +1427,7 @@ object ReferenceUi {
         popup.showAtLocation(anchor,Gravity.TOP or Gravity.START,x,y)
         if(duration()>0L) { body.pivotX=body.measuredWidth.toFloat();body.pivotY=0f;body.scaleX=.94f;body.scaleY=.94f;body.alpha=0f;body.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(220).setInterpolator(EASE_OUT).start() }
     }
-    fun note(parent:LinearLayout,value:String) { if(folded(parent)) lineNote(parent,value) else parent.addView(text(parent.context,value,TEXT_SUBTITLE,MUTED).apply { setLineSpacing(dp(context,3f).toFloat(),1f);setPadding(dp(context,CARD_PAD_H),0,dp(context,CARD_PAD_H),dp(context,18f)) },LinearLayout.LayoutParams(-1,-2)) }
+    fun note(parent:LinearLayout,value:String) { lineNote(parent,value).apply { if(!folded(parent)) setPadding(paddingLeft,paddingTop,paddingRight,dp(context,18f)) } }
     fun choices(
         context:Context,
         title:String,
@@ -1434,14 +1451,13 @@ object ReferenceUi {
     }
     fun multiChoices(context:Context,title:String,items:List<String>,checked:BooleanArray,onApply:(BooleanArray)->Unit):Dialog {
         val values=checked.copyOf(items.size)
-        val dialog=sheet(context,title) { body,_ ->
-            val group=group(body)
+        return bottomSheet(context,title,onDone={ onApply(values) },keepOnBack=true) { body,_ ->
+            val group=group(body).apply { (layoutParams as LinearLayout.LayoutParams).bottomMargin=0 }
             items.forEachIndexed { index,label ->
-                val check=tickBox(context).apply { text=label;textSize=TEXT_ROW;setTextColor(TEXT);isChecked=values[index];setPadding(dp(context,CARD_PAD_H),dp(context,12f),dp(context,CARD_PAD_H),dp(context,12f));minHeight=dp(context,ROW_MIN_HEIGHT);setOnCheckedChangeListener { _,on -> values[index]=on } }
+                val check=tickBox(context).apply { text=label;textSize=TEXT_ROW;setTextColor(TEXT);typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL);isChecked=values[index];setPadding(dp(context,CARD_PAD_H),dp(context,12f),dp(context,CARD_PAD_H),dp(context,12f));minHeight=dp(context,52f);setOnCheckedChangeListener { _,on -> values[index]=on } }
                 divider(group);group.addView(check,LinearLayout.LayoutParams(-1,-2))
             }
         }
-        setDone(dialog,tr("Áp dụng")) { onApply(values);dialog.dismiss() };return dialog
     }
     /** A heading between two buttons gets smaller before it loses letters. */
     fun fitLine(view:TextView) {
@@ -1450,36 +1466,47 @@ object ReferenceUi {
     }
     fun confirm(context:Context,title:String,message:String,positive:String=tr("Xóa"),destructive:Boolean=true,onCancel:()->Unit={},onConfirm:()->Unit):Dialog =
         // One question with two answers: a small sheet, not a page of its own.
-        bottomSheet(context,title,positive,onCancel,onConfirm) { body,dialog ->
-            body.addView(text(context,message,15f,MUTED).apply { gravity=Gravity.CENTER;setLineSpacing(dp(context,3f).toFloat(),1f) },LinearLayout.LayoutParams(-1,-2))
-            if(destructive) dialog.window?.decorView?.findViewWithTag<Button>("sheet_done")?.apply { background=shape(context,Color.rgb(196,43,36),14f);setTextColor(Color.WHITE) }
+        bottomSheet(context,title,positive,onCancel,onConfirm,ask=true) { body,dialog ->
+            body.addView(text(context,message,14f,MUTED).apply { gravity=Gravity.CENTER;setLineSpacing(dp(context,3f).toFloat(),1f) },LinearLayout.LayoutParams(-1,-2))
+            if(destructive) dialog.window?.decorView?.findViewWithTag<Button>("sheet_done")?.apply { background=shape(context,Color.rgb(196,43,36),99f);setTextColor(Color.WHITE) }
         }
-    fun showMessage(context:Context,title:String,message:String):Dialog = sheet(context,title) { body,_ -> note(body,message) }
-    fun input(context:Context,title:String,value:String,hint:String,onApply:(String)->Unit):Dialog {
-        lateinit var input:EditText
-        val dialog=sheet(context,title) { body,_ ->
-            input=EditText(context).apply { setText(value);this.hint=hint;setTextColor(TEXT);setHintTextColor(MUTED);textSize=TEXT_ROW;setPadding(dp(context,CARD_PAD_H),dp(context,14f),dp(context,CARD_PAD_H),dp(context,14f));background=shape(context,ELEVATED,CARD_RADIUS) }
-            body.addView(input,LinearLayout.LayoutParams(-1,-2))
-        }
-        setDone(dialog,tr("Áp dụng")) { onApply(input.text.toString());dialog.dismiss() };return dialog
+    fun showMessage(context:Context,title:String,message:String):Dialog = sheet(context,title) { body,_ -> note(body,message);(body.getChildAt(0) as TextView).setTextColor(TEXT) } // it starts on the sky
+    /** One line to type. With [offers] it is a short word: large, in the middle, and a few ready ones below it. */
+    fun input(context:Context,title:String,value:String,hint:String,offers:List<String>?=null,onApply:(String)->Unit):Dialog {
+        val input=EditText(context).apply { tag="sheet_input";setText(value);this.hint=hint;setTextColor(TEXT);setHintTextColor(MUTED);textSize=TEXT_ROW;maxLines=5 }
+        return bottomSheet(context,title,onDone={ onApply(input.text.toString()) },keepOnBack=true) { body,_ ->
+            if(offers==null) addField(body,input)
+            else {
+                input.apply { background=null;textSize=28f;typeface=DawnArt.lightTypeface;letterSpacing=-.015f;gravity=Gravity.CENTER;maxLines=2;setPadding(0,dp(context,14f),0,dp(context,18f));caret(this) }
+                body.addView(input,LinearLayout.LayoutParams(-1,-2))
+                picks(body,offers,offers.size.coerceAtMost(4)) { input.setText(offers[it]);input.setSelection(input.length()) }
+            }
+            input.post { input.requestFocus();input.setSelection(input.length());context.getSystemService(InputMethodManager::class.java).showSoftInput(input,InputMethodManager.SHOW_IMPLICIT) }
+        }.apply { window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE) }
     }
     fun date(context:Context,title:String,value:LocalDate,onApply:(LocalDate)->Unit):Dialog =
         CalendarMonthPicker.show(context,title,value,setOf(value),multiple=false) { onApply(it.single()) }
     fun time(context:Context,title:String,value:LocalTime,onApply:(LocalTime)->Unit):Dialog {
         lateinit var hour:NumberPicker;lateinit var minute:NumberPicker
-        return bottomSheet(context,title,tr("Áp dụng"),onDone={ onApply(LocalTime.of(hour.value,minute.value)) }) { body,_ ->
-            val wheels=LinearLayout(context).apply { gravity=Gravity.CENTER };val group=group(body);group.addView(wheels,LinearLayout.LayoutParams(-1,dp(context,210f)))
+        return bottomSheet(context,title,onDone={ onApply(LocalTime.of(hour.value,minute.value)) }) { body,_ ->
+            val wheels=Wheels(context);body.addView(wheels,LinearLayout.LayoutParams(-1,dp(context,210f)))
             hour=wheel(context,0,23,value.hour);minute=wheel(context,0,59,value.minute)
             // 59 rolls on to 00, like the system clock.
             hour.wrapSelectorWheel=true;minute.wrapSelectorWheel=true
             hour.setFormatter { String.format(java.util.Locale.ROOT,"%02d",it) };minute.setFormatter { String.format(java.util.Locale.ROOT,"%02d",it) }
-            wheels.addView(hour,LinearLayout.LayoutParams(0,-1,1f));wheels.addView(text(context,":",24f).apply { gravity=Gravity.CENTER },LinearLayout.LayoutParams(dp(context,24f),-1));wheels.addView(minute,LinearLayout.LayoutParams(0,-1,1f))
+            wheels.addView(hour,LinearLayout.LayoutParams(0,-1,1f));wheels.addView(text(context,":",20f).apply { gravity=Gravity.CENTER },LinearLayout.LayoutParams(dp(context,24f),-1));wheels.addView(minute,LinearLayout.LayoutParams(0,-1,1f))
         }
 
     }
     internal fun wheel(context:Context,min:Int,max:Int,value:Int)=NumberPicker(context).apply {
         minValue=min;maxValue=max;this.value=value;wrapSelectorWheel=false;descendantFocusability=ViewGroup.FOCUS_BLOCK_DESCENDANTS
-        if(Build.VERSION.SDK_INT>=29) { textColor=TEXT;textSize=dp(context,22f).toFloat();selectionDividerHeight=dp(context,1f) }
+        if(Build.VERSION.SDK_INT>=29) { textColor=TEXT;textSize=dp(context,20f).toFloat();selectionDividerHeight=0 }
+    }
+    /** Wheels side by side; the line that counts lies in one soft band (Q-221). */
+    internal class Wheels(context:Context):LinearLayout(context) {
+        private val ink=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color=QUIET }
+        init { gravity=Gravity.CENTER;setWillNotDraw(false) }
+        override fun onDraw(canvas:Canvas) { val h=dp(context,21f).toFloat();canvas.drawRoundRect(0f,height/2f-h,width.toFloat(),height/2f+h,h,h,ink) }
     }
     internal var lastMenu:PopupWindow?=null
     internal fun menuOffset(position:Int,size:Int,extent:Int,edge:Int):Int =
@@ -1543,7 +1570,7 @@ object ReferenceUi {
                                 val side=dp(context,if(columns==2) 64f else 44f)
                                 preview.isClickable=false
                                 addView(preview,LinearLayout.LayoutParams(if(columns==2) dp(context,48f) else side,side))
-                                if(columns!=5) addView(text(context,item.title,11.5f).apply {
+                                if(columns!=5) addView(text(context,item.title,12f).apply {
                                     gravity=Gravity.CENTER;maxLines=2
                                 },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(context,4f) })
                                 background=if(item.selected && columns!=5) shape(context,if(theme==AppTheme.LIGHT) 0x182F48D8 else 0x24FFFFFF,14f)
@@ -1656,108 +1683,92 @@ object ReferenceUi {
         override fun setColorFilter(cf:android.graphics.ColorFilter?) { p.colorFilter=cf }
         @Suppress("OVERRIDE_DEPRECATION") override fun getOpacity()=android.graphics.PixelFormat.TRANSLUCENT
     }
-    /** Multi-step bottom sheet (Q-73/Q-74): 28 dp top corners, grabber pill, solid themed surface, Cancel–Done bar. Cancel restores prior state. */
+    /**
+     * A sheet of glass that floats above the bottom edge (Q-222): × on the left throws away, ✓ on the right keeps.
+     * [ask]: a question with two named buttons instead, for things that cannot be undone.
+     */
+    @android.annotation.SuppressLint("ClickableViewAccessibility") // the drag only repeats what × and ✓ do
     fun bottomSheet(
         context:Context,
         title:String,
         doneLabel:String=tr("Xong"),
         onCancel:()->Unit={},
         onDone:()->Unit,
+        /** Swiping away or touching beside the sheet keeps what was changed; only × throws it away (Q-215). */
+        keepOnBack:Boolean=false,
+        ask:Boolean=false,
         build:(LinearLayout,Dialog)->Unit
     ):Dialog {
         if(context is Activity) hideKeyboard(context)
+        val under=openSheets.lastOrNull { (it as? Sheet)?.closing!=true && activityOf(it.context)===activityOf(context) }?.window ?: activityOf(context)?.takeIf { it !is QuickAddActivity }?.window
         val dialog=Sheet(context)
-        val isLight=theme==AppTheme.LIGHT
-        val surfaceColor=if(isLight) 0xFFFAF8F2.toInt() else Color.rgb(20,20,24)
-        val strokeColor=if(isLight) SEPARATOR else DawnArt.CARD_STROKE
-        val trackColor=if(isLight) Color.argb(20,30,25,20) else Color.argb(30,255,255,255)
-        val r=dp(context,28f).toFloat()
-        val sheetBg=GradientDrawable().apply {
-            setColor(surfaceColor)
-            cornerRadii=floatArrayOf(r,r,r,r,0f,0f,0f,0f)
-            setStroke(1,strokeColor)
-        }
         var committed=false
-        fun cancelNow() {
-            if(!committed) { committed=true;onCancel() }
+        fun close(act:()->Unit) {
+            if(!committed) { committed=true;act() }
             if(dialog.isShowing) dialog.dismiss()
         }
-        dialog.backAction={ cancelNow() }
-        dialog.setOnCancelListener { if(!committed) { committed=true;onCancel() } }
+        fun leave()=close(if(keepOnBack) onDone else onCancel)
+        dialog.backAction={ leave() }
+        dialog.setOnCancelListener { leave() }
 
-        val panel=LinearLayout(context).apply {
-            tag="bottom_sheet_panel";orientation=LinearLayout.VERTICAL
-            background=sheetBg;clipToOutline=true;isClickable=true
-        }
-        val grabber=View(context).apply {
-            tag="sheet_grabber";importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            background=shape(context,trackColor,3f)
-        }
-        panel.addView(grabber,LinearLayout.LayoutParams(dp(context,38f),dp(context,5f)).apply {
-            gravity=Gravity.CENTER_HORIZONTAL;topMargin=dp(context,10f);bottomMargin=dp(context,10f)
-        })
-        panel.addView(text(context,title,18f,TEXT,bold=true).apply {
-            tag=TAG_PAGE_TITLE;gravity=Gravity.CENTER;maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END
-            setPadding(dp(context,18f),dp(context,2f),dp(context,18f),dp(context,14f))
-        },LinearLayout.LayoutParams(-1,-2))
+        val panel=LinearLayout(context).apply { tag="bottom_sheet_panel";orientation=LinearLayout.VERTICAL;isClickable=true;elevation=dp(context,16f).toFloat() }
+        val cancel=if(ask) button(context,tr("Hủy"),false) { close(onCancel) } else CircleAction(context,"×",QUIET,TEXT).apply { text=tr("Hủy");setOnClickListener { press(this);close(onCancel) } }
+        val done=if(ask) button(context,doneLabel) { close(onDone) } else CircleAction(context,"✓",ACCENT,ON_ACCENT).apply { text=doneLabel;setOnClickListener { press(this);close(onDone) } }
+        cancel.tag="sheet_cancel";done.tag="sheet_done"
+        val side=dp(context,14f)
+        val head=LinearLayout(context).apply { tag="sheet_head";gravity=Gravity.CENTER_VERTICAL;setPadding(side,side,side,dp(context,4f)) }
+        val name=text(context,title,16f,TEXT).apply { tag=TAG_PAGE_TITLE;typeface=DawnArt.semiboldTypeface;gravity=Gravity.CENTER;fitLine(this);if(Build.VERSION.SDK_INT>=28) isAccessibilityHeading=true }
+        val round=dp(context,42f)
+        if(!ask) head.addView(cancel,LinearLayout.LayoutParams(round,round))
+        head.addView(name,LinearLayout.LayoutParams(0,-2,1f).apply { marginStart=dp(context,8f);marginEnd=dp(context,8f);if(ask) topMargin=dp(context,8f) })
+        if(!ask) head.addView(done,LinearLayout.LayoutParams(round,round))
+        panel.addView(head,LinearLayout.LayoutParams(-1,-2))
 
         val body=LinearLayout(context).apply {
             tag=SHEET_BODY;orientation=LinearLayout.VERTICAL
-            setPadding(dp(context,18f),0,dp(context,18f),dp(context,8f));isFocusableInTouchMode=true
+            setPadding(dp(context,18f),dp(context,8f),dp(context,18f),dp(context,if(ask) 6f else 22f));isFocusableInTouchMode=true
         }
         val scroll=ScrollView(context).apply {
-            tag="sheet_scroll";isVerticalScrollBarEnabled=false;clipToPadding=false
+            tag="sheet_scroll";isVerticalScrollBarEnabled=false;clipToPadding=false;isVerticalFadingEdgeEnabled=true;setFadingEdgeLength(dp(context,28f)) // a long list melts into the edge
             addView(body,FrameLayout.LayoutParams(-1,-2))
         }
         panel.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-
-        val btnBar=LinearLayout(context).apply {
-            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
+        if(ask) panel.addView(LinearLayout(context).apply {
             setPadding(dp(context,18f),dp(context,12f),dp(context,18f),dp(context,18f))
-        }
-        val cancelBtn=Button(context).apply {
-            tag="sheet_cancel";text=tr("Hủy");isAllCaps=false;textSize=15f;setTextColor(TEXT)
-            typeface=Typeface.create("sans-serif",Typeface.BOLD)
-            background=shape(context,trackColor,14f)
-            minWidth=0;minimumWidth=0;minHeight=0;minimumHeight=0;gravity=Gravity.CENTER
-            setOnClickListener { press(this);cancelNow() }
-        }
-        val doneBtn=Button(context).apply {
-            tag="sheet_done";text=doneLabel;isAllCaps=false;textSize=15f;setTextColor(ON_ACCENT)
-            typeface=Typeface.create("sans-serif",Typeface.BOLD)
-            background=shape(context,ACCENT,14f)
-            minWidth=0;minimumWidth=0;minHeight=0;minimumHeight=0;gravity=Gravity.CENTER
-            setOnClickListener {
-                press(this)
-                if(!committed) { committed=true;onDone() }
-                if(dialog.isShowing) dialog.dismiss()
-            }
-        }
-        btnBar.addView(cancelBtn,LinearLayout.LayoutParams(0,dp(context,46f),1f).apply { marginEnd=dp(context,10f) })
-        btnBar.addView(doneBtn,LinearLayout.LayoutParams(0,dp(context,46f),1f))
-        panel.addView(btnBar,LinearLayout.LayoutParams(-1,-2))
+            addView(cancel,LinearLayout.LayoutParams(0,dp(context,48f),1f).apply { marginEnd=dp(context,10f) })
+            addView(done,LinearLayout.LayoutParams(0,dp(context,48f),1f))
+        },LinearLayout.LayoutParams(-1,-2))
 
-        val outer=FrameLayout(context).apply {
-            setBackgroundColor(Color.TRANSPARENT)
-            setOnClickListener { cancelNow() }
-        }
-        val panelBottom=panel.paddingBottom
-        val maxSheetH=(context.resources.displayMetrics.heightPixels*0.88f).toInt()
-        outer.addView(panel,FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM).apply {
-            topMargin=(context.resources.displayMetrics.heightPixels-maxSheetH).coerceAtLeast(dp(context,48f))
+        val outer=FrameLayout(context).apply { setBackgroundColor(Color.TRANSPARENT);setOnClickListener { leave() } }
+        val screen=context.resources.displayMetrics
+        val gap=dp(context,10f)
+        outer.addView(panel,FrameLayout.LayoutParams(minOf(screen.widthPixels-2*gap,dp(context,480f)),-2,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            topMargin=(screen.heightPixels*.12f).toInt().coerceAtLeast(dp(context,48f));bottomMargin=gap
         })
         if(Build.VERSION.SDK_INT>=30) outer.setOnApplyWindowInsetsListener { v,insets ->
             val edges=insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime() or WindowInsets.Type.displayCutout())
             val keyboard=insets.isVisible(WindowInsets.Type.ime())
-            panel.setPadding(panel.paddingLeft,panel.paddingTop,panel.paddingRight,panelBottom+if(keyboard) 0 else edges.bottom)
+            panel.layoutParams=(panel.layoutParams as FrameLayout.LayoutParams).apply { bottomMargin=if(keyboard) gap else maxOf(gap,edges.bottom) }
             v.setPadding(edges.left,edges.top,edges.right,if(keyboard) edges.bottom else 0);insets
         } else outer.fitsSystemWindows=true
+        // The head can be pulled down, like any sheet.
+        var from=0f
+        head.setOnTouchListener { _,e ->
+            when(e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> { panel.animate().cancel();from=e.rawY-panel.translationY }
+                android.view.MotionEvent.ACTION_MOVE -> panel.translationY=(e.rawY-from).coerceAtLeast(0f)
+                else -> if(panel.translationY>minOf(panel.height*.3f,dp(context,110f).toFloat())) leave() else panel.animate().translationY(0f).setDuration(duration().coerceAtMost(260)).setInterpolator(EASE_OUT).start()
+            }
+            true
+        }
 
         dialog.content=panel
         dialog.setContentView(outer)
+        val glass=LiquidGlass.sheet(panel,under,36f)
+        val dim=if(glass) .26f else .48f
         dialog.window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT));addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            attributes=attributes.apply { dimAmount=if(duration()>0L) 0f else .48f;gravity=Gravity.BOTTOM }
+            attributes=attributes.apply { dimAmount=if(duration()>0L) 0f else dim;gravity=Gravity.BOTTOM }
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
             applySystemBars(this)
             drawBehindBars(this)
@@ -1769,10 +1780,73 @@ object ReferenceUi {
         build(body,dialog)
         body.requestFocus()
         if(duration()>0L) {
-            panel.translationY=context.resources.displayMetrics.heightPixels.toFloat()
+            panel.translationY=screen.heightPixels.toFloat()
             panel.animate().translationY(0f).setDuration(420).setInterpolator(slideCurve).start()
-            fadeDim(dialog.window,0f,.48f,360)
+            fadeDim(dialog.window,0f,dim,360)
         }
         return dialog
+    }
+    /** Room for the words of a sheet, edge to edge. */
+    private fun sheetRoom(context:Context)=minOf(context.resources.displayMetrics.widthPixels-2*dp(context,10f),dp(context,480f))-2*dp(context,18f)
+    private fun widths(context:Context,names:List<String>,sp:Float):List<Float> {
+        val pen=android.text.TextPaint().apply { textSize=sp*context.resources.displayMetrics.scaledDensity;typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL) }
+        return names.map { pen.measureText(it)+1f }
+    }
+    /**
+     * Words to tap: what [on] says is filled (Q-223). All words of a group are 14 or 12, never less. Equal cells first, then one line
+     * of cells as wide as their words, then fewer columns.
+     */
+    fun picks(parent:LinearLayout,names:List<String>,columns:Int=5,on:(Int)->Boolean={ false },onPick:(Int)->Unit):LinearLayout {
+        val context=parent.context;val cells=mutableListOf<TextView>()
+        val gap=dp(context,if(columns>4) 6f else 8f);val room=sheetRoom(context);val sizes=listOf(TEXT_BODY,TEXT_SUBTITLE).associateWith { widths(context,names,it) }
+        fun even(across:Int,sp:Float)=sizes.getValue(sp).max()+2*dp(context,3f)<=(room-(across-1)*gap)/across.toFloat()
+        fun snug(wide:Float)=maxOf(wide+2*dp(context,5f),dp(context,36f).toFloat())
+        fun line(sp:Float)=names.size<=columns && sizes.getValue(sp).map(::snug).sum()+(names.size-1)*gap<=room
+        var across=columns;var own=false
+        val size=sizes.keys.firstOrNull { sp -> own=!even(columns,sp) && line(sp);own || even(columns,sp) }
+            ?: run { while(--across>1 && !even(across,TEXT_SUBTITLE)) Unit;if(even(across,TEXT_BODY)) TEXT_BODY else TEXT_SUBTITLE }
+        fun mark()=cells.forEachIndexed { i,cell -> dress(cell,on(i),16f) }
+        val box=Marked(context,::mark).apply { orientation=LinearLayout.VERTICAL }
+        names.indices.chunked(across).forEachIndexed { r,line ->
+            val row=LinearLayout(context)
+            repeat(if(own) names.size else across) { c ->
+                val i=line.getOrNull(c)
+                val cell=if(i==null) View(context) else word(context,names[i],"pick_$i",size) { onPick(i);mark() }.also { cells+=it }
+                row.addView(cell,LinearLayout.LayoutParams(0,dp(context,44f),if(own) snug(sizes.getValue(size)[c]) else 1f).apply { if(c>0) marginStart=gap })
+            }
+            box.addView(row,LinearLayout.LayoutParams(-1,-2).apply { if(r>0) topMargin=gap })
+        }
+        mark();parent.addView(box,LinearLayout.LayoutParams(-1,-2));return box
+    }
+    /** Units side by side in one track, any number of them on (Q-223). */
+    fun track(parent:LinearLayout,names:List<String>,on:(Int)->Boolean,onPick:(Int)->Unit):LinearLayout {
+        val context=parent.context;val inset=dp(context,4f);val room=sheetRoom(context)-2*inset;val least=dp(context,36f).toFloat()
+        val size=listOf(TEXT_BODY,TEXT_SUBTITLE).firstOrNull { sp -> widths(context,names,sp).map { maxOf(it+2*dp(context,3f),least) }.sum()<=room } ?: return picks(parent,names,4,on,onPick)
+        val cells=mutableListOf<TextView>()
+        fun mark()=cells.forEachIndexed { i,cell -> dress(cell,on(i),18f,Color.TRANSPARENT) }
+        val box=Marked(context,::mark).apply { background=shape(context,QUIET,22f);setPadding(inset,inset,inset,inset) }
+        names.forEachIndexed { i,label -> word(context,label,"pick_$i",size) { onPick(i);mark() }.let { cells+=it;it.minWidth=least.toInt();box.addView(it,LinearLayout.LayoutParams(-2,dp(context,40f),1f)) } }
+        mark();parent.addView(box,LinearLayout.LayoutParams(-1,-2));return box
+    }
+    private class Marked(context:Context,val mark:()->Unit):LinearLayout(context)
+    /** Shows the choices of [box] as they are now, after something else changed them. */
+    fun remark(box:LinearLayout) { (box as Marked).mark() }
+    /** A small choice that stands alone, at the end of a heading: 30 high to look at, 44 to touch. */
+    fun chip(view:TextView,on:Boolean) {
+        dress(view,on,15f);val side=dp(view.context,13f);val rim=dp(view.context,7f)
+        view.background=android.graphics.drawable.InsetDrawable(view.background,0,rim,0,rim);view.setPadding(side,0,side,0);view.minHeight=dp(view.context,44f);view.gravity=Gravity.CENTER
+    }
+    private fun word(context:Context,label:String,name:String,size:Float,act:()->Unit)=text(context,label,size,TEXT).apply {
+        tag=name;gravity=Gravity.CENTER;maxLines=1;val side=dp(context,2f);setPadding(side,0,side,0);isFocusable=true;setOnClickListener { press(this);act() }
+    }
+    private fun dress(cell:TextView,on:Boolean,radius:Float,off:Int=QUIET) {
+        cell.isSelected=on;cell.background=shape(cell.context,if(on) ACCENT else off,radius);cell.setTextColor(if(on) ON_ACCENT else TEXT)
+        cell.typeface=Typeface.create(if(on) "sans-serif-medium" else "sans-serif",Typeface.NORMAL)
+    }
+    /** What the choices below come to, in large light letters: every sheet starts with it (Q-223). */
+    fun result(parent:LinearLayout,size:Float=28f)=text(parent.context,"",size).apply {
+        tag="sheet_result";typeface=DawnArt.lightTypeface;gravity=Gravity.CENTER;letterSpacing=-.015f;setLineSpacing(0f,1.12f)
+        if(Build.VERSION.SDK_INT>=29) breakStrategy=android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED
+        val side=dp(context,6f);setPadding(side,dp(context,12f),side,dp(context,20f));parent.addView(this,LinearLayout.LayoutParams(-1,-2))
     }
 }

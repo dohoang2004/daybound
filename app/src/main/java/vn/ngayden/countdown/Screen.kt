@@ -131,14 +131,19 @@ open class Screen:Activity() {
         body.addView(text(title,32f,bold=true));body.space(9)
         body.addView(text(subtitle,14f,muted));body.space(26)
     }
-    protected fun note(body:LinearLayout,value:String) { body.addView(text(value,ReferenceUi.TEXT_SUBTITLE,muted).apply { setLineSpacing(dp(3).toFloat(),1f) }) }
+    protected fun note(body:LinearLayout,value:String) { body.addView(text(value,ReferenceUi.TEXT_BODY,muted).apply { setLineSpacing(dp(3).toFloat(),1f) }) }
     protected fun preview(event:Event,width:Int=300,height:Int=180):ImageView = ImageView(this).apply {
         scaleType=ImageView.ScaleType.FIT_XY
         ArtworkQueue.preview(this) { WidgetRenderer.render(listOf(event),width.toFloat(),height.toFloat(),context=this@Screen) }
         contentDescription=Countdown.describe(event)
         layoutParams=LinearLayout.LayoutParams(-1,dp(height))
     }
-    protected fun section(body:LinearLayout,title:String) { body.space(22);body.addView(text(title.uppercase(java.util.Locale.ROOT),11f,accent,true));body.space(10) }
+    protected fun section(body:LinearLayout,title:String) { body.space(22);body.addView(text(title.uppercase(java.util.Locale.ROOT),12f,accent,true));body.space(10) }
+    /** Q-215: sweeping out saves by itself; the arrow at the top is a choice, so it asks before anything is thrown away. */
+    protected fun askToSave(save:()->Unit) {
+        val dialog=ReferenceUi.confirm(this,tr("Lưu thay đổi?"),tr("Bạn đã đổi vài chỗ mà chưa lưu."),tr("Lưu"),destructive=false) { save() }
+        dialog.window?.decorView?.findViewWithTag<android.widget.Button>("sheet_cancel")?.apply { text=tr("Bỏ thay đổi");setOnClickListener { ReferenceUi.press(this);dialog.dismiss();finish() } }
+    }
     protected fun sheetPage(title:String,close:()->Unit,save:()->Unit,saveLabel:String=tr("Lưu sự kiện"),extraAction:View?=null,savePill:Boolean=false,fadeHeaderOnScroll:Boolean=false):LinearLayout {
         val container=FrameLayout(this).apply { setBackgroundColor(if(fadeHeaderOnScroll) ReferenceUi.formSkyColor else ReferenceUi.BACKGROUND) }
         val isLight=ReferenceUi.theme==AppTheme.LIGHT
@@ -158,7 +163,7 @@ open class Screen:Activity() {
         if(savePill) {
             bar.addView(Button(this).apply {
                 tag="editor_save";text=saveLabel;contentDescription=tr("Lưu sự kiện");isAllCaps=false
-                textSize=15f;setTextColor(ReferenceUi.ON_ACCENT)
+                textSize=16f;setTextColor(ReferenceUi.ON_ACCENT)
                 typeface=Typeface.create("sans-serif",Typeface.BOLD)
                 background=shape(ReferenceUi.ACCENT,20)
                 minWidth=0;minimumWidth=0;minHeight=0;minimumHeight=0
@@ -222,9 +227,9 @@ open class Screen:Activity() {
         if(this !is MainActivity && ReferenceUi.duration()>0) overridePendingTransition(R.anim.reference_stay,R.anim.reference_sheet_exit)
     }
     protected fun field(value:String,hintText:String,multiline:Boolean=false):EditText=EditText(this).apply {
-        setText(value);hint=hintText;setTextColor(ReferenceUi.TEXT);setHintTextColor(muted);textSize=15f
+        setText(value);hint=hintText;setTextColor(ReferenceUi.TEXT);setHintTextColor(muted);textSize=16f
         setSingleLine(!multiline);minLines=if(multiline) 3 else 1;maxLines=if(multiline) 6 else 1
-        setPadding(dp(15),dp(13),dp(15),dp(13));background=shape(card,14)
+        setPadding(dp(15),dp(13),dp(15),dp(13));background=shape(card,14);ReferenceUi.caret(this)
         layoutParams=LinearLayout.LayoutParams(-1,if(multiline) -2 else dp(54))
     }
 }

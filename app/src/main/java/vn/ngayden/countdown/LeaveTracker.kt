@@ -54,7 +54,7 @@ object LeaveTracker {
         )
     }
 
-    fun formatDays(value: Double): String = CoreLeaveTracker.formatDays(value)
+    fun formatDays(value: Double): String = CoreLeaveTracker.formatDays(value).let { if (Lang.english) it else it.replace('.', ',') }
 
     fun settingsValue(config: LeaveConfig, today: LocalDate = LocalDate.now()): String {
         if (!config.enabled) return tr("Tắt")
@@ -64,7 +64,7 @@ object LeaveTracker {
 
     fun summaryLine(config: LeaveConfig, today: LocalDate = LocalDate.now()): String {
         val s = summarize(config, today)
-        return tr("Đã nghỉ %s · Còn %s · Còn %s ngày tới hạn chốt", formatDays(s.used), formatDays(s.remaining), s.daysUntilCutoff)
+        return tr("Đã nghỉ %s · Còn %s · %s ngày tới hạn chốt", formatDays(s.used), formatDays(s.remaining), s.daysUntilCutoff)
     }
 
     fun cutoffReminderEvent(config: LeaveConfig, today: LocalDate = LocalDate.now()): Event {

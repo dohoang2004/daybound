@@ -19,6 +19,7 @@ class WidgetConfigureActivity:Screen() {
     private lateinit var preset:WidgetPreset
     private var config=WidgetConfig()
     private val forTasks get()=preset==WidgetPreset.TASKS
+    private var initial=WidgetConfig()
     private val selected=linkedSetOf<Long>()
     private var all=true
     private var eventSignature=""
@@ -33,10 +34,11 @@ class WidgetConfigureActivity:Screen() {
         if(widgetId==AppWidgetManager.INVALID_APPWIDGET_ID || info?.provider?.packageName!=packageName) { finish();return }
         preset=WidgetPreset.entries.firstOrNull { it.provider.name==info.provider.className } ?: run { finish();return }
         store=EventStore(this)
-        config=state?.getString("config")?.let { runCatching { EventCodec.widget(JSONObject(it)) }.getOrNull() } ?: store.config(widgetId)
-        if(forTasks) config=config.copy(theme=TaskWidget.theme(config))
+        fun shown(c:WidgetConfig)=if(forTasks) c.copy(theme=TaskWidget.theme(c)) else c
+        initial=shown(store.config(widgetId))
+        config=state?.getString("config")?.let { runCatching { EventCodec.widget(JSONObject(it)) }.getOrNull() }?.let(::shown) ?: initial
         selected.addAll(config.ids);all=state?.getBoolean("all") ?: config.ids.isEmpty()
-        onBack { ReferenceUi.hideKeyboard(this);save() }
+        onBack { ReferenceUi.hideKeyboard(this);save(swept=true) }
         build()
     }
     override fun onResume() {
@@ -47,7 +49,7 @@ class WidgetConfigureActivity:Screen() {
     private fun hostSize():SizeF = WidgetEngine.currentSize(this,widgetId,preset)
     private fun build() {
         pickerAnimator?.cancel()
-        val body=sheetPage(tr("Cài đặt widget"),{ finish() },{ save() },tr("Lưu widget"))
+        val body=sheetPage(tr("Cài đặt widget"),{ if(changed()) askToSave { save() } else finish() },{ save() },tr("Lưu"),savePill=true,fadeHeaderOnScroll=true)
         body.setPadding(dp(20),dp(12),dp(20),dp(30))
         val events=(if(forTasks) listOf(store.inbox()) else emptyList())+store.events().filter { Countdown.visible(it) }
         eventSignature=store.events().toString();selected.retainAll(events.map { it.id }.toSet())
@@ -73,11 +75,10 @@ class WidgetConfigureActivity:Screen() {
         val layout=ReferenceUi.lineRow(look,tr("Bố cục"),icon=R.drawable.ic_line_layout)
         val theme=ReferenceUi.lineRow(look,tr("Màu nền"),icon=R.drawable.ic_line_palette)
         val customColorRow=ReferenceUi.lineRow(look,tr("Màu nền tự chọn"),icon=R.drawable.ic_line_drop)
-        fun progressTitle()=if(config.theme.scenic) tr("Nhật thực, mây, mưa") else tr("Thanh tiến độ")
+        fun progressTitle()=if(config.theme.scenic) tr("Cảnh trời") else tr("Thanh tiến độ")
         fun progressNames()=if(config.theme.scenic) listOf(tr("Đứng yên"),tr("Đổi dần tới ngày"),tr("Đổi dần, có vòng")) else ProgressStyle.entries.map { it.label }
-        fun liquidStep()=LiquidGlass.STEPS.indexOfFirst { it.first==config.liquid }
-        var lastLiquid=config.liquid.takeIf { it>0 } ?: LiquidGlass.DEFAULT_LEVEL
-        val liquidSwitch=ReferenceUi.rowSwitch(this,config.liquid>0).apply { tag="widget_liquid_switch";contentDescription=tr("Kính lỏng") }
+        val liquidLevels=listOf(0 to "Tắt")+LiquidGlass.STEPS // Q-223: one control for a line, "Tắt" is the first level
+        fun liquidStep()=liquidLevels.indexOfFirst { it.first==config.liquid }
         val liquidRow=ReferenceUi.lineRow(look,tr("Kính lỏng"),icon=R.drawable.ic_line_glass).apply { tag="widget_liquid" }
         // Q-191: every choice opens under its own row, so the picture above answers it at once.
         val doors=Folds();val keys=HashMap<View,String>()
@@ -163,7 +164,7 @@ class WidgetConfigureActivity:Screen() {
             if(old>=0 && old!=next) { ids.removeAt(old);ids.add(next,id);selected.clear();selected.addAll(ids) }
         }
         val manualOptions=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;tag="widget_manual_options" }
-        val expand=ReferenceUi.lineToggle(manualOptions,tr("Đổi sang danh sách khi kéo cao"),config.expandToList,R.drawable.ic_line_down) { enabled ->
+        val expand=ReferenceUi.lineToggle(manualOptions,tr("Kéo cao thành danh sách"),config.expandToList,R.drawable.ic_line_down) { enabled ->
             if(!updating) {
                 config=config.copy(expandToList=enabled)
                 update()
@@ -209,7 +210,7 @@ class WidgetConfigureActivity:Screen() {
             // Poster themes draw fixed typography and edges. Keep stored classic options intact.
             setRowVisible(numberFontRow,!config.theme.poster)
             setRowVisible(borderRow,!config.theme.poster)
-            liquidRow.value=LiquidGlass.STEPS.getOrNull(liquidStep())?.let { tr(it.second) }.orEmpty()
+            liquidRow.value=liquidLevels.getOrNull(liquidStep())?.let { tr(it.second) }.orEmpty()
             setRowVisible(liquidRow,config.theme.poster)
             setRowVisible(progressRow,config.theme!=WidgetTheme.LEGACY && !forTasks)
             val isCustom=config.theme==WidgetTheme.CUSTOM
@@ -221,7 +222,6 @@ class WidgetConfigureActivity:Screen() {
             val translucent=isGlass || config.theme.poster && config.liquid>0 || (hasOpacity && config.bgOpacity<100)
             previewHost.background=if(translucent) ReferenceUi.wallpaper(this,22f) else null
             updating=true
-            liquidSwitch.isChecked=config.liquid>0
             val automatic=config.style==WidgetStyle.AUTO
             val manualVisibility=if(automatic || forTasks) View.GONE else View.VISIBLE
             manualOptions.visibility=manualVisibility;manualNote.visibility=manualVisibility
@@ -271,15 +271,8 @@ class WidgetConfigureActivity:Screen() {
         door("border",borderRow,{ WidgetBorder.entries.map { it.label } },{ config.border.ordinal },3,
             { index -> ReferenceUi.widgetBorderPreview(this,WidgetBorder.entries[index]) }) { index -> config.copy(border=WidgetBorder.entries[index]) }
         door("progress",progressRow,::progressNames,{ config.progressBar.ordinal },1,null) { index -> config.copy(progressBar=ProgressStyle.entries[index]) }
-        door("liquid",liquidRow,{ LiquidGlass.STEPS.map { tr(it.second) } },::liquidStep,4,
-            { index -> ReferenceUi.widgetThemePreview(this,config.theme,sample(),liquid=LiquidGlass.STEPS[index].first,side=58f) }) { index ->
-            lastLiquid=LiquidGlass.STEPS[index].first;config.copy(liquid=lastLiquid) }
-        // The switch turns the glass on and shows its steps; off, a tap anywhere on the row turns it on.
-        liquidRow.addView(liquidSwitch,LinearLayout.LayoutParams(-2,-1).apply { marginStart=dp(10) })
-        liquidRow.setOnClickListener { ReferenceUi.press(it);if(config.liquid==0) liquidSwitch.toggle() else doors.show(if(doors.open=="liquid") "" else "liquid",true) }
-        liquidSwitch.setOnCheckedChangeListener { _,on ->
-            if(!updating) { config=config.copy(liquid=if(on) lastLiquid else 0);update();if(on) doors.show("liquid",true) else if(doors.open=="liquid") doors.show("",true) }
-        }
+        door("liquid",liquidRow,{ liquidLevels.map { tr(it.second) } },::liquidStep,5,
+            { index -> ReferenceUi.widgetThemePreview(this,config.theme,sample(),liquid=liquidLevels[index].first,side=44f) }) { index -> config.copy(liquid=liquidLevels[index].first) }
         customColorRow.setOnClickListener {
             ColorPicker.show(this,tr("Màu nền tự chọn"),config.bgColor) { color ->
                 config=config.copy(bgColor=color);update()
@@ -308,15 +301,23 @@ class WidgetConfigureActivity:Screen() {
         if(events.isEmpty()) ReferenceUi.lineRow(eventsGroup,tr("Thêm sự kiện"),icon=R.drawable.ic_line_plus) { startActivity(Intent(this,EventEditorActivity::class.java)) }
         body.addView(orderGroup)
         if(forTasks) { layout.visibility=View.GONE;look.getChildAt(look.indexOfChild(theme)-1).visibility=View.GONE } // one layout only, and the line under it
-        else ReferenceUi.lineToggle(group(),tr("Chạm để mở cài đặt widget"),config.tapToConfigure,R.drawable.ic_line_widgets) { enabled ->
+        else ReferenceUi.lineToggle(group(),tr("Chạm để mở cài đặt"),config.tapToConfigure,R.drawable.ic_line_widgets) { enabled ->
             config=config.copy(tapToConfigure=enabled)
         }
         update();built=true
     }
 
-    private fun save() {
+    private fun chosen()=config.copy(ids=if(all) emptyList() else selected.toList())
+    private fun changed()=chosen()!=initial
+    /** Home or Recents: this screen is in neither, so nobody could come back to what was changed. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if(built && !launchingChild && !isFinishing && changed() && (all || selected.isNotEmpty())) save(swept=true)
+    }
+    private fun save(swept:Boolean=false) {
         if(!all && selected.isEmpty()) { ReferenceUi.showMessage(this,tr("Chưa có sự kiện"),tr("Chọn ít nhất một sự kiện hoặc bật tự lấy tất cả."));return }
-        store.setConfig(widgetId,config.copy(ids=if(all) emptyList() else selected.toList()))
+        if(swept && changed()) android.widget.Toast.makeText(this,tr("Đã lưu thay đổi"),android.widget.Toast.LENGTH_SHORT).show()
+        store.setConfig(widgetId,chosen())
         val app=applicationContext;val id=widgetId;val shape=preset;val reason=tr("Đổi nội dung / bố cục")
         fun draw() { WidgetEngine.update(app,id,shape,reason);WidgetEngine.schedule(app) }
         // The launcher shows a new widget the moment this screen closes, so that one is drawn first.

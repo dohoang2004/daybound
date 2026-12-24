@@ -29,10 +29,10 @@ class WidgetIconsTest {
             "📚","💼","📝","🧪","💪","🏃","🧘","💊","🏔️","🗺️","🚆","⛺","👶","💒","🐶","🐱","🌸","🌙","☕","🎬","🎭").forEach { assertNotNull(it,WidgetIcons.glyph(it)) }
     }
 
-    /** Q-202: on a landscape the icon wears the colours of its number; white is for Legacy. */
+    /** Q-202, Q-218: on a landscape the icon wears the colours of the event, and so does the star of an event without one. */
     @Test fun anIconWearsTheColourOfItsEvent() {
-        fun teal(theme:WidgetTheme,icon:String):Int {
-            val event=Event(1,"Đi Đà Lạt",java.time.LocalDate.now().plusDays(33),palette=1,icon=icon)
+        fun teal(theme:WidgetTheme,icon:String,palette:Int=1):Int {
+            val event=Event(1,"Đi Đà Lạt",java.time.LocalDate.now().plusDays(33),palette=palette,icon=icon)
             val image=WidgetRenderer.render(listOf(event),200f,200f,WidgetConfig(theme=theme),RuntimeEnvironment.getApplication())
             // The lower right corner (Q-205); the number is on the other side.
             var count=0;val hsv=FloatArray(3)
@@ -40,8 +40,10 @@ class WidgetIconsTest {
             return count
         }
         for(theme in listOf(WidgetTheme.NIGHT,WidgetTheme.DAY,WidgetTheme.RAIN)) {
-            val with=teal(theme,"✈️");val without=teal(theme,"")
-            assertTrue("$theme: $with / $without",with>without+60)
+            for((icon,least) in listOf("✈️" to 60,"" to 25)) {
+                val own=teal(theme,icon);val other=teal(theme,icon,palette=2)
+                assertTrue("$theme '$icon': $own / $other",own>other+least)
+            }
         }
     }
 

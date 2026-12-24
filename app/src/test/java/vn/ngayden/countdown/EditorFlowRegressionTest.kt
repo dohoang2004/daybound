@@ -74,7 +74,7 @@ class EditorFlowRegressionTest {
             calendar=root(dialog())
             val extra=chosen.withDayOfMonth(20)
             calendar.findViewWithTag<View>("calendar_$extra").performClick()
-            click(calendar,"Áp dụng")
+            calendar.findViewWithTag<View>("reference_done").performClick()
             settle()
             views(decor).first { it.tag=="editor_row_date" }.performClick()
             val cancelSheet=root(dialog())
@@ -121,10 +121,8 @@ class EditorFlowRegressionTest {
             click(root(custom),"Xong")
             views(decor).first { it.tag=="editor_more_toggle" }.performClick()
             views(decor).first { it.tag=="editor_row_format" }.performClick()
-            val formatting=dialog();val switches=views(root(formatting)).filterIsInstance<Switch>()
-            switches.first { it.text.toString()=="Đơn vị tùy chỉnh" }.isChecked=true
-            switches.first { it.text.toString()=="Tuần" }.isChecked=true
-            switches.first { it.text.toString()=="Năm" }.isChecked=true
+            val formatting=dialog();val units=root(formatting).findViewWithTag<ViewGroup>("counting_units")
+            for(unit in listOf(CountUnit.WEEKS,CountUnit.YEARS)) units.findViewWithTag<View>("pick_${unit.ordinal}").performClick()
             click(root(formatting),"Xong")
             controller.recreate();views(controller.get().window.decorView).first { it.tag=="editor_save" }.performClick()
             val event=EventStore(context).events().first { it.title=="Lịch có định dạng riêng" }
@@ -139,9 +137,7 @@ class EditorFlowRegressionTest {
             val decor=controller.get().window.decorView
             views(decor).filterIsInstance<EditText>().first().setText("Nhắc nhiều lần")
             views(decor).first { it.tag=="editor_row_reminders" }.performClick();val reminder=dialog()
-            val checks=views(root(reminder)).filterIsInstance<CheckBox>()
-            checks.first { it.text.toString()=="30 phút trước" }.isChecked=true
-            checks.first { it.text.toString()=="1 ngày trước" }.isChecked=true
+            for(name in listOf("30 phút","1 ngày")) views(root(reminder)).filterIsInstance<TextView>().first { it.text.toString()==name }.performClick()
             click(root(reminder),"Xong")
             views(decor).first { it.tag=="editor_save" }.performClick()
             assertEquals(listOf(1800L,86400L),EventStore(context).events().first { it.title=="Nhắc nhiều lần" }.reminders)

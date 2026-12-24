@@ -25,10 +25,13 @@ import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
 import android.view.MotionEvent
+import android.os.Handler
+import android.os.Looper
 import android.view.PixelCopy
 import android.view.View
 import android.view.ViewOutlineProvider
 import android.view.ViewTreeObserver
+import android.view.Window
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
@@ -177,6 +180,25 @@ internal object LiquidGlass {
         }
     }
 
+    /**
+     * A sheet of clear glass (Q-222). [under], the window it lies on, is photographed once and blurred until no word can be
+     * read; the picture stays where it is while the sheet slides over it. Without glass the sheet is solid in the same colour.
+     */
+    fun sheet(panel:View,under:Window?,radius:Float):Boolean {
+        val light=ReferenceUi.theme==AppTheme.LIGHT
+        val ink=when { light -> 0xFFFFFF;ReferenceUi.rain -> 0x182031;else -> 0x141622 }
+        apply(panel,radius,ink or ((if(light) 0xB4 else 0x94) shl 24),if(light) 0xFFFAF8F2.toInt() else ink or (0xFF shl 24))
+        val pane=(panel.background as Pane).apply { shadow=1f;steady=true }
+        val page=under?.decorView
+        if(level==0 || !pane.glass || page==null || page.width<=0) return false
+        val step=5f*panel.resources.displayMetrics.density
+        val photo=Bitmap.createBitmap((page.width/step).toInt().coerceAtLeast(1),(page.height/step).toInt().coerceAtLeast(1),Bitmap.Config.ARGB_8888)
+        val at=IntArray(2).also { page.getLocationOnScreen(it) }
+        return runCatching {
+            PixelCopy.request(under,photo,{ if(it==PixelCopy.SUCCESS && panel.isAttachedToWindow) pane.lay(V7PosterView.blur(photo,1f,2),at,page.width,page.height) },Handler(Looper.getMainLooper()))
+        }.isSuccess
+    }
+
     private class Pane(private val owner:View,private val corners:Float,private val fill:Int,private val solid:Int,behind:View?):Drawable() {
         private val d=owner.resources.displayMetrics.density
         private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
@@ -187,18 +209,22 @@ internal object LiquidGlass {
         /** Cards lie flat on the page; popups cast a shadow. */
         var shadow=0f
         var feels=false
+        /** Keeps its tint at every step: much is read on it. */
+        var steady=false
         var press=0f
         var pullX=0f
         var pullY=0f
         var touchX=0f
         var touchY=0f
         fun show(picture:Bitmap) { if(Build.VERSION.SDK_INT>=31) backdrop?.show(picture) }
+        fun lay(picture:Bitmap,at:IntArray,w:Int,h:Int) { if(Build.VERSION.SDK_INT>=31) backdrop?.lay(picture,at,w,h) }
+        private fun shade(level:Int,glass:Boolean)=if(steady && glass) fill else tint(level,solid,fill,glass)
         override fun draw(canvas:Canvas) {
             val level=LiquidGlass.level // Drawable has a "level" of its own
             val clear=level>0 && Build.VERSION.SDK_INT>=31 && canvas.isHardwareAccelerated
-            if(clear && backdrop?.draw(canvas,level,tint(level,solid,fill,true))==true && Build.VERSION.SDK_INT>=33) return
+            if(clear && backdrop?.draw(canvas,level,shade(level,true))==true && Build.VERSION.SDK_INT>=33) return
             box.set(bounds)
-            paint.color=tint(level,solid,fill,clear && backdrop?.ready==true)
+            paint.color=shade(level,clear && backdrop?.ready==true)
             canvas.drawRoundRect(box,corners,corners,paint)
             box.inset(rim.strokeWidth/2,rim.strokeWidth/2)
             canvas.drawRoundRect(box,corners,corners,rim)
@@ -315,6 +341,7 @@ internal object LiquidGlass {
         private val node=if(behind!=null) RenderNode("glass") else null
         private var effectLevel=-1
         private var effectPress=0f
+        private var still:Rect?=null
         val ready get()=behind!=null || source!=null
         init { owner.addOnAttachStateChangeListener(this) }
         override fun onViewAttachedToWindow(v:View) {
@@ -328,6 +355,11 @@ internal object LiquidGlass {
         }
         override fun onPreDraw():Boolean {
             if(level==0) return true
+            still?.let { page ->
+                owner.getLocationOnScreen(here)
+                if(here[0]!=x || here[1]!=y) { x=here[0];y=here[1];dest.set(page);dest.offset(-x,-y);owner.invalidate() }
+                return true
+            }
             owner.getLocationInWindow(here)
             if(behind!=null) {
                 behind.getLocationInWindow(there)
@@ -346,6 +378,11 @@ internal object LiquidGlass {
             source=picture;sourceShader=BitmapShader(picture,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP)
             dest.set(0,0,owner.width,owner.height)
             owner.invalidate()
+        }
+        /** [picture] shows the window at [at], [w] by [h] on the screen, and does not move with the glass. */
+        fun lay(picture:Bitmap,at:IntArray,w:Int,h:Int) {
+            source=picture;sourceShader=BitmapShader(picture,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP)
+            still=Rect(at[0],at[1],at[0]+w,at[1]+h);x=Int.MIN_VALUE;owner.invalidate()
         }
         private fun move(dx:Int,dy:Int,soft:Bitmap?) {
             if(dx==x && dy==y && source===soft) return

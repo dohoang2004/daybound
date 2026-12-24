@@ -57,8 +57,8 @@ class BackupAndUpdatesTest {
     @Test fun onlyANewerVersionCounts() {
         for((tag,mine) in listOf("0.2.3" to "0.2.2","0.3.0" to "0.2.9","0.2.10" to "0.2.9","1.0" to "0.9.9","0.2.2.1" to "0.2.2")) assertTrue("$tag $mine",Updates.newer(tag,mine))
         for((tag,mine) in listOf("0.2.2" to "0.2.2","0.2.1" to "0.2.2","0.2" to "0.2.0","" to "0.2.2","moi" to "0.2.2")) assertFalse("$tag $mine",Updates.newer(tag,mine))
-        assertEquals("0.2.3",Updates.tag("""{"tag_name":"v0.2.3","draft":false}"""))
-        for(raw in listOf("""{"tag_name":"v0.2.3","prerelease":true}""","""{"tag_name":"v0.2.3<b>"}""","{}","<html>")) assertNull(raw,Updates.tag(raw))
+        for(place in listOf("https://github.com/dohoang2004/daybound/releases/tag/v0.2.3","/dohoang2004/daybound/releases/tag/0.2.3")) assertEquals("0.2.3",Updates.tag(place))
+        for(place in listOf(null,"","https://github.com/dohoang2004/daybound/releases","https://github.com/login?return_to=x","https://github.com/a/b/releases/tag/v0.2.3<b>","https://github.com/a/b/releases/tag/moi")) assertNull(place,Updates.tag(place))
     }
     @Test fun itAsksOnceAWeekAndNotWhenSwitchedOff() {
         val now=System.currentTimeMillis();val prefs=app.getSharedPreferences("updates",Context.MODE_PRIVATE);val day=24*3_600_000L
@@ -81,6 +81,22 @@ class BackupAndUpdatesTest {
         assertEquals("Có bản 99.0.1",(row() as LineRow).titleView.text.toString())
         assertFalse("Seen, the dot goes",Updates.unseen(app))
         Updates.set(app,false);assertNull(row())
+    }
+
+    /** BL-24: the place the page points to is the answer; anything else counts as not reached. */
+    @Test fun theNewestVersionIsReadFromWhereThePagePoints() {
+        fun answer(reply:String):Pair<Result<String?>,String> = java.net.ServerSocket(0,1,java.net.InetAddress.getByName("127.0.0.1")).use { server ->
+            var asked=""
+            val thread=kotlin.concurrent.thread { server.accept().use { s ->
+                asked=generateSequence(s.getInputStream().bufferedReader()::readLine).takeWhile { it.isNotEmpty() }.joinToString("\n")
+                s.getOutputStream().apply { write((reply+"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").toByteArray());flush() }
+            } }
+            val result=runCatching { Updates.ask("http://127.0.0.1:${server.localPort}/releases/latest") };thread.join(3000);result to asked
+        }
+        val (found,asked)=answer("HTTP/1.1 302 Found\r\nLocation: https://github.com/dohoang2004/daybound/releases/tag/v0.9.1")
+        assertEquals("0.9.1",found.getOrThrow());assertTrue(asked,asked.startsWith("HEAD ") && "User-Agent: Daybound" in asked)
+        assertNull(answer("HTTP/1.1 302 Found\r\nLocation: https://github.com/login").first.getOrThrow())
+        for(code in listOf("200 OK","403 Forbidden","429 Too Many Requests","500 Error")) assertTrue(code,answer("HTTP/1.1 $code").first.isFailure)
     }
 
     /** Q-210: someone new is asked once, the sample leaves with the first real day, and then the widget is offered. */

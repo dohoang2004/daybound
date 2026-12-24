@@ -445,8 +445,6 @@ object EventShare {
             val preview=ImageView(activity).apply { scaleType=ImageView.ScaleType.FIT_CENTER;contentDescription=event.title }
             body.addView(preview,LinearLayout.LayoutParams(-1,ReferenceUi.dp(activity,236f)))
             ReferenceUi.section(body,tr("Cỡ"))
-            val sizes=LinearLayout(activity)
-            body.addView(sizes,LinearLayout.LayoutParams(-1,ReferenceUi.dp(activity,48f)).apply { bottomMargin=ReferenceUi.dp(activity,20f) })
             fun select(size:StampSize) {
                 selected=size
                 ArtworkQueue.render(preview,{ renderStampPoster(activity,event,720,720*size.height/size.width).apply { prepareToDraw() } }) {
@@ -460,32 +458,11 @@ object EventShare {
                         }
                     }) { moving -> preview.setImageDrawable(moving);if(android.animation.ValueAnimator.areAnimatorsEnabled()) moving.start() }
                 }
-                StampSize.entries.forEachIndexed { i,item ->
-                    val button=sizes.getChildAt(i) as android.widget.TextView
-                    button.isSelected=item==size
-                    button.background=ReferenceUi.shape(activity,if(item==size) ReferenceUi.ACCENT else ReferenceUi.CONTROL,14f)
-                    button.setTextColor(if(item==size) ReferenceUi.ON_ACCENT else ReferenceUi.TEXT)
-                }
             }
-            StampSize.entries.forEach { size ->
-                sizes.addView(ReferenceUi.text(activity,size.ratio,15f).apply {
-                    gravity=android.view.Gravity.CENTER
-                    setOnClickListener { select(size) }
-                },LinearLayout.LayoutParams(0,-1,1f).apply { marginEnd=ReferenceUi.dp(activity,3f) })
-            }
+            ReferenceUi.segments(body,StampSize.entries.map { it.ratio },StampSize.entries.indexOf(initial),side=0f) { select(StampSize.entries[it]) }
             select(initial)
             ReferenceUi.section(body,tr("Định dạng"))
-            val formats=ReferenceUi.group(body)
-            lateinit var rows:List<ReferenceRow>
-            fun choose(moving:Boolean) {
-                gif=moving;store.setShareGif(moving)
-                rows.forEachIndexed { i,row -> row.text=tr(if(i==0) "Ảnh tĩnh · PNG" else "Ảnh động · GIF")+(if((i==1)==moving) "\n✓" else "") }
-                select(selected)
-            }
-            rows=listOf(
-                ReferenceUi.row(formats,tr("Ảnh tĩnh · PNG"),if(gif) "" else "✓") { choose(false) },
-                ReferenceUi.row(formats,tr("Ảnh động · GIF"),if(gif) "✓" else "") { choose(true) }
-            ).onEach { it.showChevron=false }
+            ReferenceUi.segments(body,listOf(tr("Ảnh tĩnh · PNG"),tr("Ảnh động · GIF")),if(gif) 1 else 0,side=0f) { gif=it==1;store.setShareGif(gif);select(selected) }
             val actions=ReferenceUi.group(body)
             fun export(save:Boolean) {
                 close()
@@ -539,46 +516,7 @@ object EventShare {
                         fun dp(v:Float)=(v*d).toInt()
                         val isLight=ReferenceUi.theme==AppTheme.LIGHT
                         ReferenceUi.section(body,tr("Khổ ảnh"))
-                        val seg=LinearLayout(activity).apply {
-                            orientation=LinearLayout.HORIZONTAL
-                            background=android.graphics.drawable.GradientDrawable().apply {
-                                setColor(if(isLight) ReferenceUi.CONTROL else Color.rgb(28,28,30))
-                                cornerRadius=dp(12f).toFloat()
-                            }
-                            setPadding(dp(3f),dp(3f),dp(3f),dp(3f))
-                        }
-                        val formatButtons=mutableListOf<android.widget.Button>()
-                        fun refreshFormat() {
-                            formatButtons.forEachIndexed { idx,btn ->
-                                val active=ShareFormat.entries[idx]==format
-                                btn.isSelected=active
-                                btn.setTextColor(if(active) ReferenceUi.TEXT else ReferenceUi.LINE_MUTED)
-                                btn.typeface=Typeface.create("sans-serif",if(active) Typeface.BOLD else Typeface.NORMAL)
-                                btn.background=if(active) android.graphics.drawable.GradientDrawable().apply {
-                                    setColor(if(isLight) Color.WHITE else Color.rgb(58,58,60))
-                                    cornerRadius=dp(10f).toFloat()
-                                } else null
-                            }
-                        }
-                        ShareFormat.entries.forEach { fmt ->
-                            val btn=android.widget.Button(activity).apply {
-                                tag="share_format_${fmt.name}"
-                                text=fmt.label;isAllCaps=false;textSize=13f
-                                minWidth=0;minimumWidth=0;minHeight=0;minimumHeight=0
-                                setPadding(dp(6f),dp(10f),dp(6f),dp(10f))
-                                setOnClickListener {
-                                    ReferenceUi.press(this)
-                                    format=fmt
-                                    store.setShareFormat(fmt)
-                                    refreshFormat()
-                                }
-                            }
-                            formatButtons.add(btn)
-                            seg.addView(btn,LinearLayout.LayoutParams(0,-2,1f))
-                        }
-                        refreshFormat()
-                        body.addView(seg,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(14f) })
-
+                        ReferenceUi.segments(body,ShareFormat.entries.map { it.label },ShareFormat.entries.indexOf(format),side=0f) { format=ShareFormat.entries[it];store.setShareFormat(format) }
                         ReferenceUi.section(body,tr("Kiểu ảnh"))
                         val styleGroup=ReferenceUi.group(body)
                         ShareStyle.entries.forEach { style ->
@@ -605,9 +543,9 @@ object EventShare {
                 1 -> {
                     val bitmap=qr(event)
                     ReferenceUi.sheet(activity,tr("Mã QR sự kiện")) { body,_ ->
-                        body.addView(ImageView(activity).apply { setImageBitmap(bitmap);scaleType=ImageView.ScaleType.FIT_CENTER;contentDescription=tr("Mã QR của %s",event.title) },LinearLayout.LayoutParams(-1,ReferenceUi.dp(activity,300f)))
-                        ReferenceUi.help(body,tr("Mở bằng Daybound để nhập sự kiện. Ảnh nền được chuyển qua tệp sao lưu."))
-                        ReferenceUi.row(ReferenceUi.group(body),tr("Chia sẻ mã QR"),color=ReferenceUi.ACCENT) { shareBitmap(activity,bitmap,event.title) }
+                        body.addView(ImageView(activity).apply { setImageBitmap(bitmap);scaleType=ImageView.ScaleType.FIT_CENTER;contentDescription=tr("Mã QR của %s",event.title);background=ReferenceUi.shape(activity,android.graphics.Color.WHITE,22f);clipToOutline=true },LinearLayout.LayoutParams(ReferenceUi.dp(activity,300f),ReferenceUi.dp(activity,300f)).apply { gravity=android.view.Gravity.CENTER_HORIZONTAL;bottomMargin=ReferenceUi.dp(activity,8f) })
+                        ReferenceUi.note(body,tr("Mở bằng Daybound để nhập sự kiện. Ảnh nền được chuyển qua tệp sao lưu."))
+                        body.addView(ReferenceUi.button(activity,tr("Chia sẻ mã QR")) { shareBitmap(activity,bitmap,event.title) },LinearLayout.LayoutParams(-1,ReferenceUi.dp(activity,48f)))
                     }
                 }
                 else -> exportImage(activity) {

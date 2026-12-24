@@ -55,18 +55,13 @@ class QuickAddActivity:Activity() {
         val done=requireNotNull(dialog.window).decorView.findViewWithTag<Button>("sheet_done")
         val summary=ReferenceUi.text(this,"",14f,ReferenceUi.MUTED).apply { tag="quick_add_summary" }
         val choices=listOf(0L to tr("Hôm nay"),1L to tr("Ngày mai"),7L to tr("1 tuần"),30L to tr("1 tháng"))
-        val chips=mutableListOf<Pair<LocalDate?,TextView>>()
+        val days=choices.map { LocalDate.now().plusDays(it.first) };var row:LinearLayout?=null
         fun refresh() {
             val event=draft()
             val ready=event.title.isNotBlank()
             done.isEnabled=ready
             done.alpha=if(ready) 1f else .45f
-            chips.forEach { (day,chip) ->
-                val on=if(day==null) chips.none { it.first==event.date } else day==event.date
-                chip.isSelected=on
-                chip.background=ReferenceUi.shape(this,if(on) ReferenceUi.ACCENT else ReferenceUi.CONTROL,14f)
-                chip.setTextColor(if(on) ReferenceUi.ON_ACCENT else ReferenceUi.TEXT)
-            }
+            row?.let(ReferenceUi::remark)
             val day=event.date.format(DateTimeFormatter.ofPattern(if(Lang.english) "EEEE, MMM d, yyyy" else "EEEE, d 'tháng' M, yyyy",Lang.locale))
                 .replaceFirstChar { it.titlecase(Lang.locale) }
             summary.text=listOfNotNull(day,event.time?.format(DateTimeFormatter.ofPattern("HH:mm")),if(event.lunar) tr("âm lịch") else null).joinToString(" · ")
@@ -74,10 +69,8 @@ class QuickAddActivity:Activity() {
         input=EditText(this).apply {
             tag="quick_add_title"
             hint=tr("Tên, hoặc: họp mai 9h")
-            textSize=17f
+            textSize=16f
             setTextColor(ReferenceUi.TEXT);setHintTextColor(ReferenceUi.MUTED)
-            background=ReferenceUi.shape(this@QuickAddActivity,ReferenceUi.CONTROL,14f)
-            setPadding(dp(14),dp(12),dp(14),dp(12))
             inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             imeOptions=EditorInfo.IME_ACTION_DONE
             setText(typed)
@@ -88,28 +81,19 @@ class QuickAddActivity:Activity() {
             })
             setOnEditorActionListener { _,_,_ -> if(done.isEnabled) done.performClick();true }
         }
-        body.addView(input,LinearLayout.LayoutParams(-1,-2))
-        val row=LinearLayout(this)
-        fun chip(label:String,onClick:()->Unit)=ReferenceUi.text(this,label,14f).apply {
-            gravity=Gravity.CENTER;maxLines=1
-            // Five chips share one row: past this size the last ones were cut.
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,14f*resources.configuration.fontScale.coerceAtMost(1.15f))
-            isFocusable=true
-            setOnClickListener { ReferenceUi.press(this);onClick() }
-            setPadding(dp(4),0,dp(4),0)
-            row.addView(this,LinearLayout.LayoutParams(-2,dp(44),1f).apply { if(row.childCount>0) marginStart=dp(6) })
-        }
+        ReferenceUi.addField(body,input)
         fun pick(day:LocalDate) {
             // A date typed in the sentence would win over the button, so keep only the name and the time.
             QuickAdd.parse(input.text.toString())?.let { input.setText(listOfNotNull(it.title,it.time).joinToString(" "));input.setSelection(input.length()) }
             date=day
             refresh()
         }
-        choices.forEach { (days,label) -> LocalDate.now().plusDays(days).let { day -> chips+=day to chip(label) { pick(day) } } }
-        chips+=null to chip("…") { ReferenceUi.date(this,tr("Ngày sự kiện"),draft().date) { pick(it) } }.apply { contentDescription=tr("Chọn ngày khác");minWidth=dp(36) }
-        body.addView(row,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(12) })
+        body.addView(android.widget.Space(this),LinearLayout.LayoutParams(-1,dp(12)))
+        row=ReferenceUi.picks(body,choices.map { it.second }+"…",5,{ i -> draft().date.let { if(i<days.size) it==days[i] else it !in days } }) { i ->
+            if(i<days.size) pick(days[i]) else ReferenceUi.date(this,tr("Ngày sự kiện"),draft().date) { pick(it) }
+        }.apply { tag="quick_add_days";findViewWithTag<android.view.View>("pick_${days.size}").contentDescription=tr("Chọn ngày khác") }
         body.addView(summary,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(12) })
-        body.addView(ReferenceUi.text(this,tr("Thêm chi tiết"),15f,ReferenceUi.ACCENT).apply {
+        body.addView(ReferenceUi.text(this,tr("Thêm chi tiết"),16f,ReferenceUi.ACCENT).apply {
             tag="quick_add_more"
             gravity=Gravity.CENTER_VERTICAL;minHeight=dp(44);isFocusable=true
             setOnClickListener {

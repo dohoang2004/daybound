@@ -39,8 +39,8 @@ class LeaveTrackerTest {
         assertEquals(3.5, summary.used, 0.001)
         assertEquals(8.5, summary.remaining, 0.001)
         assertEquals(16L, summary.daysUntilCutoff)
-        assertEquals("còn 8.5/12", LeaveTracker.settingsValue(cfg, today))
-        assertEquals("Đã nghỉ 3.5 · Còn 8.5 · Còn 16 ngày tới hạn chốt", LeaveTracker.summaryLine(cfg, today))
+        assertEquals("còn 8,5/12", LeaveTracker.settingsValue(cfg, today))
+        assertEquals("Đã nghỉ 3,5 · Còn 8,5 · 16 ngày tới hạn chốt", LeaveTracker.summaryLine(cfg, today))
     }
 
     @Test fun newYearResetsRemainingToAnnualAllowance() {

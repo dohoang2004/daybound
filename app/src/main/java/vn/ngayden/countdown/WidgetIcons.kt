@@ -30,6 +30,6 @@ internal object WidgetIcons {
     /** With the sign that asks for the colour emoji where the plain character is a text sign. */
     fun stored(icon:String)=if(icon in split("☁☀❤✈❄🕯🏖🏔🗺🏕🏛🏙🏍🏷🛏🛍🌪⛷⛸⚖✂♟⚠")) icon+"\uFE0F" else icon
     @Volatile private var loaded:Array<Typeface>?=null
-    /** Inter, the open typeface closest to the one of iOS: Black for names and numbers, SemiBold with the glyphs for the rest, ExtraBold for numbers on a landscape. */
-    fun fonts(context:Context?)=loaded ?: context?.let { runCatching { arrayOf(it.resources.getFont(R.font.legacy_black),it.resources.getFont(R.font.legacy_text),it.resources.getFont(R.font.legacy_digits)) }.getOrNull() }?.also { loaded=it }
+    /** Inter, the open typeface closest to the one of iOS: Black for names and numbers, SemiBold with the glyphs for the rest. */
+    fun fonts(context:Context?)=loaded ?: context?.let { runCatching { arrayOf(it.resources.getFont(R.font.legacy_black),it.resources.getFont(R.font.legacy_text)) }.getOrNull() }?.also { loaded=it }
 }

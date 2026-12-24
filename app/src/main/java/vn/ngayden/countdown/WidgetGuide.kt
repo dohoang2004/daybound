@@ -21,11 +21,7 @@ internal object WidgetGuide {
 
     fun fill(activity:Activity,body:LinearLayout,add:()->Unit) {
         fun dp(n:Float)=ReferenceUi.dp(activity,n)
-        body.addView(Button(activity).apply {
-            tag="guide_add";text=tr("Thêm ngay");isAllCaps=false;textSize=ReferenceUi.TEXT_ROW;setTextColor(ReferenceUi.ON_ACCENT)
-            background=ReferenceUi.shape(activity,ReferenceUi.ACCENT,14f);stateListAnimator=null
-            setOnClickListener { ReferenceUi.press(this);add() }
-        },LinearLayout.LayoutParams(-1,dp(50f)))
+        body.addView(ReferenceUi.button(activity,tr("Thêm ngay")) { add() }.apply { tag="guide_add" },LinearLayout.LayoutParams(-1,dp(48f)))
         ReferenceUi.lineNote(body,tr("Máy sẽ hỏi bạn muốn đặt widget ở đâu. Muốn tự đặt thì làm theo sáu bước dưới đây."))
         STEPS.forEachIndexed { i,(title,detail) ->
             val card=ReferenceUi.lineGroup(body).apply { (layoutParams as LinearLayout.LayoutParams).topMargin=dp(16f);tag="guide_step_${i+1}" }
@@ -35,8 +31,8 @@ internal object WidgetGuide {
                 gravity=Gravity.CENTER;background=ReferenceUi.shape(activity,ReferenceUi.ACCENT,13f)
             },LinearLayout.LayoutParams(dp(26f),dp(26f)).apply { marginEnd=dp(12f) })
             val words=LinearLayout(activity).apply { orientation=LinearLayout.VERTICAL }
-            words.addView(ReferenceUi.text(activity,title,16f,bold=true).apply { setPadding(0,dp(2f),0,0) })
-            words.addView(ReferenceUi.text(activity,detail,ReferenceUi.TEXT_SUBTITLE,ReferenceUi.MUTED).apply { setLineSpacing(dp(2f).toFloat(),1f);setPadding(0,dp(5f),0,0) })
+            words.addView(ReferenceUi.text(activity,title,16f).apply { typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL);setPadding(0,dp(2f),0,0);if(android.os.Build.VERSION.SDK_INT>=29) breakStrategy=android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED })
+            words.addView(ReferenceUi.text(activity,detail,ReferenceUi.TEXT_BODY,ReferenceUi.MUTED).apply { setLineSpacing(dp(2f).toFloat(),1f);setPadding(0,dp(5f),0,0) })
             row.addView(words,LinearLayout.LayoutParams(0,-2,1f));card.addView(row)
         }
     }
@@ -70,7 +66,7 @@ internal object WidgetGuide {
         override fun onDraw(canvas:Canvas) = with(canvas) {
             val w=width/d;val h=height/d
             save();scale(d,d);translate(w/2,0f)
-            val sky=if(day) intArrayOf(0xffa9c9f6.toInt(),0xffd9e6fb.toInt(),0xffffe6cf.toInt()) else if(ReferenceUi.rain) intArrayOf(0xff2a3657.toInt(),0xff525f85.toInt()) else intArrayOf(0xff0d1240.toInt(),0xff2b2468.toInt(),0xff5a2f6e.toInt())
+            val sky=if(day) intArrayOf(0xffa9c9f6.toInt(),0xffd9e6fb.toInt(),0xffffe6cf.toInt()) else if(ReferenceUi.rain) intArrayOf(0xff2a3657.toInt(),0xff525f85.toInt()) else intArrayOf(0xff080c26.toInt(),0xff2446c4.toInt(),0xff9c4032.toInt())
             drawRect(-w/2,0f,w/2,h,p.apply { reset();shader=LinearGradient(0f,0f,0f,h,sky,null,Shader.TileMode.CLAMP) })
             val sheet=if(day) Color.WHITE else 0xff1d1d2b.toInt()
             when(step) {

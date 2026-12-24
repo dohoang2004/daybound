@@ -113,6 +113,10 @@ class BackKeepsChangesTest {
         }
     }
 
+    private fun answer(label:String) {
+        val sheet=org.robolectric.shadows.ShadowDialog.getLatestDialog();assertTrue(sheet.isShowing)
+        views(sheet.window!!.decorView).filterIsInstance<android.widget.Button>().first { it.text.toString()==label }.performClick();shadowOf(Looper.getMainLooper()).idle()
+    }
     @Test fun eventEditorBackSavesChangedPaletteAndShowsToastWhileCancelKeepsOld() {
         val store=EventStore(context)
         val saved=store.save(Event(0,"Du lịch",LocalDate.now().plusDays(10),palette=0))
@@ -134,6 +138,8 @@ class BackKeepsChangesTest {
             val activity=controller.get()
             click(activity.window.decorView,otherName)
             click(activity.window.decorView,tr("Hủy"))
+            assertFalse("Asks first",activity.isFinishing)
+            answer(tr("Bỏ thay đổi"))
             assertTrue(activity.isFinishing)
             assertEquals(targetPalette,store.events().single { it.id==saved.id }.palette)
         }
@@ -219,9 +225,32 @@ class BackKeepsChangesTest {
             choice(openFold(views(activity.window.decorView).filterIsInstance<LineRow>().first { it.title==tr("Viền") }),WidgetBorder.NONE.label).performClick()
             shadowOf(Looper.getMainLooper()).idle()
             click(activity.window.decorView,tr("Hủy"))
+            assertFalse("Asks first",activity.isFinishing)
+            answer(tr("Bỏ thay đổi"))
             assertTrue(activity.isFinishing)
             assertEquals(Activity.RESULT_CANCELED,shadowOf(activity).resultCode)
             assertEquals(WidgetBorder.THIN,store.config(id).border)
+        }
+        // Q-215: the same question, answered with Save.
+        Robolectric.buildActivity(WidgetConfigureActivity::class.java,Intent(context,WidgetConfigureActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id)).setup().use { controller ->
+            val activity=controller.get()
+            choice(openFold(views(activity.window.decorView).filterIsInstance<LineRow>().first { it.title==tr("Viền") }),WidgetBorder.NONE.label).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            click(activity.window.decorView,tr("Hủy"));answer(tr("Lưu"))
+            assertTrue(activity.isFinishing);assertEquals(WidgetBorder.NONE,store.config(id).border)
+        }
+        // Untouched: no question, and going home leaves it alone. Changed: going home keeps it.
+        Robolectric.buildActivity(WidgetConfigureActivity::class.java,Intent(context,WidgetConfigureActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id)).setup().use { controller ->
+            val activity=controller.get();shadowOf(Looper.getMainLooper()).idle()
+            controller.userLeaving();assertFalse(activity.isFinishing)
+            choice(openFold(views(activity.window.decorView).filterIsInstance<LineRow>().first { it.title==tr("Viền") }),WidgetBorder.THIN.label).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            controller.userLeaving();assertTrue(activity.isFinishing)
+            assertEquals(WidgetBorder.THIN,store.config(id).border);assertEquals(tr("Đã lưu thay đổi"),ShadowToast.getTextOfLatestToast())
+        }
+        Robolectric.buildActivity(WidgetConfigureActivity::class.java,Intent(context,WidgetConfigureActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id)).setup().use { controller ->
+            val activity=controller.get();shadowOf(Looper.getMainLooper()).idle()
+            click(activity.window.decorView,tr("Hủy"));assertTrue("Nothing changed, nothing to ask",activity.isFinishing)
         }
     }
 
@@ -256,30 +285,23 @@ class BackKeepsChangesTest {
         }
     }
 
-    @Test fun defaultsRemindersKeepSelectionOnBackAndAddDateHasSinglePlusIcon() {
+    @Test fun defaultsRemindersKeepSelectionOnBack() {
         Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
             val activity=controller.get()
             click(activity.window.decorView,tr("Cài đặt"))
             shadowOf(Looper.getMainLooper()).idle()
             click(openTab(activity),tr("Cài đặt chung"))
             shadowOf(Looper.getMainLooper()).idle()
-            val defaults=openFold(openTab(activity),"settings_defaults")
-
-            click(defaults,tr("Nhắc trước"))
+            views(openTab(activity)).first { it.tag=="settings_defaults" }.performClick();settle()
+            val defaults=ShadowDialog.getLatestDialog().window!!.decorView
+            defaults.findViewWithTag<View>("defaults_reminders").performClick()
             shadowOf(Looper.getMainLooper()).idle()
             val reminders=ShadowDialog.getLatestDialog()
-            views(reminders.window!!.decorView).filterIsInstance<CheckBox>().first { it.text.toString()==tr("1 ngày") }.isChecked=true
+            views(reminders.window!!.decorView).filterIsInstance<android.widget.TextView>().first { it.text.toString()=="1 ngày" }.performClick()
             pressBack(reminders);settle()
             assertFalse(reminders.isShowing)
             assertEquals(listOf(86400L),EventStore(context).defaults().reminders)
-
-            click(defaults,tr("Điều chỉnh đếm"))
-            shadowOf(Looper.getMainLooper()).idle()
-            val modifiers=ShadowDialog.getLatestDialog()
-            val addRow=views(modifiers.window!!.decorView).filterIsInstance<ReferenceRow>().first { it.text.toString()==tr("Thêm ngày") }
-            assertEquals("+",addRow.leadingIcon)
-            assertFalse(addRow.text.toString().contains("＋"))
-            modifiers.dismiss();settle()
+            assertEquals("1 ngày",(defaults.findViewWithTag<View>("defaults_reminders") as LineRow).value)
         }
     }
 }

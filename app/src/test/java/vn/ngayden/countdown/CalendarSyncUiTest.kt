@@ -52,8 +52,7 @@ class CalendarSyncUiTest {
             settle()
 
             val syncRoot = sync(activity)
-            val noteBefore = views(syncRoot).filterIsInstance<TextView>().firstOrNull { it.tag == "sync_permission_note" }
-            assertNotNull("Expected permission note when calendar permissions are not granted", noteBefore)
+            assertTrue("Off, there is a switch and nothing to choose",views(syncRoot).none { it.tag == "sync_calendar" || it.tag == "sync_now_btn" })
 
             val toggle = views(syncRoot).filterIsInstance<Switch>().first { it.tag == "sync_toggle_enabled" }
             assertFalse(toggle.isChecked)
@@ -116,11 +115,11 @@ class CalendarSyncUiTest {
             assertTrue(store.syncEnabled())
 
             // Switch pull modes.
-            views(sync(activity)).first { it.tag == "sync_pull_all" }.performClick()
+            views(sync(activity)).first { it.tag == "sync_pull" }.performClick();settle();views(ReferenceUi.lastMenu!!.contentView).first { it.tag == "sync_pull_all" }.performClick()
             settle()
             assertTrue(store.syncPullAll())
 
-            views(sync(activity)).first { it.tag == "sync_pull_tagged" }.performClick()
+            views(sync(activity)).first { it.tag == "sync_pull" }.performClick();settle();views(ReferenceUi.lastMenu!!.contentView).first { it.tag == "sync_pull_tagged" }.performClick()
             settle()
             assertFalse(store.syncPullAll())
 

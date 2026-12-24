@@ -29,7 +29,7 @@ object BackupArchive {
     }
     fun read(context:Context,uri:Uri):Int {
         val raw=context.contentResolver.openInputStream(uri)!!.use { PhotoStorage.readBounded(it,20*1024*1024) }.toString(Charsets.UTF_8)
-        val root=JSONObject(raw);require(root.optString("app")=="NgayDen" && root.optInt("schema",1)<=2) { tr("File không tương thích") }
+        val root=JSONObject(raw);require(root.optString("app")=="NgayDen" && root.optInt("schema",1)<=2) { tr("Tệp không tương thích") }
         val events=root.getJSONArray("events");require(events.length()<=2000)
         for(i in 0 until events.length()) require(EventCodec.decode(events.getJSONObject(i)).title.isNotBlank())
         val photos=root.optJSONObject("photos") ?: JSONObject();require(photos.length()<=200)

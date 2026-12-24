@@ -145,7 +145,7 @@ class WidgetTasksTest {
             settle()
             val shown=views(controller.get().window.decorView).filterIsInstance<LineRow>().filter { it.isShown }.map { it.titleView.text.toString() }
             assertTrue(shown.toString(),"Màu nền" in shown && "Kính lỏng" in shown)
-            assertFalse(shown.toString(),"Bố cục" in shown || "Nhật thực, mây, mưa" in shown || "Thanh tiến độ" in shown || "Chạm để mở cài đặt widget" in shown)
+            assertFalse(shown.toString(),"Bố cục" in shown || "Cảnh trời" in shown || "Thanh tiến độ" in shown || "Chạm để mở cài đặt" in shown)
         }
     }
 }

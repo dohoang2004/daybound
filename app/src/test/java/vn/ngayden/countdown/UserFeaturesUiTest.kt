@@ -56,20 +56,19 @@ class UserFeaturesUiTest {
             views(root).filterIsInstance<EditText>().first().setText("Lịch lặp tùy chỉnh")
             views(root).first { it.tag=="editor_more_toggle" }.performClick()
             views(root).first { it.tag=="editor_row_format" }.performClick();val format=dialogRoot()
-            views(format).filterIsInstance<Switch>().first { it.text.toString()=="Đơn vị tùy chỉnh" }.isChecked=true
-            views(format).filterIsInstance<Switch>().first { it.text.toString()=="Tuần" }.isChecked=true
+            format.findViewWithTag<ViewGroup>("counting_units").findViewWithTag<View>("pick_${CountUnit.WEEKS.ordinal}").performClick()
             button(format,"Xong").performClick();settle()
             views(root).first { it.tag=="editor_row_repeat" }.performClick();settle()
             views(ReferenceUi.lastMenu!!.contentView).first { it.tag=="repeat_opt_CUSTOM" }.performClick()
             val repeat=dialogRoot();val pickers=views(repeat).filterIsInstance<NumberPicker>();pickers[0].value=2;pickers[1].value=3
             button(repeat,"Xong").performClick();settle()
             views(root).first { it.tag=="editor_color_custom" }.performClick();button(dialogRoot(),"Màu đầu").performClick();val color=dialogRoot()
-            views(color).filterIsInstance<EditText>().first().setText("#11AA66");button(color,"Áp dụng").performClick();settle()
+            views(color).filterIsInstance<EditText>().first().setText("#11AA66");button(color,"Xong").performClick();settle()
             views(root).first { it.tag=="editor_color_custom" }.performClick();button(dialogRoot(),"Màu cuối").performClick();val end=dialogRoot()
-            views(end).filterIsInstance<EditText>().first().setText("#2255DD");button(end,"Áp dụng").performClick();settle()
+            views(end).filterIsInstance<EditText>().first().setText("#2255DD");button(end,"Xong").performClick();settle()
             controller.recreate();val recreated=controller.get().window.decorView
             assertTrue(rowText(views(recreated).first { it.tag=="editor_row_repeat" }).contains("2 tháng"))
-            assertTrue(rowText(views(recreated).first { it.tag=="editor_row_format" }).contains("Tùy chỉnh"))
+            assertTrue(rowText(views(recreated).first { it.tag=="editor_row_format" }).contains("tuần"))
             views(recreated).first { it.tag=="editor_save" }.performClick()
             val saved=EventStore(app).events().first { it.title=="Lịch lặp tùy chỉnh" }
             assertEquals(RepeatUnit.MONTHS,saved.repeat);assertEquals(2,saved.interval);assertEquals(DisplayMode.CUSTOM,saved.display);assertEquals(setOf(CountUnit.WEEKS),saved.units)
@@ -87,7 +86,7 @@ class UserFeaturesUiTest {
             button(dialogRoot(),"Các mốc ngày bổ sung").performClick();val dates=dialogRoot()
             val target=LocalDate.now().plusDays(14).withDayOfMonth(25)
             views(dates).first { it.tag=="calendar_$target" }.performClick()
-            button(dates,"Áp dụng").performClick();settle();views(root).first { it.tag=="editor_save" }.performClick()
+            views(dates).first { it.tag=="reference_done" }.performClick();settle();views(root).first { it.tag=="editor_save" }.performClick()
             assertEquals(listOf(target),EventStore(app).events().first { it.title=="Nhiều ngày hẹn" }.extraDates)
         }
     }
@@ -121,7 +120,7 @@ class UserFeaturesUiTest {
             screenshot(root,"widget-configurator.png")
             val image=views(root).filterIsInstance<ImageView>().first { it.tag=="widget_config_preview" }
             assertEquals(396f/124f,image.width.toFloat()/image.height,.03f)
-            button(root,"Lưu widget").performClick()
+            button(root,"Lưu").performClick()
             assertEquals(listOf(a.id,b.id),store.config(id).ids);assertEquals(WidgetStyle.GRID,store.config(id).style)
         }
     }

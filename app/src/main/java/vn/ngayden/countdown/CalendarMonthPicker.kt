@@ -47,7 +47,7 @@ internal object CalendarMonthPicker {
             background=null
             setTextColor(ReferenceUi.ACCENT)
         }
-        val summary=ReferenceUi.text(context,"",13f,ReferenceUi.MUTED).apply {
+        val summary=ReferenceUi.text(context,"",14f,ReferenceUi.MUTED).apply {
             gravity=Gravity.CENTER
             maxLines=1
             setPadding(0,dp(10),0,dp(12))
@@ -79,7 +79,7 @@ internal object CalendarMonthPicker {
         }
         fun card(card:LinearLayout) {
             val navigation=LinearLayout(context).apply { gravity=Gravity.CENTER_VERTICAL }
-            val heading=button("",tr("Chọn tháng và năm"),17f).apply {
+            val heading=button("",tr("Chọn tháng và năm"),16f).apply {
                 gravity=Gravity.CENTER_VERTICAL or Gravity.START;setPadding(dp(10),0,0,0)
                 maxLines=1;ellipsize=TextUtils.TruncateAt.END
             }
@@ -99,7 +99,7 @@ internal object CalendarMonthPicker {
             val days=LinearLayout(context).apply { orientation=LinearLayout.VERTICAL }
             val weekdays=LinearLayout(context)
             listOf(tr("T2"),tr("T3"),tr("T4"),tr("T5"),tr("T6"),tr("T7"),tr("CN")).forEach { label ->
-                val day=ReferenceUi.text(context,label,11f,ReferenceUi.MUTED,true)
+                val day=ReferenceUi.text(context,label,12f,ReferenceUi.MUTED,true)
                 day.gravity=Gravity.CENTER
                 weekdays.addView(day,LinearLayout.LayoutParams(0,weekdaysHeight,1f))
             }
@@ -132,7 +132,7 @@ internal object CalendarMonthPicker {
                             val date=month.atDay(number)
                             val active=date in chosen
                             val day=button(number.toString(),
-                                Countdown.formatDate(date)+if(active) tr(", đã chọn") else "",17f).apply {
+                                Countdown.formatDate(date)+if(active) tr(", đã chọn") else "",16f).apply {
                                 tag="calendar_$date"
                                 isSelected=active
                                 setTextColor(when { active -> ReferenceUi.ON_ACCENT; date==today -> ReferenceUi.ACCENT; else -> ReferenceUi.TEXT })
@@ -155,8 +155,7 @@ internal object CalendarMonthPicker {
             }
             fun setWheels(open:Boolean) {
                 if(open) {
-                    val box=wheels ?: LinearLayout(context).apply {
-                        gravity=Gravity.CENTER
+                    val box=wheels ?: ReferenceUi.Wheels(context).apply {
                         val mw=ReferenceUi.wheel(context,1,12,month.monthValue).apply { displayedValues=Array(12) { if(Lang.english) java.time.Month.of(it+1).getDisplayName(java.time.format.TextStyle.FULL,Lang.locale) else tr("Tháng %s",it+1) } }
                         val yw=ReferenceUi.wheel(context,1900,2200,month.year)
                         val update=NumberPicker.OnValueChangeListener { _,_,_ -> month=YearMonth.of(yw.value,mw.value);render() }
@@ -232,7 +231,7 @@ internal object CalendarMonthPicker {
             render()
         }
         bindBack(dialog)
-        ReferenceUi.setDone(dialog,tr("Áp dụng")) {
+        ReferenceUi.setDone(dialog) {
             onApply(chosen.toSet())
             dialog.dismiss()
         }
@@ -265,7 +264,7 @@ internal object CalendarMonthPicker {
         val summaryTitle=ReferenceUi.text(context,"",16f,ReferenceUi.TEXT,bold=true).apply {
             tag="date_sheet_summary_title";gravity=Gravity.CENTER
         }
-        val summarySub=ReferenceUi.text(context,"",13f,ReferenceUi.MUTED).apply {
+        val summarySub=ReferenceUi.text(context,"",14f,ReferenceUi.MUTED).apply {
             tag="date_sheet_summary_sub";gravity=Gravity.CENTER
         }
         val dialog=ReferenceUi.bottomSheet(context,title,doneLabel=tr("Xong"),onDone={ onApply(selected) }) { body,_ ->
@@ -281,7 +280,7 @@ internal object CalendarMonthPicker {
             )
             quickPicks.forEachIndexed { idx,(d,label) ->
                 val chip=Button(context).apply {
-                    tag="date_quick_$idx";text=label;isAllCaps=false;textSize=13f
+                    tag="date_quick_$idx";text=label;isAllCaps=false;textSize=14f
                     minWidth=0;minimumWidth=0;minHeight=0;minimumHeight=dp(34) // grows with large text instead of cutting its feet
                     setPadding(dp(14),dp(6),dp(14),dp(6))
                     setOnClickListener {
@@ -293,7 +292,7 @@ internal object CalendarMonthPicker {
                 chipRow.addView(chip,LinearLayout.LayoutParams(-2,-2).apply { if(idx>0) marginStart=dp(8) })
             }
             body.addView(android.widget.HorizontalScrollView(context).apply {
-                isHorizontalScrollBarEnabled=false;clipToPadding=false
+                isHorizontalScrollBarEnabled=false;clipToPadding=false;isHorizontalFadingEdgeEnabled=true;setFadingEdgeLength(dp(28))
                 addView(chipRow)
             },LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(12) })
 
@@ -306,7 +305,7 @@ internal object CalendarMonthPicker {
             }
             val previous=flatBtn("‹",tr("Tháng trước"),24f).apply { setTextColor(ReferenceUi.TEXT) }
             val next=flatBtn("›",tr("Tháng sau"),24f).apply { setTextColor(ReferenceUi.TEXT) }
-            val wheelDone=flatBtn(tr("Xong"),tr("Xong"),15f).apply {
+            val wheelDone=flatBtn(tr("Xong"),tr("Xong"),16f).apply {
                 tag="calendar_wheel_done"
                 typeface=Typeface.create("sans-serif",Typeface.BOLD)
                 setPadding(dp(12),0,dp(4),0);visibility=View.GONE
@@ -321,7 +320,7 @@ internal object CalendarMonthPicker {
             val days=LinearLayout(context).apply { orientation=LinearLayout.VERTICAL }
             val weekdays=LinearLayout(context)
             listOf(tr("T2"),tr("T3"),tr("T4"),tr("T5"),tr("T6"),tr("T7"),tr("CN")).forEach { label ->
-                val day=ReferenceUi.text(context,label,11f,ReferenceUi.MUTED,true)
+                val day=ReferenceUi.text(context,label,12f,ReferenceUi.MUTED,true)
                 day.gravity=Gravity.CENTER
                 weekdays.addView(day,LinearLayout.LayoutParams(0,weekdaysHeight,1f))
             }
@@ -347,7 +346,7 @@ internal object CalendarMonthPicker {
                 val row=LinearLayout(context)
                 grid.addView(row,LinearLayout.LayoutParams(-1,rowHeight))
                 List(7) {
-                    flatBtn("","",15f).apply {
+                    flatBtn("","",16f).apply {
                         row.addView(this,LinearLayout.LayoutParams(0,dp(38),1f).apply { setMargins(dp(1),dp(1),dp(1),dp(1)) })
                     }
                 }
@@ -402,8 +401,7 @@ internal object CalendarMonthPicker {
             fun setWheels(open:Boolean) {
                 wheelsOpen=open
                 if(open) {
-                    val box=wheels ?: LinearLayout(context).apply {
-                        gravity=Gravity.CENTER
+                    val box=wheels ?: ReferenceUi.Wheels(context).apply {
                         val mw=ReferenceUi.wheel(context,1,12,month.monthValue).apply { displayedValues=Array(12) { if(Lang.english) java.time.Month.of(it+1).getDisplayName(java.time.format.TextStyle.FULL,Lang.locale) else tr("Tháng %s",it+1) } }
                         val yw=ReferenceUi.wheel(context,1900,2200,month.year)
                         val update=NumberPicker.OnValueChangeListener { _,_,_ -> month=YearMonth.of(yw.value,mw.value);render() }

@@ -67,7 +67,7 @@ object PhotoStorage {
     }
     fun readBounded(input:InputStream,limit:Int):ByteArray {
         val out=ByteArrayOutputStream();val chunk=ByteArray(16384)
-        while(true) { val size=input.read(chunk);if(size<0) break;require(out.size()+size<=limit) { tr("File quá lớn") };out.write(chunk,0,size) }
+        while(true) { val size=input.read(chunk);if(size<0) break;require(out.size()+size<=limit) { tr("Tệp quá lớn") };out.write(chunk,0,size) }
         return out.toByteArray()
     }
 }

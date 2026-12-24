@@ -165,9 +165,10 @@ object WidgetScenes {
     private class Dice(seed:Int) { private var s=seed*7919L%2147483647;operator fun invoke():Float { s=s*16807%2147483647;return s/2147483647f } }
     private class Stops(vararg stops:Pair<Float,Int>) { val at=FloatArray(stops.size) { stops[it].first };val colors=IntArray(stops.size) { stops[it].second } }
     private class Palette(val sky:Stops,val glow:Stops,val far:Pair<Int,Int>,val mid:Pair<Int,Int>,val near:Pair<Int,Int>,base:Int) { val base=rgb(base) }
-    private val night=Palette(Stops(0f to rgb(0x0d1240),.55f to rgb(0x2b2468),1f to rgb(0x5a2f6e)),
-        Stops(0f to rgb(0xffc48c,.98f),.25f to rgb(0xff7e58,.86f),.6f to rgb(0xd64c6e,.34f),1f to rgb(0x783278,0f)),
-        0xb1506a to 0x41306f,0x4b2350 to 0x1b1a4a,0x1b1033 to 0x0b0d2a,0x0b0d2a)
+    // Q-217: the night of the app itself, dark blue to bright blue to red-orange, instead of a purple one of its own.
+    private val night=Palette(Stops(0f to rgb(0x080c26),.55f to rgb(0x2446c4),1f to rgb(0x9c4032)),
+        Stops(0f to rgb(0xffe6c8,.98f),.25f to rgb(0xff8f5e,.84f),.6f to rgb(0xc7452f,.32f),1f to rgb(0x5a2030,0f)),
+        0x9c4638 to 0x24388f,0x45222f to 0x14205a,0x140e1c to 0x070a20,0x070a20)
     private val noon=Palette(Stops(0f to rgb(0xa9c9f6),.5f to rgb(0xd9e6fb),1f to rgb(0xffe6cf)),
         Stops(0f to rgb(0xffd696),.35f to rgb(0xffba8c,.75f),1f to rgb(0xffcdaa,0f)),
         0xf4c2b0 to 0xb7c6ec,0xdbb6c9 to 0xa3b7e6,0xc9b2d2 to 0xc3d1f3,0xd3def6)
@@ -382,7 +383,7 @@ object WidgetScenes {
             }
         }
         private fun Canvas.mist(y:Float,a:Float,ry:Float,x:Float=w/2) {
-            val color=if(day) 0xffffff else if(rain) 0xd6e0f2 else 0xc484aa
+            val color=if(day) 0xffffff else if(rain) 0xd6e0f2 else 0xb8765e
             oval(x,y,w*.72f,ry,Stops(0f to rgb(color,if(dark) a*.8f else a),1f to rgb(color,0f)))
         }
         /** Mirrors the scene above [y], darker further down. */
@@ -465,10 +466,11 @@ object WidgetScenes {
         }
 
         // ---- one way of setting type
+        // Q-218: 800 is a number. On a landscape it is thin and in the colour of the words, as on the home screen; the event keeps its colour in its sign.
         private fun pen(size:Float,weight:Int,color:Int=fg)=TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize=size;this.color=color;isSubpixelText=true;isLinearText=true
             val own=fonts
-            typeface=if(own!=null) own[if(weight>=800 && scenic) 2 else if(weight>=600) 0 else 1] else if(weight>=600) DawnArt.semiboldTypeface else if(weight==500) DawnArt.mediumTypeface else Typeface.DEFAULT
+            typeface=if(scenic && weight>=800) (if(size<22f) Typeface.DEFAULT else DawnArt.lightTypeface) else if(own!=null) own[if(weight>=600) 0 else 1] else if(weight>=600) DawnArt.semiboldTypeface else if(weight==500) DawnArt.mediumTypeface else Typeface.DEFAULT
         }
         private fun wide(text:String,size:Float,weight:Int=400)=pen(size,weight).measureText(text)
         /** Text on the baseline [base]: shrinks to [least] before anything is cut. Returns its width. */
@@ -500,7 +502,7 @@ object WidgetScenes {
         /** A number by the height of its digits, flush with its ink and not with its side bearings. Returns the inked width. */
         private fun number(value:String,x:Float,base:Float,digits:Float,room:Float=1e4f,align:Int=LEFT,shade:Boolean=false,ends:Long?=null):Float {
             if(ends!=null) return text("number",value,x,base,digits/digit,600,room,align=align,shade=shade,ends=ends)
-            val ink=pen(digits/digit,800)
+            val high=if(scenic) phoneDigit else digit;val ink=pen(digits/high,800)
             if(fonts!=null && !scenic) ink.textScaleX=1.05f
             val m=ink.measureText(value)
             if(m>room) ink.textSize*=room/m
@@ -508,8 +510,8 @@ object WidgetScenes {
             val b=Rect();ink.textSize=size*8;ink.getTextBounds(value,0,value.length,b);ink.textSize=size
             val left=if(align==RIGHT) x-b.right/8f else if(align==MIDDLE) x-(b.left+b.right)/16f else x-b.left/8f
             // A shadow under a gradient takes the colours of the gradient and makes the digits look swollen.
-            dye?.let { ink.shader=it } ?: run { if(shade && !day) ink.setShadowLayer(4f,0f,1f,shadow) }
-            put(WidgetRenderer.PosterText("number",value,RectF(left,base-size*digit,left+ink.measureText(value)+.1f,base),ink),left,base)
+            dye?.let { ink.shader=it } ?: run { if((shade || scenic) && !day) ink.setShadowLayer(4f,0f,1f,shadow) }
+            put(WidgetRenderer.PosterText("number",value,RectF(left,base-size*high,left+ink.measureText(value)+.1f,base),ink),left,base)
             return b.width()/8f
         }
         /** Even lines without a lone last word, and the least chance of a cut. */
@@ -566,7 +568,7 @@ object WidgetScenes {
             if(!scenic) card(cells) else {
                 val held=c;c=null;dry=true;words(cells);c=held;dry=false
                 val taken=items.map { RectF(it.box) };items.clear()
-                val marks=cells.filter { it.first.role!=WidgetRenderer.Role.COMPACT && it.second.event.icon.isNotBlank() }.mapNotNull { (s,e) -> corner(s,taken)?.let { e to it } }
+                val marks=cells.filter { it.first.role!=WidgetRenderer.Role.COMPACT && signed(it.second) }.mapNotNull { (s,e) -> corner(s,taken)?.let { e to it } }
                 scenery(plan.scene ?: Scene.LAND,cells,taken+marks.map { it.second })
                 marks.forEach { (e,box) -> icon(e,box.centerX(),box.centerY(),box.width(),paper,quiet=true) }
             }
@@ -610,7 +612,7 @@ object WidgetScenes {
         private fun spot(area:RectF,taken:List<RectF>,most:Float,e:Entry):Spot? {
             var best:Spot?=null;var top=0f
             // With an icon in the corner below, the sun keeps to the upper part.
-            for(j in 0..(if(e.event.icon.isBlank()) 26 else 14)) for(i in 0..34) {
+            for(j in 0..(if(!signed(e)) 26 else 14)) for(i in 0..34) {
                 val x=area.left+area.width()*i/34;val y=area.top+area.height()*j/26
                 val edge=min(min(x-area.left,area.right-x),min(y-area.top,area.bottom-y))-9
                 val text=taken.minOfOrNull { hypot(max(max(it.left-x,x-it.right),0f),max(max(it.top-y,y-it.bottom),0f)) }?.minus(5) ?: most
@@ -652,7 +654,7 @@ object WidgetScenes {
                 if(last>first) ink(fade(0f,first,0f,last,THREAD)).apply { strokeWidth=1.1f;strokeCap=Paint.Cap.ROUND }.let { line ->
                     rows.zipWithNext { (one,_),(two,_) -> c.drawLine(x,one.y+one.h/2+r+3.5f,x,two.y+two.h/2-r-3.5f,line) }
                 }
-                rows.forEach { (s,e) -> e.event.icon.isNotBlank().let { sign -> c.sun(x,s.y+s.h/2,r/reach(e,sign),e,.45f,sign) } }
+                rows.forEach { (s,e) -> signed(e).let { sign -> c.sun(x,s.y+s.h/2,r/reach(e,sign),e,.45f,sign) } }
             }
         }
         /** One of the places, its ground at [y] and lowest at [x]. [suns] go between the far land and the near. */
@@ -668,7 +670,7 @@ object WidgetScenes {
                 Scene.RIDGE -> { land(3,.4f,.9f,.18f,0f,tone.far);suns();land(8,.44f,.75f,.12f,.08f,tone.mid,.065f);land(12,.38f,.62f,.05f,.18f,tone.near,.08f) }
                 Scene.DUNES -> {
                     suns()
-                    val t=if(dark) intArrayOf(0xd9707a,0x6b3570,0xa9486a,0x3a2360,0x6e2f5c,0x14123a,0x1d1340,0x0b0d2a)
+                    val t=if(dark) intArrayOf(0xcf6a4c,0x44305c,0x9c4838,0x232a66,0x5c2c36,0x101840,0x17143a,0x070a20)
                         else if(day) intArrayOf(0xffe9cf,0xeccbbd,0xffe0c0,0xe2bfb6,0xfbe3cb,0xe9d3cb,0xf6dcc6,0xefdfd6)
                         else intArrayOf(0x8d90a8,0x5f6d92,0x747c9b,0x46547a,0x566288,0x2d3856,0x333f5f,0x29344f)
                     dune(-w*.1f,y+high*.06f,w*.4f,y-high*.09f,w*1.05f,y+high*.09f,w*.66f,ink0(t[0]),ink0(t[1]))
@@ -687,7 +689,7 @@ object WidgetScenes {
                         for(i in 1..40) lineTo(middle(i/40f)-half(i/40f),at(i/40f))
                         for(i in 40 downTo 0) lineTo(middle(i/40f)+half(i/40f),at(i/40f))
                         close()
-                    },ink(fade(0f,top,0f,top+deep,if(dark) Stops(0f to rgb(0xffd0a0),.22f to rgb(0xf08a72),.6f to rgb(0x7a4a92),1f to rgb(0x33266a))
+                    },ink(fade(0f,top,0f,top+deep,if(dark) Stops(0f to rgb(0xffd8b0),.22f to rgb(0xee8a60),.6f to rgb(0x44509e),1f to rgb(0x18265f))
                         else if(day) Stops(0f to rgb(0xfffdf4),.3f to rgb(0xffe9cc),.7f to rgb(0xe9effb),1f to rgb(0xf3f7ff))
                         else Stops(0f to rgb(0xd8cdcb),.4f to rgb(0x8e98b6),1f to rgb(0x56648a)))))
                     for((n,to,seed,side) in listOf(listOf(11f,.7f,3f,-1f),listOf(9f,.6f,8f,1f))) {
@@ -708,7 +710,7 @@ object WidgetScenes {
                     water(y,.35f);boat(w*.46f,y+high*.035f,(w*.036f).coerceIn(8f,14f),rgb(if(day) 0x6d7fb0 else if(dark) 0x140f33 else 0x28334f))
                 }
                 Scene.HORIZON -> {
-                    air(ink(fade(0f,0f,w,h*.18f,if(dark) Stops(0f to rgb(0x7d3866),.36f to rgb(0x4a2c76),.7f to rgb(0x1d1c56),1f to rgb(0x0d1240))
+                    air(ink(fade(0f,0f,w,h*.18f,if(dark) Stops(0f to rgb(0x9c4032),.36f to rgb(0x3b3f98),.7f to rgb(0x16277a),1f to rgb(0x080c26))
                         else if(day) Stops(0f to rgb(0xffe0c2),.34f to rgb(0xe6e4f2),.7f to rgb(0xbcd5fa),1f to rgb(0xa2c5f5))
                         else Stops(0f to rgb(0x6a6c88),.4f to rgb(0x4e5b82),1f to rgb(0x2a3657)))))
                     if(dark) stars(w*.2f,w*.8f,y*.8f,(w/6).roundToInt(),21)
@@ -858,24 +860,26 @@ object WidgetScenes {
         }
         private fun Entry.said()=(if(rest.isEmpty()) unit else "$unit · $rest")+(if(past) " "+tr("đã qua") else "")
         /** Width of the number, or of "Hôm nay", where digits are [high]. */
-        private fun span(e:Entry,high:Float)=if(e.word) wide(e.count,high/digit*WORD,600) else wide(e.count,high/digit,800)*(if(scenic) 1f else 1.05f)
+        private fun span(e:Entry,high:Float)=if(e.word) wide(e.count,high/digit*WORD,600) else wide(e.count,high/(if(scenic) phoneDigit else digit),800)*(if(scenic) 1f else 1.05f)
         /** Heavy number with its middle on [middle]. Returns its width. */
         private fun big(e:Entry,x:Float,middle:Float,high:Float,align:Int=LEFT):Float {
             val digits=if(e.word) high*WORD else high;val base=middle+digits/2;val m=span(e,high);val left=if(align==RIGHT) x-m else x
-            if(tinted) {
+            if(tinted && !scenic) {
                 val (start,end)=WidgetRenderer.colors(e.event);val ground=if(dry) paper else behind(RectF(left,base-digits,left+m,base))
                 val least=if(digits>=20f) 3f else 4.5f
                 dye=fade(left,base-digits,left+m*.7f,base,WidgetRenderer.accessibleAccent(start,ground,least),WidgetRenderer.accessibleAccent(end,ground,least))
             }
             if(e.word) text("number",e.count,x,base,digits/digit,600,align=align,shade=shaded) else number(e.count,x,base,digits,align=align,shade=shaded)
             dye=null
-            if(tinted && digits>=30f && e.event.pattern>0) c?.let { c ->
+            if(tinted && !scenic && digits>=30f && e.event.pattern>0) c?.let { c ->
                 val it=items.last();val shape=Path()
                 it.ink.getTextPath(it.text,0,it.text.length,it.box.left,base,shape)
                 c.save();c.clipPath(shape);WidgetRenderer.drawPattern(c,w,h,e.event.pattern,WidgetPatterns.ink(e.event.pattern,Color.WHITE,1.5f));c.restore()
             }
             return m
         }
+        /** Without an icon the star of the home screen stands in for it, so the colour of the event is seen here too (Q-218). */
+        private fun signed(e:Entry)=e.event.icon.isNotBlank() || scenic
         /** Glyph of the event's icon. On a landscape it wears the colours of its number (Q-202), kept apart from the disc [on] which it stands; white is for Legacy. An uploaded picture and an emoji without a glyph stay as they are. */
         private fun icon(e:Entry,x:Float,y:Float,size:Float,on:Int?=null,quiet:Boolean=false) {
             val c=c ?: return
@@ -883,6 +887,12 @@ object WidgetScenes {
             if(picture!=null) {
                 val box=RectF(x-size*.62f,y-size*.62f,x+size*.62f,y+size*.62f)
                 c.save();c.clipPath(Path().apply { addRoundRect(box,size*.28f,size*.28f,Path.Direction.CW) });WidgetRenderer.drawPhoto(c,picture,box);c.restore();return
+            }
+            if(scenic && e.event.iconText.isBlank()) {
+                val ground=rgb(on ?: 0);val (start,end)=WidgetRenderer.colors(e.event);val star=Paint(Paint.ANTI_ALIAS_FLAG)
+                star.shader=fade(x-size/2,y-size/2,x+size/2,y+size/2,WidgetRenderer.accessibleAccent(start,ground,4.5f),WidgetRenderer.accessibleAccent(end,ground,4.5f))
+                if(quiet) c.drawCircle(x,y,size*.3f,Paint(Paint.ANTI_ALIAS_FLAG).apply { color=ground;setShadowLayer(size*.5f,0f,0f,rgb(on ?: 0,.8f)) })
+                DawnArt.drawFourPointStar(c,x,y,size*.56f,star);return
             }
             val own=WidgetIcons.glyph(e.event.iconText)?.takeIf { fonts!=null };val sign=own ?: e.event.iconText.ifBlank { return }
             val ink=if(own!=null) pen(100f,500) else TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize=100f }

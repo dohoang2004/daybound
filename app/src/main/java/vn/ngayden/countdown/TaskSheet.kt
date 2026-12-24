@@ -91,10 +91,10 @@ internal object TaskSheet {
             val head=LinearLayout(activity).apply { gravity=Gravity.CENTER_VERTICAL }
             val names=LinearLayout(activity).apply { orientation=LinearLayout.VERTICAL }
             names.addView(ReferenceUi.text(activity,event.title.ifBlank { tr("Sự kiện") },20f).apply { typeface=MEDIUM;maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END })
-            val meta=ReferenceUi.text(activity,"",13f,ReferenceUi.LINE_MUTED)
+            val meta=ReferenceUi.text(activity,"",14f,ReferenceUi.LINE_MUTED)
             names.addView(meta,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(5f) })
             head.addView(names,LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(12f) })
-            val total=ReferenceUi.text(activity,"",36f).apply { tag="tasks_done";typeface=thin();fontFeatureSettings="tnum";letterSpacing=-.02f }
+            val total=ReferenceUi.text(activity,"",32f).apply { tag="tasks_done";typeface=thin();fontFeatureSettings="tnum";letterSpacing=-.02f }
             head.addView(total)
             body.addView(head,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(12f) })
             val thread=TaskThread(activity,light)
@@ -142,13 +142,13 @@ internal object TaskSheet {
             refresh();render(emptyList())
 
             val input=EditText(activity).apply {
-                tag="sheet_add";background=null;hint=tr(if(own) "Ví dụ: gọi khách 19:00" else "Ví dụ: đặt vé 26/12 8h");textSize=15f;setTextColor(ReferenceUi.TEXT);setHintTextColor(ReferenceUi.MUTED)
+                tag="sheet_add";background=null;ReferenceUi.caret(this);hint=tr(if(own) "Ví dụ: gọi khách 19:00" else "Ví dụ: đặt vé 26/12 8h");textSize=16f;setTextColor(ReferenceUi.TEXT);setHintTextColor(ReferenceUi.MUTED)
                 inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES;setSingleLine();imeOptions=EditorInfo.IME_ACTION_DONE
                 filters=arrayOf(InputFilter.LengthFilter(Event.MAX_CHECKLIST_ITEM_LENGTH));setPadding(dp(18f),0,dp(18f),0)
             }
             // Q-201: stays empty unless you have something to add; Enter in the line above already makes the task.
             val remark=EditText(activity).apply {
-                tag="sheet_add_note";background=null;hint=tr("Ghi chú (có thể bỏ trống)");textSize=13.5f;setTextColor(ReferenceUi.TEXT);setHintTextColor(ReferenceUi.MUTED);visibility=View.GONE
+                tag="sheet_add_note";background=null;ReferenceUi.caret(this);hint=tr("Ghi chú (có thể bỏ trống)");textSize=14f;setTextColor(ReferenceUi.TEXT);setHintTextColor(ReferenceUi.MUTED);visibility=View.GONE
                 inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES;setSingleLine();imeOptions=EditorInfo.IME_ACTION_DONE
                 filters=arrayOf(InputFilter.LengthFilter(Event.MAX_TASK_NOTE_LENGTH));setPadding(dp(18f),0,dp(18f),dp(8f))
             }
@@ -157,7 +157,7 @@ internal object TaskSheet {
             fun time(said:Read?)=pickedTime ?: said?.time
             fun day(said:Read?):LocalDate? = (pickedDay ?: said?.day)?.let { if(own) it else minOf(it,end) }
                 ?: if(time(said)==null && items.any { StudyPlan.due(it,end)==null }) null else day(event,time(said))
-            fun pill(name:String)=ReferenceUi.text(activity,"",13.5f).apply {
+            fun pill(name:String)=ReferenceUi.text(activity,"",14f).apply {
                 tag=name;gravity=Gravity.CENTER;minWidth=dp(64f);setPadding(dp(14f),0,dp(14f),0);isFocusable=true;fontFeatureSettings="tnum"
                 background=ReferenceUi.shape(activity,if(light) Color.WHITE else ReferenceUi.CONTROL,18f).apply { setStroke(dp(1f),ReferenceUi.SEPARATOR) }
             }
@@ -246,12 +246,12 @@ internal object TaskSheet {
                 left==null -> visibility=View.GONE
                 left<0L || minutes!=null && minutes<0L -> addView(ReferenceUi.text(context,when {
                     left<0L -> tr("Trễ %s ngày",-left);minutes!!<=-60L -> tr("Trễ %s giờ",-minutes/60);else -> tr("Trễ %s phút",-minutes)
-                },13.5f,late()).apply { typeface=MEDIUM })
-                left==0L && (minutes==null || minutes==0L) -> addView(ReferenceUi.text(context,tr(if(minutes==null) "Hôm nay" else "Bây giờ"),13.5f,ReferenceUi.TEXT).apply { typeface=MEDIUM })
+                },14f,late()).apply { typeface=MEDIUM })
+                left==0L && (minutes==null || minutes==0L) -> addView(ReferenceUi.text(context,tr(if(minutes==null) "Hôm nay" else "Bây giờ"),14f,ReferenceUi.TEXT).apply { typeface=MEDIUM })
                 else -> {
                     val unit=if(minutes==null) CountUnit.DAYS else if(minutes>=60L) CountUnit.HOURS else CountUnit.MINUTES
                     val count=if(minutes==null) left else if(minutes>=60L) minutes/60 else minutes
-                    addView(ReferenceUi.text(context,count.toString(),26f).apply { typeface=thin();fontFeatureSettings="tnum";letterSpacing=-.025f })
+                    addView(ReferenceUi.text(context,count.toString(),28f).apply { typeface=thin();fontFeatureSettings="tnum";letterSpacing=-.025f })
                     addView(ReferenceUi.text(context,Lang.unit(unit,count),12f,ReferenceUi.LINE_MUTED),LinearLayout.LayoutParams(-2,-2).apply { marginStart=dp(6f);topMargin=dp(7f) })
                 }
             }
@@ -262,12 +262,12 @@ internal object TaskSheet {
         }
         fun paint(done:Boolean) {
             box.text=SpannableString(listOf(name,detail,item.note).filter { it.isNotEmpty() }.joinToString("\n")).apply {
-                setSpan(AbsoluteSizeSpan(sp(15.5f)),0,name.length,0)
+                setSpan(AbsoluteSizeSpan(sp(16f)),0,name.length,0)
                 setSpan(TypefaceSpan("sans-serif-medium"),0,name.length,0)
                 setSpan(ForegroundColorSpan(if(done) ReferenceUi.LINE_MUTED else ReferenceUi.TEXT),0,name.length,0)
                 if(done) setSpan(StrikethroughSpan(),0,name.length,0)
                 if(length>name.length) { setSpan(AbsoluteSizeSpan(sp(12f)),name.length+1,length,0);setSpan(ForegroundColorSpan(ReferenceUi.LINE_MUTED),name.length+1,length,0) }
-                if(item.note.isNotEmpty()) (length-item.note.length).let { setSpan(AbsoluteSizeSpan(sp(13f)),it,length,0);if(!done) setSpan(ForegroundColorSpan((ReferenceUi.TEXT and 0xFFFFFF) or (0xCC shl 24)),it,length,0) }
+                if(item.note.isNotEmpty()) (length-item.note.length).let { setSpan(AbsoluteSizeSpan(sp(14f)),it,length,0);if(!done) setSpan(ForegroundColorSpan((ReferenceUi.TEXT and 0xFFFFFF) or (0xCC shl 24)),it,length,0) }
             }
             // What is done has no days left to count.
             if(day!=null) days.visibility=if(done) View.INVISIBLE else View.VISIBLE
@@ -276,9 +276,9 @@ internal object TaskSheet {
         fun offer(name:String)=offers().first { it.title==tr(name) }.action()
         // Q-204: a tap ticks, a swipe shows what else there is, in the order of the home screen. A long press goes straight to the menu.
         swipe=SwipeEventRow(context,row,listOf(
-            SwipeEventRow.Action(tr("Xóa"),"delete",Color.rgb(235,49,58)) { offer("Xóa") },
-            SwipeEventRow.Action(tr("Đặt giờ"),"clock",Color.rgb(65,96,146)) { offer(if(time==null) "Đặt giờ" else "Đổi giờ") },
-            SwipeEventRow.Action(tr("Tuỳ chọn"),"more",Color.rgb(99,99,102)) { menu() }),Color.TRANSPARENT,Color.TRANSPARENT,
+            SwipeEventRow.Action(tr("Xóa"),"delete") { offer("Xóa") },
+            SwipeEventRow.Action(tr("Đặt giờ"),"clock") { offer(if(time==null) "Đặt giờ" else "Đổi giờ") },
+            SwipeEventRow.Action(tr("Tuỳ chọn"),"more") { menu() }),Color.TRANSPARENT,Color.TRANSPARENT,
             onOpen={ now -> opened?.get()?.takeIf { it!==now }?.close();opened=java.lang.ref.WeakReference(now) },onHold={ menu() }) {}
         paint(item.done);thread.light(swipe,item.done,animate=false)
         box.setOnCheckedChangeListener { _,on -> ReferenceUi.press(box);paint(on);thread.light(swipe,on);onTick(on) }
@@ -296,8 +296,8 @@ internal object TaskSheet {
         fun dp(v:Float)=ReferenceUi.dp(activity,v)
         val now=LocalDate.now();val light=ReferenceUi.theme==AppTheme.LIGHT
         val tasks=StudyPlan.all(events)
-        fun header(title:String)=body.addView(ReferenceUi.text(activity,title,11.5f,if(body.childCount==0) ReferenceUi.TEXT else ReferenceUi.MUTED).apply { // the first one stands on the sky
-            typeface=MEDIUM;isAllCaps=true;letterSpacing=.18f;setPadding(dp(4f),dp(if(body.childCount==0) 4f else 22f),dp(4f),dp(4f))
+        fun header(title:String)=body.addView(ReferenceUi.text(activity,title,12f,if(body.childCount==0) ReferenceUi.TEXT else ReferenceUi.MUTED).apply { // the first one stands on the sky
+            with(ReferenceUi) { caption() };setPadding(dp(6f),dp(if(body.childCount==0) 4f else 22f),dp(6f),dp(4f))
         },LinearLayout.LayoutParams(-1,-2))
         var index=0
         for((title,group) in tasks.groupBy { task -> val left=ChronoUnit.DAYS.between(now,task.day)

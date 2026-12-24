@@ -229,17 +229,21 @@ class SettingsLayoutTest {
             val settings=openTab(controller.get())
             fun rows(tag:String)=views(openFold(settings,tag)).filterIsInstance<LineRow>().filter { it.isShown }.map { it.tag }
             assertEquals(listOf("settings_liquid_level","settings_home_style","settings_app_icon"),rows("settings_look"))
-            assertEquals("Nothing archived, no row",listOf("settings_language","settings_defaults","settings_leave","settings_quick_tile"),rows("settings_general"))
-            // Defaults open one step further in, still without a page.
-            assertTrue(views(openFold(settings,"settings_defaults")).filterIsInstance<LineRow>().any { it.isShown && it.title==tr("Nhắc trước") })
-            assertFalse(ReferenceUi.hasOpenSheets(controller.get()))
+            assertEquals("Features live where they are used",listOf("settings_language","settings_defaults"),rows("settings_general"))
+            // Q-223: nothing unfolds inside an unfolded row; the defaults are a page.
+            views(settings).first { it.tag=="settings_defaults" }.performClick();settle()
+            assertEquals(listOf("defaults_reminders","defaults_counting","defaults_after","defaults_message","defaults_skip"),views(ShadowDialog.getLatestDialog().window!!.decorView).filterIsInstance<LineRow>().map { it.tag })
+            ShadowDialog.getLatestDialog().dismiss();settle()
 
             // Import & backup sub-sheet preserves all 4 legacy actions.
             val backupTitles=views(openFold(settings,"settings_import_backup")).filterIsInstance<LineRow>().map { it.title }
             assertEquals(
-                listOf(tr("Lấy mốc từ lịch máy"),tr("Nhập từ tệp .ics"),tr("Nhập bản sao lưu"),tr("Xuất sự kiện và ảnh")),
+                listOf(tr("Nhập…"),tr("Xuất…")),
                 backupTitles
             )
+            views(settings).first { it.tag=="backup_import" }.performClick();settle()
+            for(source in listOf("import_calendar","import_ics","import_backup")) assertNotNull(source,ReferenceUi.lastMenu!!.contentView.findViewWithTag<View>(source))
+            ReferenceUi.lastMenu!!.dismiss()
 
             // Reminders & notifications sub-sheet preserves exact reminders toggle and device notification row.
             val remRoot=openFold(settings,"settings_reminders")
@@ -255,11 +259,6 @@ class SettingsLayoutTest {
             val licenseTexts=views(licenseDialog.window!!.decorView).filterIsInstance<TextView>().map { it.text.toString() }
             assertTrue(tr("Bản quyền và giấy phép") in licenseTexts)
             licenseDialog.dismiss();settle()
-        }
-        store.archive(store.save(Event(0,"Chuyến đi mẫu",java.time.LocalDate.now().plusDays(3))),true)
-        Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
-            views(controller.get().window.decorView).filterIsInstance<Button>().first { it.text.toString()==tr("Cài đặt") }.performClick();settle()
-            assertEquals("settings_archive",views(openFold(openTab(controller.get()),"settings_general")).filterIsInstance<LineRow>().last { it.isShown }.tag)
         }
     }
 
@@ -298,9 +297,7 @@ class SettingsLayoutTest {
             assertTrue(all.none { it.tag=="rain" || it.tag=="settings_rain_glass" })
             assertTrue(all.filterIsInstance<LineRow>().single { it.tag=="settings_weather" }.value.isEmpty())
             val look=views(openFold(root,"settings_look"))
-            val toggle=look.single { it.tag=="settings_liquid_glass" } as android.widget.Switch
             val step=look.single { it.tag=="settings_liquid_level" } as LineRow
-            assertTrue(toggle.isChecked)
             assertEquals("50%",step.value)
             step.performClick();settle()
             val choices=views(ReferenceUi.lastMenu!!.contentView).filter { (it.tag as? String)?.startsWith("liquid_step_")==true }
@@ -309,13 +306,13 @@ class SettingsLayoutTest {
             assertEquals("100%",step.value)
             assertEquals(100,store.liquidGlass())
             assertEquals(100,LiquidGlass.level)
-            toggle.performClick();settle()
-            assertEquals("",step.value);assertFalse(step.showSelector)
+            fun choose(tag:String) { step.performClick();settle();ReferenceUi.lastMenu!!.contentView.findViewWithTag<View>(tag).performClick();settle() }
+            choose("settings_liquid_off")
+            assertEquals("Tắt",step.value)
             assertEquals(0,store.liquidGlass())
             assertEquals(0,LiquidGlass.level)
-            step.performClick();settle() // off, the whole line is the switch
-            assertTrue(toggle.isChecked);assertEquals("100%",step.value)
-            assertEquals("The step survives switching off",100,LiquidGlass.level)
+            choose("liquid_step_75")
+            assertEquals("75%",step.value);assertEquals(75,LiquidGlass.level)
             assertFalse("Weather stays off until the user turns it on",Weather.config.on)
         }
         assertEquals(Color.RED,LiquidGlass.tint(0,Color.RED,0x40FFFFFF,true))
@@ -346,20 +343,18 @@ class SettingsLayoutTest {
             settle()
             val all=views(openWidgets(controller.get()))
             assertEquals(listOf("settings_widget_bg","settings_widget_level","widgets_guide","settings_advanced","widgets_refresh"),all.filterIsInstance<LineRow>().filter { it.isShown }.map { it.tag })
-            val toggle=all.single { it.tag=="settings_widget_glass" } as android.widget.Switch
             val step=all.single { it.tag=="settings_widget_level" } as LineRow
-            assertFalse(toggle.isChecked);assertFalse(step.showSelector)
-            toggle.performClick();settle()
-            assertTrue(step.showSelector);assertEquals("50%",step.value)
+            fun choose(tag:String) { step.performClick();settle();ReferenceUi.lastMenu!!.contentView.findViewWithTag<View>(tag).performClick();settle() }
+            assertEquals("Tắt",step.value)
+            choose("widget_liquid_50");assertEquals("50%",step.value)
             for(id in listOf(own,bare)) assertEquals(LiquidGlass.DEFAULT_LEVEL,store.config(id).liquid)
             step.performClick();settle()
             views(ReferenceUi.lastMenu!!.contentView).filter { (it.tag as? String)?.startsWith("widget_liquid_")==true }.also { assertEquals(LiquidGlass.STEPS.size,it.size) }.last().performClick();settle()
             assertEquals("100%",step.value)
             for(id in listOf(own,bare)) assertEquals(100,store.config(id).liquid)
             assertEquals("Nothing else about the widget changes",WidgetConfig(theme=WidgetTheme.NIGHT,style=WidgetStyle.LIST,liquid=100),store.config(own).copy(glass=WidgetConfig().glass))
-            toggle.performClick();settle()
+            choose("settings_widget_off")
             for(id in listOf(own,bare)) assertEquals(0,store.config(id).liquid)
-            assertEquals("The step survives switching off",100,store.widgetGlassStep())
         }
     }
 
@@ -422,7 +417,7 @@ class SettingsLayoutTest {
 
         val checkRow=ReferenceUi.row(parent,"Đen OLED","✓") {}
         assertEquals(View.GONE,checkRow.subtitleView.visibility)
-        assertTrue(views(checkRow).filterIsInstance<TextView>().any { it.text.toString()=="✓" && it.visibility==View.VISIBLE })
+        assertTrue(checkRow.isSelected && views(checkRow).any { it is CheckView && it.visibility==View.VISIBLE })
 
         val pillRow=ReferenceUi.row(parent,"Ngày đích","22/12/26") {}.apply { valuePill=true }
         assertEquals(View.GONE,pillRow.subtitleView.visibility)

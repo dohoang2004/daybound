@@ -153,9 +153,8 @@ class Editor3cLayoutTest {
                     capture(decor,"editor-$modeName-$lang.png")
 
                     val all=views(decor)
-                    // 3 section motif glyphs: Khi nào, Trông thế nào, Nhắc nhở.
-                    val glyphTag=if(theme==AppTheme.LIGHT) "section_glyph_cloud" else "section_glyph_star"
-                    assertEquals("$modeName/$lang expected 3 motif glyphs",3,all.count { it.tag==glyphTag })
+                    // Q-217: groups are named as on every other page.
+                    assertTrue(all.filter { it.tag==ReferenceUi.TAG_SECTION_TITLE }.let { titles -> titles.size>=3 && titles.all { (it as TextView).isAllCaps } })
 
                     // Unified "Trông thế nào" card contains colour strip, "+", background, pattern, icon.
                     val look=all.first { it.tag=="editor_look_group" }
@@ -207,7 +206,6 @@ class Editor3cLayoutTest {
                             }
                         views(decor).first { it.tag=="editor_row_date" }.performClick();settle()
                         val sheetRoot=ShadowDialog.getLatestDialog().window!!.decorView
-                        assertNotNull(views(sheetRoot).firstOrNull { it.tag=="sheet_grabber" })
                         assertNotNull(views(sheetRoot).firstOrNull { it.tag=="sheet_cancel" })
                         assertNotNull(views(sheetRoot).firstOrNull { it.tag=="sheet_done" })
                         capture(sheetRoot,"editor-date-sheet-$modeName-$lang.png")
@@ -243,9 +241,9 @@ class Editor3cLayoutTest {
             // 2. Reminders sheet: toggle another offset -> Cancel keeps original.
             views(decor).first { it.tag=="editor_row_reminders" }.performClick();settle()
             val remRoot=ShadowDialog.getLatestDialog().window!!.decorView
-            views(remRoot).filterIsInstance<CheckBox>().first { it.text.toString()==tr("1 ngày trước") }.isChecked=true
+            views(remRoot).filterIsInstance<TextView>().first { it.text.toString()=="1 ngày" }.performClick()
             views(remRoot).first { it.tag=="sheet_cancel" }.performClick();settle()
-            assertEquals(tr("%s mốc",1),(views(decor).first { it.tag=="editor_row_reminders" } as LineRow).value)
+            assertEquals("1 giờ",(views(decor).first { it.tag=="editor_row_reminders" } as LineRow).value)
 
             // 3. Custom repeat sheet: change interval/unit -> Cancel keeps original.
             val origRepeat=(views(decor).first { it.tag=="editor_row_repeat" } as LineRow).value

@@ -75,7 +75,7 @@ class LargeTextTest {
     @Test fun lookingAtAnnualLeaveDoesNotTurnItOn() {
         Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
             views(controller.get().window.decorView).filterIsInstance<Button>().first { it.text.toString()=="Cài đặt" }.performClick();settle()
-            views(openFold(openTab(controller.get()),"settings_general")).first { it.tag=="settings_leave" }.performClick();settle()
+            views(openTab(controller.get())).first { it.tag=="settings_explore" }.performClick();settle();views(sheet()).first { it.tag=="explore_leave" }.performClick();settle()
             assertFalse(EventStore(context).leaveConfig().enabled)
             assertFalse((views(sheet()).first { it.tag=="leave_toggle_enabled" } as android.widget.Switch).isChecked)
         }
