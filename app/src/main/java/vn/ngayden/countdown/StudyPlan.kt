@@ -67,6 +67,9 @@ object StudyPlan {
         }
         return text to RepeatUnit.NONE
     }
+    /** "mỗi thứ 6" written on a Friday begins the same day, unless its time has passed; the parser takes a bare "thứ 6" for the next one. */
+    fun first(text: String, day: LocalDate, time: LocalTime?, today: LocalDate = LocalDate.now(), now: LocalTime = LocalTime.now()): LocalDate =
+        if (day == today.plusDays(7) && EACH_WEEKDAY.containsMatchIn(text) && (time == null || time > now)) today else day
     private fun step(day: LocalDate, every: RepeatUnit, n: Long): LocalDate = when (every) {
         RepeatUnit.WEEKS -> day.plusWeeks(n); RepeatUnit.MONTHS -> day.plusMonths(n); RepeatUnit.YEARS -> day.plusYears(n); else -> day.plusDays(n)
     }

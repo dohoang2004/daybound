@@ -67,6 +67,9 @@ class RepeatingTasksTest {
     @Test fun quickAddUnderstandsItForEvents() {
         val friday=QuickAdd.parse("họp nhóm mỗi thứ 6 9h",today)!!
         assertEquals("Họp nhóm",friday.title.replaceFirstChar(Char::uppercase));assertEquals(java.time.DayOfWeek.FRIDAY,friday.date.dayOfWeek);assertEquals(LocalTime.of(9,0),friday.time);assertEquals(RepeatUnit.WEEKS,friday.repeat)
+        fun on(text:String,hour:Int)=QuickAdd.parse(text,today,LocalTime.of(hour,0))!!.date // today is a Friday
+        for(text in listOf("họp mỗi thứ 6 9h","meeting every friday 9:00")) { assertEquals(text,today,on(text,8));assertEquals(text,today.plusDays(7),on(text,10)) }
+        assertEquals(today,on("dọn nhà mỗi thứ 6",23));assertEquals("only what comes back",today.plusDays(7),on("họp thứ 6 9h",8));assertEquals("a date says it itself",today.plusDays(7),on("họp hằng tuần 1/1",8))
         assertEquals(RepeatUnit.YEARS,QuickAdd.parse("sinh nhật mẹ 14/7 hằng năm",today)!!.repeat);assertEquals(RepeatUnit.NONE,QuickAdd.parse("họp mai 9h",today)!!.repeat)
         QuickAdd.parse("send the report every friday 9:00",today.plusDays(1))!!.let { assertEquals("send the report",it.title.lowercase());assertEquals(java.time.DayOfWeek.FRIDAY,it.date.dayOfWeek);assertEquals(RepeatUnit.WEEKS,it.repeat) }
         assertEquals(java.time.DayOfWeek.SUNDAY,QuickAdd.parse("call mom every sun",today)!!.date.dayOfWeek)

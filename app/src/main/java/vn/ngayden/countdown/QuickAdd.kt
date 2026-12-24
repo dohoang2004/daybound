@@ -23,7 +23,7 @@ object QuickAdd {
         return Event(
             id = 0L,
             title = Event.normalizeTitle(parsed.title),
-            date = parsed.date.toJavaLocalDate(),
+            date = StudyPlan.first(text, parsed.date.toJavaLocalDate(), parsed.time?.toJavaLocalTime(), today, now ?: LocalTime.now()),
             time = parsed.time?.toJavaLocalTime(),
             lunar = parsed.lunar,
             repeat = if (parsed.lunar) RepeatUnit.YEARS else every,

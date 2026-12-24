@@ -48,7 +48,8 @@ internal object TaskSheet {
     private data class Read(val title:String,val day:LocalDate?,val time:LocalTime?,val every:RepeatUnit)
     /** "gọi khách mai 19:00" taken apart. */
     private fun read(text:String):Read? = StudyPlan.every(text).let { (rest,every) -> NoteImport.read(rest).tasks.firstOrNull()?.let { task ->
-        Read(task.title,task.date?.let { LocalDate.of(it.year,it.month.ordinal+1,it.day) },task.time?.let { LocalTime.of(it.hour,it.minute) },every)
+        val time=task.time?.let { LocalTime.of(it.hour,it.minute) }
+        Read(task.title,task.date?.let { StudyPlan.first(text,LocalDate.of(it.year,it.month.ordinal+1,it.day),time) },time,every)
     } }
     private fun own(event:Event)=event.id==Event.INBOX
     private fun end(event:Event)=Countdown.occurrence(event).date
