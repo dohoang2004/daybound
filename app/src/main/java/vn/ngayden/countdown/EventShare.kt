@@ -136,7 +136,7 @@ object EventShare {
             WidgetRenderer.drawBackground(c,paint,w,h,startColor,endColor,event.gradientStyle,event.colorMid)
             if(event.pattern!=0) {
                 paint.shader=null;paint.color=Color.argb(28,255,255,255)
-                WidgetRenderer.drawPattern(c,w,h,event.pattern,if(event.pattern>=WidgetPatterns.FIRST) WidgetPatterns.ink(event.pattern,Color.WHITE) else paint)
+                WidgetRenderer.drawPattern(c,w,h,event.pattern,if(event.patternColor!=null || event.pattern>=WidgetPatterns.FIRST) WidgetPatterns.ink(event,Color.WHITE) else paint)
             }
             if(photo!=null && !event.photoAsBackground) {
                 val side=w*0.26f

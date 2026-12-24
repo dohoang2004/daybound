@@ -1092,7 +1092,9 @@ object ReferenceUi {
             textSize=TEXT_ROW;setTextColor(TEXT);setLineSpacing(dp(context,2f).toFloat(),1f)
             gravity=Gravity.CENTER_VERTICAL;minHeight=dp(context,62f);setPadding(0,dp(context,10f),dp(context,12f),dp(context,10f))
             isChecked=checked;setOnCheckedChangeListener { _,on -> onChange(on) }
+            background=null
         }
+        row.setAddStatesFromChildren(true) // the whole line lights up, not only the words
         row.addView(box,LinearLayout.LayoutParams(0,-2,1f))
         parent.addView(row,LinearLayout.LayoutParams(-1,-2))
         return box
@@ -1558,7 +1560,7 @@ object ReferenceUi {
                 tag=listTag;orientation=LinearLayout.VERTICAL
                 val pad=dp(context,10f)
                 setPadding(pad,pad,pad,pad)
-                items.chunked(columns).forEach { group ->
+                fun add(group:List<ChoiceMenuItem>) {
                     val row=LinearLayout(context)
                     repeat(columns) { index ->
                         val item=group.getOrNull(index)
@@ -1582,6 +1584,11 @@ object ReferenceUi {
                     }
                     addView(row,LinearLayout.LayoutParams(-1,dp(context,when(columns) { 2 -> 106f;3 -> 86f;else -> 48f })))
                 }
+                // Rows below the edge of the menu are made after it has opened: thirty tiles at once held the screen for 40 ms (BUG-98).
+                val groups=items.chunked(columns);val first=if(columns==3 && duration()>0L) 5 else groups.size
+                groups.take(first).forEach(::add)
+                fun later(i:Int) { if(i<groups.size) postDelayed({ if(popup.isShowing) { add(groups[i]);later(i+1) } },if(i==first) 380L else 16L) }
+                later(first)
             }
         }
         val selectedBg=if(theme==AppTheme.LIGHT) Color.argb(14,0,0,0) else Color.argb(26,255,255,255)
@@ -1624,6 +1631,7 @@ object ReferenceUi {
         val popup=PopupWindow(card,width,-2,true).apply {
             setBackgroundDrawable(null);elevation=dp(context,14f).toFloat()
             isOutsideTouchable=true;inputMethodMode=PopupWindow.INPUT_METHOD_NOT_NEEDED
+            if(duration()>0L) animationStyle=R.style.ReferenceMenuAnimation
             setOnDismissListener { if(lastMenu===this) lastMenu=null }
         }
         scroll.addView(contentBuild(popup),FrameLayout.LayoutParams(-1,-2))

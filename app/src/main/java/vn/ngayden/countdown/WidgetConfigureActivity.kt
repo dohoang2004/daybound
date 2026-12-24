@@ -1,8 +1,5 @@
 package vn.ngayden.countdown
 
-import android.animation.Animator
-import android.animation.AnimatorListenerAdapter
-import android.animation.ValueAnimator
 import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.graphics.Color
@@ -25,7 +22,7 @@ class WidgetConfigureActivity:Screen() {
     private var eventSignature=""
     private var currentSize=SizeF(0f,0f)
     private var built=false
-    private var pickerAnimator:ValueAnimator?=null
+    private var shells=Shells()
 
     override fun onCreate(state:Bundle?) {
         super.onCreate(state);setResult(RESULT_CANCELED)
@@ -45,10 +42,10 @@ class WidgetConfigureActivity:Screen() {
         super.onResume()
         if(built && (store.events().toString()!=eventSignature || hostSize()!=currentSize)) build()
     }
-    override fun onDestroy() { pickerAnimator?.cancel();super.onDestroy() }
+    override fun onDestroy() { shells.stop();super.onDestroy() }
     private fun hostSize():SizeF = WidgetEngine.currentSize(this,widgetId,preset)
     private fun build() {
-        pickerAnimator?.cancel()
+        shells.stop();shells=Shells()
         val body=sheetPage(tr("Cài đặt widget"),{ if(changed()) askToSave { save() } else finish() },{ save() },tr("Lưu"),savePill=true,fadeHeaderOnScroll=true)
         body.setPadding(dp(20),dp(12),dp(20),dp(30))
         val events=(if(forTasks) listOf(store.inbox()) else emptyList())+store.events().filter { Countdown.visible(it) }
@@ -92,73 +89,8 @@ class WidgetConfigureActivity:Screen() {
         val eventRows=mutableListOf<Pair<Long,CheckBox>>();var updating=false
         val orderGroup=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
         lateinit var eventsGroup:LinearLayout
-        val eventPicker=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;tag="widget_event_picker" }
+        val eventFold=Fold(this,0f,0f).apply { tag="widget_event_picker" };val eventPicker=eventFold.body;val picker=Shells()
         fun currentEvents():List<Event> = if(all) events else selected.mapNotNull { id -> events.find { it.id==id } }
-        fun setEventPickerVisible(show:Boolean,animate:Boolean) {
-            pickerAnimator?.cancel()
-            if(events.isEmpty()) { eventPicker.visibility=View.GONE;return }
-            val ms=if(animate) ReferenceUi.duration() else 0L
-            if(!show) {
-                if(eventPicker.visibility==View.GONE) return
-                if(ms==0L || eventPicker.height==0) {
-                    eventPicker.visibility=View.GONE;eventPicker.alpha=1f
-                    eventPicker.layoutParams=eventPicker.layoutParams.apply { height=LinearLayout.LayoutParams.WRAP_CONTENT }
-                    return
-                }
-                pickerAnimator=ValueAnimator.ofInt(eventPicker.height,0).apply {
-                    duration=ms;interpolator=ReferenceUi.EASE_OUT
-                    addUpdateListener {
-                        eventPicker.alpha=1f-it.animatedFraction
-                        eventPicker.layoutParams=eventPicker.layoutParams.apply { height=it.animatedValue as Int }
-                    }
-                    addListener(object:AnimatorListenerAdapter() {
-                        private var cancelled=false
-                        override fun onAnimationCancel(animation:Animator) { cancelled=true }
-                        override fun onAnimationEnd(animation:Animator) {
-                            if(!cancelled) {
-                                eventPicker.visibility=View.GONE;eventPicker.alpha=1f
-                                eventPicker.layoutParams=eventPicker.layoutParams.apply { height=LinearLayout.LayoutParams.WRAP_CONTENT }
-                            }
-                        }
-                    })
-                }.also { it.start() }
-            } else {
-                if(ms==0L) {
-                    eventPicker.visibility=View.VISIBLE;eventPicker.alpha=1f
-                    eventPicker.layoutParams=eventPicker.layoutParams.apply { height=LinearLayout.LayoutParams.WRAP_CONTENT }
-                    return
-                }
-                val parentW=(eventsGroup.width-eventsGroup.paddingLeft-eventsGroup.paddingRight).takeIf { it>0 }
-                    ?: (resources.displayMetrics.widthPixels-dp(40)).coerceAtLeast(1)
-                eventPicker.visibility=View.VISIBLE
-                eventPicker.measure(View.MeasureSpec.makeMeasureSpec(parentW,View.MeasureSpec.EXACTLY),View.MeasureSpec.UNSPECIFIED)
-                val targetH=eventPicker.measuredHeight
-                if(targetH<=0) {
-                    eventPicker.alpha=1f
-                    eventPicker.layoutParams=eventPicker.layoutParams.apply { height=LinearLayout.LayoutParams.WRAP_CONTENT }
-                    return
-                }
-                eventPicker.alpha=0f
-                eventPicker.layoutParams=eventPicker.layoutParams.apply { height=0 }
-                pickerAnimator=ValueAnimator.ofInt(0,targetH).apply {
-                    duration=ms;interpolator=ReferenceUi.EASE_OUT
-                    addUpdateListener {
-                        eventPicker.alpha=it.animatedFraction
-                        eventPicker.layoutParams=eventPicker.layoutParams.apply { height=it.animatedValue as Int }
-                    }
-                    addListener(object:AnimatorListenerAdapter() {
-                        private var cancelled=false
-                        override fun onAnimationCancel(animation:Animator) { cancelled=true }
-                        override fun onAnimationEnd(animation:Animator) {
-                            if(!cancelled) {
-                                eventPicker.alpha=1f
-                                eventPicker.layoutParams=eventPicker.layoutParams.apply { height=LinearLayout.LayoutParams.WRAP_CONTENT }
-                            }
-                        }
-                    })
-                }.also { it.start() }
-            }
-        }
         fun reorder(id:Long,delta:Int) {
             val ids=selected.toMutableList();val old=ids.indexOf(id);val next=(old+delta).coerceIn(0,ids.lastIndex)
             if(old>=0 && old!=next) { ids.removeAt(old);ids.add(next,id);selected.clear();selected.addAll(ids) }
@@ -187,16 +119,26 @@ class WidgetConfigureActivity:Screen() {
         val manualNote=ReferenceUi.lineNote(body,tr("Tắt sắp xếp theo ngày để tự đổi thứ tự."))
         eventsGroup=group()
         fun setRowVisible(view:View,show:Boolean) {
-            val state=if(show) View.VISIBLE else View.GONE
-            view.visibility=state
+            shells.set(view,show)
             if(!show && doors.open.isNotEmpty() && keys[view]==doors.open) doors.show("",false)
-            (view.parent as? LinearLayout)?.let { p -> p.getChildAt(p.indexOfChild(view)-1)?.visibility=state }
+        }
+        val wall=ReferenceUi.wallpaper(this,22f).apply { alpha=0 };previewHost.background=wall
+        var walled:Boolean?=null
+        fun showWall(on:Boolean) {
+            if(walled==on) return
+            val first=walled==null;walled=on;val end=if(on) 255 else 0
+            if(first || ReferenceUi.duration()==0L) wall.alpha=end else android.animation.ObjectAnimator.ofInt(wall,"alpha",wall.alpha,end).setDuration(200L).start()
         }
         var previousOrder=emptyList<Long>()
+        // Glass or translucent fills only read against a picture: a stand-in wallpaper lets the level show in the preview.
+        fun solidFill(theme:WidgetTheme)=theme in setOf(WidgetTheme.DARK,WidgetTheme.LIGHT,WidgetTheme.GRAY,WidgetTheme.CUSTOM)
+        fun translucent(c:WidgetConfig)=c.theme==WidgetTheme.GLASS || c.theme==WidgetTheme.GLASS_LIGHT || c.theme.poster && c.liquid>0 || solidFill(c.theme) && c.bgOpacity<100
+        for(row in listOf(numberFontRow,borderRow,liquidRow,progressRow,customColorRow,opacitySlider)) shells.wrap(row)
+        shells.wrap(manualOptions,line=false);shells.wrap(manualNote,line=false)
         update={
             val chosen=Countdown.widgetOrder(currentEvents(),config)
             val snapshot=config
-            ArtworkQueue.preview(image) { if(forTasks) TaskWidget.render(chosen,size.width,size.height,snapshot,this) else WidgetRenderer.render(WidgetEngine.withTasks(chosen,snapshot),size.width,size.height,snapshot,this) }
+            ArtworkQueue.preview(image,soft=true,together={ showWall(translucent(snapshot)) }) { if(forTasks) TaskWidget.render(chosen,size.width,size.height,snapshot,this) else WidgetRenderer.render(WidgetEngine.withTasks(chosen,snapshot),size.width,size.height,snapshot,this) }
             val plan=WidgetRenderer.plan(chosen,size.width,size.height,config,this)
             count.text=if(forTasks) tr("%s việc",StudyPlan.all(chosen).size) else tr("%s · %s/%s sự kiện",plan.label,plan.count,chosen.size)
             layout.value=config.style.label;theme.value=config.theme.label
@@ -216,17 +158,14 @@ class WidgetConfigureActivity:Screen() {
             val isCustom=config.theme==WidgetTheme.CUSTOM
             setRowVisible(customColorRow,isCustom)
             customColorRow.value=String.format(java.util.Locale.ROOT,"#%06X",config.bgColor and 0xffffff)
-            val hasOpacity=config.theme in setOf(WidgetTheme.DARK,WidgetTheme.LIGHT,WidgetTheme.GRAY,WidgetTheme.CUSTOM)
-            setRowVisible(opacitySlider,hasOpacity)
-            // Glass or translucent fills only read against a picture: a stand-in wallpaper lets the level show in the preview.
-            val translucent=isGlass || config.theme.poster && config.liquid>0 || (hasOpacity && config.bgOpacity<100)
-            previewHost.background=if(translucent) ReferenceUi.wallpaper(this,22f) else null
+            setRowVisible(opacitySlider,solidFill(config.theme))
             updating=true
             val automatic=config.style==WidgetStyle.AUTO
-            val manualVisibility=if(automatic || forTasks) View.GONE else View.VISIBLE
-            manualOptions.visibility=manualVisibility;manualNote.visibility=manualVisibility
+            val manual=!automatic && !forTasks;val manualVisibility=if(manual) View.VISIBLE else View.GONE
+            shells.set(manualOptions,manual);shells.set(manualNote,manual)
             expand.visibility=manualVisibility
             chronological.visibility=manualVisibility
+            shells.settle(built)
             expand.isChecked=config.expandToList
             chronological.isChecked=config.chronological
             eventRows.forEach { (id,row) -> row.isChecked=id in selected }
@@ -284,7 +223,7 @@ class WidgetConfigureActivity:Screen() {
                 val shown=if(forTasks) events.filter { it.checklist.isNotEmpty() }.map { it.id } else WidgetRenderer.plan(Countdown.widgetOrder(events,config),size.width,size.height,config,this).slots.map { it.event.id }
                 selected.addAll(shown.ifEmpty { listOf(events.first().id) })
             }
-            setEventPickerVisible(!enabled,animate=true)
+            picker.set(eventPicker,!enabled);picker.settle(true)
             update()
         }
         events.forEach { event ->
@@ -295,9 +234,9 @@ class WidgetConfigureActivity:Screen() {
         }
         if(events.isNotEmpty()) {
             lead(eventPicker)
-            eventsGroup.addView(eventPicker,LinearLayout.LayoutParams(-1,-2))
+            eventsGroup.addView(eventFold,LinearLayout.LayoutParams(-1,-2))
         }
-        setEventPickerVisible(!all,animate=false)
+        picker.own(eventPicker,eventFold);picker.set(eventPicker,!all && events.isNotEmpty());picker.settle(false)
         if(events.isEmpty()) ReferenceUi.lineRow(eventsGroup,tr("Thêm sự kiện"),icon=R.drawable.ic_line_plus) { startActivity(Intent(this,EventEditorActivity::class.java)) }
         body.addView(orderGroup)
         if(forTasks) { layout.visibility=View.GONE;look.getChildAt(look.indexOfChild(theme)-1).visibility=View.GONE } // one layout only, and the line under it

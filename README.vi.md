@@ -110,6 +110,11 @@ App chỉ hỏi khi bạn dùng tới, từ chối thì phần còn lại vẫn 
 
 Bản sao lưu tự động do Android gửi vào tài khoản Google của máy, không qua máy chủ nào của Daybound. Tắt ở **Cài đặt → Dữ liệu**; lần sao lưu kế tiếp sẽ thay bản cũ bằng một tệp rỗng.
 
+## Có gì mới ở 0.2.5
+
+- Chỉnh widget và sửa sự kiện mượt hẳn: hình xem trước tan dần, không nháy; các dòng co giãn êm, trang không nhảy.
+- Chọn được **màu họa tiết** cho từng sự kiện, ở nền Legacy, nền cổ điển và ảnh chia sẻ.
+
 ## Có gì mới ở 0.2.4
 
 - Bảng chọn là tấm kính trong, nổi trên trang: thấy ngay kết quả rồi mới chọn. Bảng màu mới có 32 màu và hai thanh trượt.

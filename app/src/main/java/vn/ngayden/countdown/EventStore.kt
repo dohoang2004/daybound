@@ -14,7 +14,7 @@ object EventCodec {
         put("id",e.id);put("title",e.title);put("date",e.date.toString());put("palette",e.palette)
         put("notes",e.notes);put("time",e.time?.toString() ?: "");put("repeat",e.repeat.name);put("interval",e.interval)
         put("display",e.display.name);put("extraDates",JSONArray(e.extraDates.map { it.toString() }))
-        e.colorStart?.let { put("colorStart",it) };e.colorEnd?.let { put("colorEnd",it) };e.colorMid?.let { put("colorMid",it) };put("textColor",e.textColor)
+        e.colorStart?.let { put("colorStart",it) };e.colorEnd?.let { put("colorEnd",it) };e.colorMid?.let { put("colorMid",it) };put("textColor",e.textColor);e.patternColor?.let { put("patternColor",it) }
         put("icon",e.icon);put("pattern",e.pattern);put("photo",e.photo);put("todayMessage",e.todayMessage)
         put("after",e.after.name);put("archived",e.archived);put("weekdays",JSONArray(e.excludedWeekdays.toList()))
         put("excludedDates",JSONArray(e.excludedDates.map { it.toString() }));put("reminders",JSONArray(e.reminders))
@@ -28,7 +28,7 @@ object EventCodec {
         display=value(j.optString("display"),DisplayMode.AUTO), // the old "DAYS" default also lands here
         extraDates=j.optJSONArray("extraDates")?.strings()?.take(100)?.map { LocalDate.parse(it) }?.distinct() ?: emptyList(),
         colorStart=if(j.has("colorStart")) j.getInt("colorStart") else null,colorEnd=if(j.has("colorEnd")) j.getInt("colorEnd") else null,
-        textColor=j.optInt("textColor",-1),icon=j.optString("icon","").take(120),pattern=j.optInt("pattern",0).coerceIn(0,WidgetRenderer.PATTERNS.lastIndex),photo=j.optString("photo","").take(100),
+        textColor=j.optInt("textColor",-1),icon=j.optString("icon","").take(120),pattern=j.optInt("pattern",0).coerceIn(0,WidgetRenderer.PATTERNS.lastIndex),patternColor=if(j.has("patternColor")) j.optInt("patternColor") or (0xFF shl 24) else null,photo=j.optString("photo","").take(100),
         todayMessage=j.optString("todayMessage","Hôm nay").take(40),after=value(j.optString("after"),AfterPolicy.COUNT_UP),archived=j.optBoolean("archived",false),
         excludedWeekdays=j.optJSONArray("weekdays")?.longs()?.map { it.toInt() }?.filter { it in 1..7 }?.toSet() ?: emptySet(),
         excludedDates=j.optJSONArray("excludedDates")?.strings()?.take(1000)?.map { LocalDate.parse(it) }?.toSet() ?: emptySet(),

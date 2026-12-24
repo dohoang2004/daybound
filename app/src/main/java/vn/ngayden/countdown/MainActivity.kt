@@ -1432,7 +1432,7 @@ class MainActivity:Screen() {
                 val config=store.defaultWidgetConfig()
                 sample.post {
                     val w=sample.width;val h=sample.height;val d=resources.displayMetrics.density
-                    if(w>0 && h>0) ArtworkQueue.preview(sample) { WidgetRenderer.render(shown,w/d,h/d,config,this) }
+                    if(w>0 && h>0) ArtworkQueue.preview(sample,soft=true) { WidgetRenderer.render(shown,w/d,h/d,config,this) }
                 }
             }
             val group=ReferenceUi.lineGroup(body).apply { (layoutParams as LinearLayout.LayoutParams).topMargin=dp(16) }

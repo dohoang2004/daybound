@@ -23,6 +23,8 @@ object WidgetPatterns {
     /** Vietnamese names in stored order. */
     val NAMES=listOf("Cây lá","Mắt lưới","Hoa dại","Tam giác","Bàn cờ uốn","Lá nhiệt đới","Hoa hồng","Vân đồng tâm","Mây cuộn","Cánh hoa","Khảm","Vằn")
     /** Line patterns are lighter than the card, filled ones darker, which also helps white text. */
+    /** The colour chosen for this event's pattern, else the one that goes with [fg]. A chosen colour is drawn strong enough to be seen as that colour. */
+    fun ink(e:Event,fg:Int,strength:Float=1f)=e.patternColor?.let { chosen -> Paint(Paint.ANTI_ALIAS_FLAG).apply { color=chosen;alpha=((if(e.pattern<FIRST || e.pattern==22) 190 else 130)*strength).toInt().coerceAtMost(255);strokeWidth=1.5f } } ?: ink(e.pattern,fg,strength)
     fun ink(kind:Int,fg:Int,strength:Float=1f)=Paint(Paint.ANTI_ALIAS_FLAG).apply {
         val light=kind<FIRST || kind==22
         color=if(light) fg else if(fg==Color.WHITE) Color.BLACK else fg

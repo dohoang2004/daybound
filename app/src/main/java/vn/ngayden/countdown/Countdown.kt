@@ -96,7 +96,7 @@ data class Event(
     val notes:String="",val time:LocalTime?=null,val repeat:RepeatUnit=RepeatUnit.NONE,val interval:Int=1,
     val display:DisplayMode=DisplayMode.AUTO,val extraDates:List<LocalDate> = emptyList(),
     val colorStart:Int?=null,val colorEnd:Int?=null,val textColor:Int=-1,val icon:String="",
-    val pattern:Int=0,val photo:String="",val todayMessage:String="Hôm nay",
+    val pattern:Int=0,/** Null: the pattern follows the text colour (Q-228). */ val patternColor:Int?=null,val photo:String="",val todayMessage:String="Hôm nay",
     val after:AfterPolicy=AfterPolicy.COUNT_UP,val archived:Boolean=false,
     val excludedWeekdays:Set<Int> = emptySet(),val excludedDates:Set<LocalDate> = emptySet(),
     val reminders:List<Long> = emptyList(),val notify:Boolean=false,val startDate:LocalDate=LocalDate.now(),

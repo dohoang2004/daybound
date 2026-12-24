@@ -21,6 +21,8 @@
         <item name="android:thumb">@null</item><item name="android:track">@null</item><item name="android:background">@null</item>
         <item name="android:clickable">true</item><item name="android:focusable">true</item><item name="android:gravity">center_vertical|start</item>
     </style>
+    <!-- A menu grows out of its row by itself (ReferenceUi.choicePopup); only leaving is the window's. -->
+    <style name="ReferenceMenuAnimation"><item name="android:windowExitAnimation">@anim/reference_menu_exit</item></style>
     <style name="ReferenceActivityAnimation">
         <item name="android:activityOpenEnterAnimation">@anim/reference_sheet_enter</item><item name="android:activityOpenExitAnimation">@anim/reference_stay</item>
         <item name="android:activityCloseEnterAnimation">@anim/reference_stay</item><item name="android:activityCloseExitAnimation">@anim/reference_sheet_exit</item>

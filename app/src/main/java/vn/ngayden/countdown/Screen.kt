@@ -19,8 +19,31 @@ internal object ArtworkQueue {
     private val pending=java.util.WeakHashMap<View,java.util.concurrent.Future<*>>()
 
     // Only the latest size/configuration for each preview may reach the window.
-    fun preview(view:ImageView,draw:()->android.graphics.Bitmap) {
-        render(view,{ V7PosterView.toGpu(draw()) }) { view.setImageBitmap(it) }
+    // [soft]: the new picture melts out of the old one. [together]: what has to change at the same moment, not a frame before (BUG-98).
+    fun preview(view:ImageView,soft:Boolean=false,together:()->Unit={},draw:()->android.graphics.Bitmap) {
+        render(view,{ V7PosterView.toGpu(draw()) }) {
+            val old=(view.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+            if(!soft || old==null || !view.isShown || ReferenceUi.duration()==0L || kotlin.math.abs(old.width*it.height-old.height*it.width)>maxOf(old.width*it.height,1)/50) view.setImageBitmap(it) // another shape: nothing to mix
+            else view.setImageDrawable(Melt(view,it,old))
+            together()
+        }
+    }
+    /** An exact mix of two pictures: widgets of glass are see-through, so one simply laid over the other would darken halfway. */
+    private class Melt(view:ImageView,now:android.graphics.Bitmap,private var old:android.graphics.Bitmap?):android.graphics.drawable.BitmapDrawable(view.resources,now) {
+        private val pen=android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);private val box=android.graphics.RectF();private var t=0f
+        init {
+            android.animation.ValueAnimator.ofFloat(0f,1f).apply {
+                duration=200L;interpolator=ReferenceUi.EASE_OUT
+                addUpdateListener { t=it.animatedValue as Float;if(t>=1f) old=null;invalidateSelf() };start()
+            }
+        }
+        override fun draw(canvas:android.graphics.Canvas) {
+            val was=old ?: return super.draw(canvas)
+            box.set(bounds);val layer=canvas.saveLayer(box,null)
+            pen.xfermode=null;pen.alpha=((1f-t)*255).toInt();canvas.drawBitmap(was,null,bounds,pen)
+            pen.xfermode=android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.ADD);pen.alpha=(t*255).toInt();canvas.drawBitmap(bitmap,null,bounds,pen)
+            canvas.restoreToCount(layer)
+        }
     }
 
     fun cancel(view:View) { pending.remove(view)?.cancel(false) }

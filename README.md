@@ -113,6 +113,11 @@ The automatic backup is sent by Android to the Google account on your phone, enc
 
 ## What's new
 
+**0.2.5**
+
+- Smooth widget settings and event editing: previews melt instead of flashing, rows fold in and out, the page no longer jumps.
+- A **pattern colour** for each event, on Legacy and classic backgrounds and in shared pictures.
+
 **0.2.4**
 
 - Choices open in a sheet of clear glass that floats over the page and shows the result first. A new colour picker with 32 colours and two sliders.

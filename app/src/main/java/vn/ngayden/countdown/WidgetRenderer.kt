@@ -1181,7 +1181,7 @@ object WidgetRenderer {
         } else {
             DawnArt.drawRisingSky(c,w,h,progress,lowTier=low)
         }
-        if(event.pattern!=0) pattern(c,w,h,event.pattern,Color.WHITE)
+        if(event.pattern!=0) pattern(c,w,h,event,Color.WHITE)
 
         val m=outerMargin(w,h)
         val copy=DawnArt.stampCounter(event,clock,seconds=liveSeconds)
@@ -2183,7 +2183,7 @@ object WidgetRenderer {
                         drawFramedPhoto(c,bitmap,dest,event,clock)
                     }
                 }
-                if(style!=WidgetStyle.MINIMAL) pattern(c,iw,ih,event.pattern,fg)
+                if(style!=WidgetStyle.MINIMAL) pattern(c,iw,ih,event,fg)
             }
             if(isStampBorder) {
                 val notchR=(min(w,h)*.021f).coerceIn(1.5f,3.0f)
@@ -2344,8 +2344,8 @@ object WidgetRenderer {
         }
         c.restore()
     }
-    private fun pattern(c:Canvas,w:Float,h:Float,kind:Int,color:Int) {
-        drawPattern(c,w,h,kind,if(kind>=WidgetPatterns.FIRST) WidgetPatterns.ink(kind,color) else Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color=Color.argb(22,Color.red(color),Color.green(color),Color.blue(color));strokeWidth=1.1f })
+    private fun pattern(c:Canvas,w:Float,h:Float,event:Event,color:Int) {
+        drawPattern(c,w,h,event.pattern,if(event.patternColor!=null || event.pattern>=WidgetPatterns.FIRST) WidgetPatterns.ink(event,color) else Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color=Color.argb(22,Color.red(color),Color.green(color),Color.blue(color));strokeWidth=1.1f })
     }
     /** Names in stored index order; the editor tiles draw the same shapes at half scale. */
     val PATTERNS get()=listOf(tr("Không"),tr("Sọc chéo"),tr("Chấm bi"),tr("Vòng tròn"),tr("Lưới"),tr("Sóng"),tr("Răng cưa"),tr("Dấu cộng"),tr("Lấp lánh"),tr("Tổ ong"),

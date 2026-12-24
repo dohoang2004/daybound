@@ -825,7 +825,7 @@ object WidgetScenes {
                 bare=IntArray(it.width*it.height).also { px -> it.getPixels(px,0,it.width,0,0,it.width,it.height) } } }
             if(alone) {
                 WidgetRenderer.drawBackground(c,p.apply { reset();isAntiAlias=true },w,h,start,end,event.gradientStyle,event.colorMid);pane(mix(start,end,.5f))
-                WidgetRenderer.drawPattern(c,w,h,event.pattern,WidgetPatterns.ink(event.pattern,fg))
+                WidgetRenderer.drawPattern(c,w,h,event.pattern,WidgetPatterns.ink(event,fg))
                 photo?.let { WidgetRenderer.drawPhoto(c,it,RectF(0f,0f,w,h));c.drawColor(rgb(0,.42f)) }
             } else { c.drawColor(paper);pane(paper) }
             bare?.let { c.restore();c.slab(it);return }
@@ -874,7 +874,7 @@ object WidgetScenes {
             if(tinted && !scenic && digits>=30f && e.event.pattern>0) c?.let { c ->
                 val it=items.last();val shape=Path()
                 it.ink.getTextPath(it.text,0,it.text.length,it.box.left,base,shape)
-                c.save();c.clipPath(shape);WidgetRenderer.drawPattern(c,w,h,e.event.pattern,WidgetPatterns.ink(e.event.pattern,Color.WHITE,1.5f));c.restore()
+                c.save();c.clipPath(shape);WidgetRenderer.drawPattern(c,w,h,e.event.pattern,WidgetPatterns.ink(e.event,Color.WHITE,1.5f));c.restore()
             }
             return m
         }

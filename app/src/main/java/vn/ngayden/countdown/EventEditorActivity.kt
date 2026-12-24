@@ -84,7 +84,7 @@ class EventEditorActivity:Screen() {
         if(state==null && intent.getBooleanExtra("pick_import",false)) window.decorView.post { importFile() }
         frameEnabled=state?.getBoolean("frame_enabled") ?: (draft.photoEnabled && draft.photo.isNotBlank())
         onBack { if(hasUnsavedChanges()) saveEvent(fromBack=true) else { ReferenceUi.hideKeyboard(this);finish() } }
-        build()
+        build();shells.settle(false);formReady=true
         if(state==null) intent.getStringExtra("show_row")?.let { tag -> window.decorView.postDelayed({ showRow(tag) },420L) } // once the page has slid in
     }
     /** From the page of features: the row stands in view, and what opens a sheet opens it. */
@@ -109,7 +109,9 @@ class EventEditorActivity:Screen() {
 
     private fun collect()=draft.copy(title=if(::titleInput.isInitialized) titleInput.text.toString() else draft.title,notes=if(::notesInput.isInitialized) notesInput.text.toString() else draft.notes)
     private fun hasUnsavedChanges()=collect()!=initial || previewWidgetTheme!=initialWidgetTheme
-    private fun syncLabels() { syncingLabels=true;try { labels.forEach { it() } } finally { syncingLabels=false } }
+    private fun syncLabels() { syncingLabels=true;try { labels.forEach { it() } } finally { syncingLabels=false };shells.settle(formReady) }
+    /** Rows that come and go with what is chosen, and "Tuỳ chọn thêm": they fold, nothing pops in (BUG-98). */
+    private val shells=Shells();private var formReady=false
     private fun mutate(change:(Event)->Event) { draft=change(collect());syncLabels();refreshPreview() }
     private fun lineRow(parent:LinearLayout,title:String,value:()->String={ "" },icon:Int=0,chevron:Boolean=true,titleColor:Int?=null,action:(()->Unit)?=null):LineRow {
         val row=ReferenceUi.lineRow(parent,title,value(),icon,chevron,titleColor,action)
@@ -156,7 +158,6 @@ class EventEditorActivity:Screen() {
         buildMoreSection(body)
         if(draft.id!=0L) buildActionBar(body)
         syncLabels();refreshPreview()
-        ReferenceUi.animateLayout(body)
     }
 
     private fun buildPreview(body:LinearLayout,wid:Int) {
@@ -217,13 +218,16 @@ class EventEditorActivity:Screen() {
         }
     }
 
+    private var previewed:Pair<Event,WidgetTheme>?=null
     private fun renderPreview() {
         previewRenderCount++
         val event=collect().let { it.copy(title=it.title.ifBlank { tr("Sự kiện mới") }) }
         val config=WidgetConfig(theme=effectivePreviewTheme(),glass=ReferenceUi.glassLevel,progressBar=ProgressStyle.NONE)
         val pixels=previewPixels(squareImage,previewSideDp,previewSideDp)
         val side=previewSideDp
-        ArtworkQueue.preview(squareImage) {
+        // Seconds tick and letters appear at once; every other choice melts in.
+        val shape=event.copy(title="") to config.theme
+        ArtworkQueue.preview(squareImage,soft=shape!=previewed,together={ previewed=shape }) {
             // The compact poster shows one unit in the final day. Keep explicit formats and the saved event intact.
             val preview=if(config.theme.poster && event.liveLastDay && event.time!=null && event.display==DisplayMode.AUTO &&
                 Duration.between(Instant.now(),Countdown.occurrence(event).instant).seconds in 3600L..86400L)
@@ -588,6 +592,13 @@ class EventEditorActivity:Screen() {
                 }
             })
         }.apply { tag="editor_row_pattern" }
+        val patternColorRow=lineRow(lookGroup,tr("Màu họa tiết"),{ draft.patternColor?.let(ColorPicker::hex) ?: tr("Tự động") },R.drawable.ic_line_palette) {
+            val (from,to)=WidgetRenderer.colors(draft)
+            ColorPicker.show(this,tr("Màu họa tiết"),draft.patternColor ?: draft.textColor,resetLabel=tr("Tự động"),onReset={ mutate { it.copy(patternColor=null) } },
+                sample=WidgetRenderer.PATTERNS.getOrElse(draft.pattern) { "" },look={ ColorPicker.Look(from,to,it) }) { color -> mutate { it.copy(patternColor=color) } }
+        }.apply { tag="editor_row_pattern_color" }
+        // Only a pattern has a colour.
+        shells.wrap(patternColorRow);labels.add { shells.set(patternColorRow,draft.pattern!=0) };shells.set(patternColorRow,draft.pattern!=0)
 
         // 4. Biểu tượng: a sheet with every icon.
         val glyphs=WidgetIcons.fonts(this)?.get(1)
@@ -664,11 +675,9 @@ class EventEditorActivity:Screen() {
         val updateMilestones:()->Unit={
             if(milestoneToggle.isChecked!=draft.milestones) milestoneToggle.isChecked=draft.milestones
             val show=Countdown.occurrence(draft).past || draft.after==AfterPolicy.COUNT_UP || draft.after==AfterPolicy.FIRST_DAY
-            val state=if(show) View.VISIBLE else View.GONE
-            milestoneRow.visibility=state
-            val idx=remindGroup.indexOfChild(milestoneRow)
-            if(idx>0) remindGroup.getChildAt(idx-1)?.visibility=state
+            shells.set(milestoneRow,show)
         }
+        shells.wrap(milestoneRow)
         labels.add(updateMilestones);updateMilestones()
     }
 
@@ -680,7 +689,6 @@ class EventEditorActivity:Screen() {
             (layoutParams as LinearLayout.LayoutParams).topMargin=dp(16)
         }
         lateinit var moreToggleRow:LineRow
-        lateinit var moreDivider:View
         lateinit var moreGroup:LinearLayout
         moreToggleRow=ReferenceUi.lineRow(
             moreCard,tr("Tuỳ chọn thêm"),"",R.drawable.ic_line_sliders
@@ -688,8 +696,7 @@ class EventEditorActivity:Screen() {
             moreExpanded=!moreExpanded
             moreToggleRow.isSelected=moreExpanded
             moreToggleRow.setChevronRotation(if(moreExpanded) 90f else 0f,animate=true)
-            moreDivider.visibility=if(moreExpanded) View.VISIBLE else View.GONE
-            moreGroup.visibility=if(moreExpanded) View.VISIBLE else View.GONE
+            shells.set(moreGroup,moreExpanded);shells.settle(true)
             if(draft.id!=0L) store.setEditorMoreExpanded(moreExpanded)
         }.apply {
             tag="editor_more_toggle"
@@ -697,16 +704,15 @@ class EventEditorActivity:Screen() {
             isSelected=moreExpanded
             setChevronRotation(if(moreExpanded) 90f else 0f,animate=false)
         }
-        moreDivider=View(this).apply {
-            setBackgroundColor(ReferenceUi.LINE_DIVIDER)
-            visibility=if(moreExpanded) View.VISIBLE else View.GONE
-        }
-        moreCard.addView(moreDivider,LinearLayout.LayoutParams(-1,1).apply { marginStart=dp(54) })
+        val moreDivider=View(this).apply { setBackgroundColor(ReferenceUi.LINE_DIVIDER) };val moreFold=Fold(this,0f,0f)
+        moreFold.body.addView(moreDivider,LinearLayout.LayoutParams(-1,1).apply { marginStart=dp(54) })
         moreGroup=LinearLayout(this).apply {
             tag="editor_more_group";orientation=LinearLayout.VERTICAL
-            visibility=if(moreExpanded) View.VISIBLE else View.GONE
         }
-        moreCard.addView(moreGroup,LinearLayout.LayoutParams(-1,-2))
+        moreFold.body.addView(moreGroup,LinearLayout.LayoutParams(-1,-2));moreCard.addView(moreFold,LinearLayout.LayoutParams(-1,-2))
+        shells.own(moreGroup,moreFold);shells.set(moreGroup,moreExpanded)
+        // Measured while nobody waits for it, so the first tap only has to move it.
+        moreCard.postDelayed({ if(!isDestroyed && !moreExpanded && moreCard.width>0) { moreGroup.visibility=View.VISIBLE;moreFold.ready(moreCard.width-moreCard.paddingLeft-moreCard.paddingRight);moreGroup.visibility=View.GONE } },700L)
         ReferenceUi.lineRow(moreGroup,tr("Gửi sang…"),"",R.drawable.ic_line_share,chevron=false) {
             ReferenceUi.hideKeyboard(this)
             NoteExport.share(this,collect())
@@ -746,11 +752,9 @@ class EventEditorActivity:Screen() {
         },R.drawable.ic_line_doc) { studyPlanSheet() }.apply { tag="editor_row_study" }
         val updateStudy:()->Unit={
             val future=Countdown.occurrence(draft).date.isAfter(LocalDate.now())
-            val state=if(future) View.VISIBLE else View.GONE
-            studyRow.visibility=state
-            val idx=moreGroup.indexOfChild(studyRow)
-            if(idx>0) moreGroup.getChildAt(idx-1)?.visibility=state
+            shells.set(studyRow,future)
         }
+        shells.wrap(studyRow)
         labels.add(updateStudy);updateStudy()
     }
 
