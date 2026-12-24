@@ -319,7 +319,9 @@ class EventEditorActivity:Screen() {
             LinearLayout.LayoutParams(-2,-2).apply { marginEnd=dp(8) })
         QuickPicks.featuredTemplates.forEach { pick ->
             val shortName=if(pick.key=="anniversary") tr("Kỷ niệm") else pick.label
-            row.addView(chip("${pick.icon} $shortName","editor_quick_${pick.key}") { applyQuickPick(pick) },
+            lateinit var button:Button
+            button=chip("${pick.icon} $shortName","editor_quick_${pick.key}") { if(pick.key=="exam") examMenu(button,pick) else applyQuickPick(pick) }
+            row.addView(button,
                 LinearLayout.LayoutParams(-2,-2).apply { marginEnd=dp(8) })
         }
         val scroller=HorizontalScrollView(this).apply {
@@ -329,6 +331,27 @@ class EventEditorActivity:Screen() {
             addView(row)
         }
         parent.addView(scroller,LinearLayout.LayoutParams(-1,-2))
+    }
+
+    /** Q-209: the two exams everyone here waits for. Only the first has one day for the whole country, and until the ministry sends its timetable that day is a plan: the note says so. */
+    private fun examMenu(anchor:View,pick:QuickPick) {
+        val day=QuickPicks.graduation()
+        fun choose(title:String,date:LocalDate?=null,note:String="") {
+            applyQuickPick(pick);titleInput.setText(title);titleInput.setSelection(title.length)
+            if(note.isNotEmpty() && notesInput.text.isBlank()) notesInput.setText(note)
+            if(date!=null) mutate { it.copy(date=date) }
+            syncLabels();refreshPreview()
+        }
+        ReferenceUi.menu(this,anchor,listOf(
+            ReferenceUi.Action(if(day!=null) tr("Tốt nghiệp THPT · %s","${day.dayOfMonth}/${day.monthValue}/${day.year}") else tr("Tốt nghiệp THPT")) {
+                choose(tr("Thi tốt nghiệp THPT"),day,if(day!=null) tr("Ngày dự kiến theo Quyết định 2308/QĐ-BGDĐT. Xem lại khi Bộ công bố lịch chi tiết.") else "");if(day==null) dateSheet()
+            },
+            ReferenceUi.Action(tr("Vào lớp 10")) { choose(tr("Thi vào lớp 10"));dateSheet() },
+            ReferenceUi.Action(tr("Kỳ thi khác")) { applyQuickPick(pick) },
+            ReferenceUi.Action(tr("Kế hoạch ôn")) {
+                if(!moreExpanded) window.decorView.findViewWithTag<View>("editor_more_toggle")?.performClick()
+                window.decorView.post { showRow("editor_row_study") }
+            }))
     }
 
     private fun quickPicksSheet() {
@@ -660,7 +683,7 @@ class EventEditorActivity:Screen() {
         val milestoneRow=if(milestoneToggle.parent===remindGroup) milestoneToggle else milestoneToggle.parent as View
         val updateMilestones:()->Unit={
             if(milestoneToggle.isChecked!=draft.milestones) milestoneToggle.isChecked=draft.milestones
-            val show=Countdown.occurrence(draft).past || draft.after==AfterPolicy.COUNT_UP
+            val show=Countdown.occurrence(draft).past || draft.after==AfterPolicy.COUNT_UP || draft.after==AfterPolicy.FIRST_DAY
             val state=if(show) View.VISIBLE else View.GONE
             milestoneRow.visibility=state
             val idx=remindGroup.indexOfChild(milestoneRow)

@@ -135,6 +135,7 @@ class OwnTasksTest {
             assertEquals(near.atZone(zone).toInstant().toEpochMilli(),alarm().alarmClockInfo!!.triggerTime)
         } finally { org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(false) }
         // Its time has come.
+        store.setMorningSummary(false) // its own notification at 7:00 would be counted too when the tests run then
         val now=java.time.LocalDateTime.now().minusMinutes(1).withSecond(0).withNano(0)
         store.save(store.inbox().copy(checklist=listOf(own("Gọi khách",now.toLocalDate(),now.toLocalTime()))))
         context.getSharedPreferences("reminder_delivery",Context.MODE_PRIVATE).edit().putLong("checked",System.currentTimeMillis()-600_000).commit()

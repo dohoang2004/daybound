@@ -26,7 +26,7 @@ enum class CountUnit(val vi:String) { YEARS("năm"),MONTHS("tháng"),WEEKS("tu�
 enum class DateStyle(val vi:String,val pattern:String) { SHORT("Ngắn","d/M/yy"),MEDIUM("Tên tháng","d MMM yyyy"),LONG("Đầy đủ","dd.MM.yyyy");val label get()=tr(vi) }
 data class CountComponent(val value:Long,val label:String,val text:String=value.toString(),val unit:CountUnit?=null)
 
-enum class AfterPolicy(val vi:String) { COUNT_UP("Đếm số ngày đã qua"),ZERO("Giữ ở 0"),HIDE("Ẩn khỏi widget"),ARCHIVE("Chuyển vào lưu trữ"),DELETE("Xóa sau hạn");val label get()=tr(vi) }
+enum class AfterPolicy(val vi:String) { COUNT_UP("Đếm số ngày đã qua"),FIRST_DAY("Đếm cả ngày đầu"),ZERO("Giữ ở 0"),HIDE("Ẩn khỏi widget"),ARCHIVE("Chuyển vào lưu trữ"),DELETE("Xóa sau hạn");val label get()=tr(vi) }
 enum class WidgetStyle(val vi:String) {
     AUTO("Tự động"), SINGLE("Một thẻ"), LIST("Danh sách"), GRID("Lưới"), HERO("Nổi bật"), PAIR("Chia đôi"),
     RING("Vòng tiến độ"), MINIMAL("Tối giản");val label get()=tr(vi)
@@ -181,6 +181,7 @@ internal fun CoreCountUnit.toApp():CountUnit = when(this) {
 
 internal fun AfterPolicy.toCore():CoreAfterPolicy = when(this) {
     AfterPolicy.COUNT_UP -> CoreAfterPolicy.COUNT_UP
+    AfterPolicy.FIRST_DAY -> CoreAfterPolicy.FIRST_DAY
     AfterPolicy.ZERO -> CoreAfterPolicy.ZERO
     AfterPolicy.HIDE -> CoreAfterPolicy.HIDE
     AfterPolicy.ARCHIVE -> CoreAfterPolicy.ARCHIVE

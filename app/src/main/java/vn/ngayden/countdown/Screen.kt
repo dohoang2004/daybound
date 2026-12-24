@@ -77,6 +77,7 @@ open class Screen:Activity() {
             backCallback=cb
         }
     }
+    override fun onUserInteraction() { super.onUserInteraction();RainView.wake() }
     override fun onDestroy() {
         ReferenceUi.dropSheets(this)
         if(Build.VERSION.SDK_INT>=33 && backCallback!=null) {

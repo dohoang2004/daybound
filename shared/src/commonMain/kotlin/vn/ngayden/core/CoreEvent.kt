@@ -9,7 +9,8 @@ enum class DisplayMode { AUTO, WEEKS, MONTHS, YEARS, LIVE, CUSTOM }
 
 enum class CountUnit { YEARS, MONTHS, WEEKS, DAYS, HOURS, MINUTES, SECONDS }
 
-enum class AfterPolicy { COUNT_UP, ZERO, HIDE, ARCHIVE, DELETE }
+/** [FIRST_DAY] counts up with the day itself as day 1, the way couples count. */
+enum class AfterPolicy { COUNT_UP, ZERO, HIDE, ARCHIVE, DELETE, FIRST_DAY }
 
 data class CoreCheckItem(val text: String, val done: Boolean = false)
 

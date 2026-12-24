@@ -9,8 +9,8 @@ android {
         applicationId = "vn.ngayden.countdown"
         minSdk = 26
         targetSdk = 36
-        versionCode = 36
-        versionName = "0.2.1"
+        versionCode = 37
+        versionName = "0.2.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     // Official key lives outside the repo (tools/new-release-key.ps1); without it the release falls back to the debug key.

@@ -143,6 +143,7 @@ class MainActivity:Screen() {
         super.onResume();leftByUser=false
         if(::store.isInitialized) {
             Weather.refresh(this) { ok -> if(ok && !isDestroyed && !isFinishing) followWeather() }
+            Updates.refresh(this) { if(!isDestroyed && !isFinishing) showHome() }
             if(justCreated) justCreated=false
             else {
                 if(followWeather()) return
@@ -150,7 +151,7 @@ class MainActivity:Screen() {
                 window.decorView.post { if(!isDestroyed && !isFinishing) ReminderScheduler.reschedule(this) }
             }
             if(intent.getBooleanExtra("open_import_calendar",false)) { intent.removeExtra("open_import_calendar");requestCalendarImport() }
-            else when(restoreSurface.also { restoreSurface="" }) { "archive" -> showArchive();"import" -> requestCalendarImport() }
+            else when(restoreSurface.also { restoreSurface="" }) { "archive" -> showArchive();"month" -> showMonth();"import" -> requestCalendarImport() }
             registerCalendarObserver()
             CalendarSync.syncOnResume(this) { if(!isDestroyed && !isFinishing) showHome() }
         }
@@ -312,6 +313,7 @@ class MainActivity:Screen() {
                 ReferenceUi.menu(this@MainActivity,this,listOf(
                     ReferenceUi.Action(tr("Theo ngày")+if(!store.sortByName()) "\n✓" else "") { store.setSortByName(false);showHome() },
                     ReferenceUi.Action(tr("Theo tên")+if(store.sortByName()) "\n✓" else "") { store.setSortByName(true);showHome() },
+                    ReferenceUi.Action(tr("Xem theo tháng")) { showMonth() },
                     ReferenceUi.Action(tr("Lưu trữ")) { showArchive() },
                     ReferenceUi.Action(tr("Khám phá tính năng")) { explore() }
                 ))
@@ -479,6 +481,7 @@ class MainActivity:Screen() {
                         ReferenceUi.widgetThemePreview(applicationContext,it,sample,ReferenceUi.glassLevel)
                     }
                 }
+                if(tab==TabBar.DAYS && !searching && !ReferenceUi.hasOpenSheets(this)) Welcome.next(this,store) { if(!isDestroyed && !isFinishing) showHome() }
                 (application as? App)?.tidy(2_500L) // opening the app leaves some 14 MB of scraps
             }
         }
@@ -602,7 +605,8 @@ class MainActivity:Screen() {
         }
         fun place(index:Int) {
             tab=index
-            tabs.mark(TabBar.SETTINGS,!store.explored())
+            if(index==TabBar.SETTINGS) Updates.seen(this)
+            tabs.mark(TabBar.SETTINGS,!store.explored() || Updates.unseen(this))
             tabs.mark(TabBar.TASKS,StudyPlan.all(store.events().filterNot { it.archived }+store.inbox()).any { !it.day.isAfter(LocalDate.now()) })
             addBtn.text=when(index) { TabBar.TASKS -> tr("Thêm việc");TabBar.WIDGETS -> tr("Thêm widget");else -> tr("＋  Thêm sự kiện") }
             onBack(if(index!=TabBar.DAYS) { { showTab(TabBar.DAYS,true) } } else null)
@@ -1178,6 +1182,13 @@ class MainActivity:Screen() {
         }
         return result
     }
+    private fun showMonth() {
+        themedSheet("month",tr("Theo tháng")) { body,_,_ ->
+            MonthSheet.fill(this,body,{ store.events().filterNot { store.isArchived(it) }+store.inbox() },
+                { editor(it.id) },{ event -> (store.find(event.id) ?: event).let { showChecklistSheet(it) {} } },
+                { day -> startActivity(Intent(this,EventEditorActivity::class.java).putExtra("prefill_event",EventCodec.encode(store.newEvent().copy(date=day)).toString())) })
+        }
+    }
     private fun showArchive() {
         themedSheet("archive",tr("Đã lưu trữ")) { body,_,_ ->
             body.setOnClickListener { openRow?.close() }
@@ -1421,6 +1432,7 @@ class MainActivity:Screen() {
             row("notes",tr("Từ ghi chú"),tr("Dán danh sách từ Keep, Docs"),R.drawable.ic_line_notes) { NoteImport.paste(this) { eventsChanged("Nhập từ ghi chú") } }
             row("holidays",tr("Lễ, Tết, ngày giỗ"),tr("Chọn sẵn, tự tính theo âm lịch"),R.drawable.ic_line_moon) { form("editor_quick_holidays") }
             section(tr("Đếm theo cách của bạn"))
+            row("month",tr("Theo tháng"),tr("Cả tháng trong một bảng, có ngày âm"),R.drawable.ic_line_cal) { showMonth() }
             row("workdays",tr("Chỉ tính ngày làm việc"),tr("Bỏ thứ Bảy, Chủ nhật và ngày lễ"),R.drawable.ic_line_cal) { form("editor_toggle_workdays") }
             row("milestones",tr("Mốc tròn"),tr("Báo khi đủ 100 ngày, 1 năm"),R.drawable.ic_line_flag) { form("editor_toggle_milestones") }
             row("leave",tr("Ngày phép"),tr("Còn mấy ngày, nhắc trước hạn"),R.drawable.ic_line_sun) { showLeaveSheet {} }
@@ -1538,6 +1550,12 @@ class MainActivity:Screen() {
                 group.addView(row,LinearLayout.LayoutParams(-1,-2));folds.add(tag,row,keep=tag=="settings_look",fill=fill);return row
             }
             fun group()=ReferenceUi.lineGroup(body).apply { if(body.childCount>1) (layoutParams as LinearLayout.LayoutParams).topMargin=dp(18) }
+            Updates.waiting(this)?.let { version ->
+                group().addView(LineRow(this,tr("Có bản %s",version),"",R.drawable.ic_line_down).apply {
+                    tag="settings_new_version";subtitle=tr("Mở trang tải. Cài đè, dữ liệu giữ nguyên");iconView.setColorFilter(ReferenceUi.TEXT)
+                    setOnClickListener { ReferenceUi.press(this);runCatching { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(Updates.PAGE))) } }
+                },LinearLayout.LayoutParams(-1,-2))
+            }
             val looks=group()
             door(looks,tr("Giao diện"),R.drawable.ic_line_palette,"settings_look",::lookOptions).apply {
                 addView(SkyStampView(this@MainActivity,ReferenceUi.appTheme),indexOfChild(chevronView),LinearLayout.LayoutParams(dp(24),dp(30)).apply { marginStart=dp(8) })
@@ -1762,6 +1780,9 @@ class MainActivity:Screen() {
                     Toast.makeText(this,tr("Đã có ô Thêm ngày trong Cài đặt nhanh"),Toast.LENGTH_SHORT).show()
             }
         }.apply { tag="settings_quick_tile";subtitle=tr("Thêm ngày từ thanh trạng thái") }
+        if(Updates.ours(this)) ReferenceUi.lineToggle(group,tr("Báo khi có bản mới"),Updates.on(this),R.drawable.ic_line_down,tr("Hỏi GitHub mỗi tuần một lần")) {
+            Updates.set(this,it);if(it) Updates.refresh(this) { if(!isDestroyed && !isFinishing) showHome() }
+        }.tag="settings_updates"
 
         // Nothing archived, no row.
         val archived=store.events().count { store.isArchived(it) }
@@ -1903,6 +1924,11 @@ class MainActivity:Screen() {
     }
     private fun backupOptions(body:LinearLayout) {
         val group=ReferenceUi.lineGroup(body)
+        val last=CloudBackup.last(this)
+        ReferenceUi.lineToggle(group,tr("Tự sao lưu"),CloudBackup.on(this),R.drawable.ic_line_cloud,
+            if(last>0L) tr("Vào tài khoản Google của máy. Gần nhất: %s",java.text.SimpleDateFormat("HH:mm dd/MM",Lang.locale).format(java.util.Date(last))) else tr("Vào tài khoản Google của máy, cần có khoá màn hình")) {
+            CloudBackup.set(this,it)
+        }.tag="cloud_backup"
         ReferenceUi.lineRow(group,tr("Lấy mốc từ lịch máy"),"",R.drawable.ic_line_cal) { requestCalendarImport() }
         ReferenceUi.lineRow(group,tr("Nhập từ tệp .ics"),"",R.drawable.ic_line_doc) { pickIcsFile() }
         ReferenceUi.lineRow(group,tr("Nhập bản sao lưu"),"",R.drawable.ic_line_down) {

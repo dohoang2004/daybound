@@ -408,8 +408,12 @@ internal class RainView(context:Context):View(context) {
         context.getSystemService(PowerManager::class.java)?.isPowerSaveMode!=true
 
     override fun onDraw(canvas:Canvas) {
-        val now=if(covered>0L) covered else drawingTime // the beat of the screen, not of the drawing: every step is as long as the one before
-        val t=if(falling()) (now-paused)%CYCLE_MS/CYCLE_MS.toFloat() else 0f
+        val now=drawingTime // the beat of the screen, not of the drawing: every step is as long as the one before
+        // Nobody has touched the phone for a while: the rain slows down and stands still, and costs nothing until the next touch.
+        val speed=if(covered || !falling()) 0f else (1f-(now-touched-REST_MS)/EASE_MS.toFloat()).coerceIn(0f,1f)
+        if(last>0L) run=(run+(now-last).coerceIn(0L,200L)*speed)%CYCLE_MS
+        last=if(speed>0f) now else 0L
+        val t=run/CYCLE_MS
         // One cycle moves whole tiles both ways, so the loop has no visible seam.
         matrix.setTranslate(-side*t,side*6f*t)
         shader.setLocalMatrix(matrix)
@@ -417,27 +421,33 @@ internal class RainView(context:Context):View(context) {
         canvas.drawRect(0f,0f,width.toFloat(),height.toFloat(),paint)
         // One appointment at a time: a draw for another reason must not start a second, never-ending series.
         removeCallbacks(next)
-        if(covered==0L && falling()) postDelayed(next,FRAME_MS)
+        if(speed>0f) postDelayed(next,FRAME_MS)
     }
 
     /** Rain under a menu or another page holds still (it costs frames and battery there) and goes on from the same spot. */
-    private var covered=0L
-    private var paused=0L
+    private var covered=false
+    private var run=0f
+    private var last=0L
+    internal val resting get()=last==0L
     private val next=Runnable { invalidate() }
     override fun onWindowFocusChanged(focused:Boolean) {
         super.onWindowFocusChanged(focused)
-        if(!focused) { if(covered==0L) covered=SystemClock.uptimeMillis() }
-        else if(covered>0L) {
-            paused+=SystemClock.uptimeMillis()-covered
-            covered=0L
-            invalidate()
-        }
+        covered=!focused
+        if(focused) wake()
     }
+    override fun onAttachedToWindow() { super.onAttachedToWindow();live.add(this);wake() }
+    override fun onDetachedFromWindow() { live.remove(this);removeCallbacks(next);super.onDetachedFromWindow() }
 
-    private companion object {
-        const val CYCLE_MS=6600L
+    companion object {
+        /** 20 seconds untouched, then three to come to rest. */
+        private const val REST_MS=20_000L
+        private const val EASE_MS=3_000L
+        private var touched=0L
+        private val live=mutableSetOf<RainView>()
+        fun wake() { touched=SystemClock.uptimeMillis();for(rain in live) if(rain.resting) rain.invalidate() }
+        private const val CYCLE_MS=6600L
         /** Counted from the end of a draw: three beats of a 120 Hz screen, 40 pictures a second. */
-        const val FRAME_MS=20L
+        private const val FRAME_MS=20L
         var cached:Bitmap?=null
         fun tile(side:Int):Bitmap {
             cached?.let { if(it.width==side) return it }

@@ -245,7 +245,7 @@ object CountdownCore {
         val target = occurrence(event, now, ez).date
         val raw = target.toEpochDays() - today.toEpochDays()
         if (raw == 0L || (event.excludedWeekdays.isEmpty() && event.excludedDates.isEmpty() && !event.skipHolidays)) {
-            return raw
+            return if (raw < 0L && event.after == AfterPolicy.FIRST_DAY) raw - 1L else raw
         }
         val low = minOf(today, target)
         val high = maxOf(today, target)
@@ -298,6 +298,8 @@ object CountdownCore {
         if (event.excludedWeekdays.isNotEmpty() || event.excludedDates.isNotEmpty() || event.skipHolidays) {
             return setOf(CountUnit.DAYS)
         }
+        // "Day 1205" is what this way of counting is for, not "3 years".
+        if (occ.past && event.after == AfterPolicy.FIRST_DAY) return setOf(CountUnit.DAYS)
         val today = now.toLocalDateTime(ez).date
         if (abs(occ.date.toEpochDays() - today.toEpochDays()) < 100L) return setOf(CountUnit.DAYS)
         val p = minOf(today, occ.date).periodUntil(maxOf(today, occ.date))

@@ -6,7 +6,7 @@
 
 Daybound counts down to the days you care about (birthdays, holidays, trips, exams) and reminds you of what has to be done before them. Every widget is a landscape: the closer the day, the more the eclipse closes.
 
-Runs on **Android 8.0 or later**. No account, no ads, and your data stays on your phone. The APK is about 1 MB.
+Runs on **Android 8.0 or later**. No ads, no subscription, no sign-up. Your data stays on your phone; the automatic backup (which you can turn off) goes straight to your own Google account. The APK is about 1 MB.
 
 | Night | Day | Rain | Tasks |
 | :---: | :---: | :---: | :---: |
@@ -107,9 +107,19 @@ The app asks only when you use a feature that needs it. If you say no, everythin
 | Exact alarms | Reminders on the exact minute. Without it they may come a few minutes late |
 | Calendar | Importing events and two-way sync |
 | Approximate location | Weather. You can pick a city instead |
-| Network | Weather only. The app sends a location rounded to about 11 km and nothing else |
+| Network | Weather (when you turn it on): sends a location rounded to about 11 km. New version notice (can be turned off): asks GitHub once a week and sends nothing about you |
+
+The automatic backup is sent by Android to the Google account on your phone, encrypted, and never passes through a Daybound server. Turn it off in **Settings → Import and backup**; the next backup then replaces the old copy with an empty one.
 
 ## What's new
+
+**0.2.2**
+
+- Automatic backup: change phones or reinstall and your events and photos come back.
+- Month view with lunar dates: the **…** button on the Events page.
+- Count the first day, for "our 100th day together": **After the date → Count the first day too**.
+- The **Exam** button has the date of Vietnam's 2027 high school graduation exam (planned), grade 10 entry and a study plan.
+- A notice when a new version is out. A welcome for new users. The Rain background no longer uses battery while untouched.
 
 **0.2.1**
 

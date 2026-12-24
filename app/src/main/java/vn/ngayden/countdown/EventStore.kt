@@ -111,11 +111,13 @@ class EventStore(context:Context) {
     private companion object {
         // Reuse the last decoded document across activities. Imports and restores change the raw value.
         @Volatile var lastEvents:Pair<String,List<Event>>?=null
+        private const val PLACEHOLDER="Ngày đặc biệt"
     }
     private val prefs=context.applicationContext.getSharedPreferences("ngayden_v1",Context.MODE_PRIVATE)
     @Synchronized fun events():List<Event> {
         if(!prefs.contains("events")) {
-            val e=Event(1,"Ngày đặc biệt",LocalDate.now().plusDays(14))
+            val e=Event(1,PLACEHOLDER,LocalDate.now().plusDays(14))
+            if(Welcome.on) prefs.edit().putString("welcome","new").putBoolean("placeholder",true).commit()
             writeEvents(listOf(e));return listOf(e)
         }
         return runCatching {
@@ -263,9 +265,13 @@ class EventStore(context:Context) {
             title=Event.normalizeTitle(event.title),notes=event.notes.take(4000),location=event.location.trim().take(Event.MAX_LOCATION_LENGTH),checklist=Event.normalizeChecklist(event.checklist),palette=event.palette.coerceIn(0,WidgetRenderer.palettes.lastIndex),interval=event.interval.coerceIn(1,999),
             extraDates=event.extraDates.distinct().filter { it!=event.date }.take(100))
         require(saved.title.isNotBlank())
-        writeEvents(current.filterNot { it.id==saved.id }+saved)
+        // The sample of a new phone leaves with the first day of one's own; edited, it is one's own.
+        val sample=placeholder();if(sample) prefs.edit().remove("placeholder").commit()
+        writeEvents(current.filterNot { it.id==saved.id || sample && event.id==0L && it.id==1L }+saved)
         return saved
     }
+    /** Only the sample is there, untouched. */
+    fun placeholder()=prefs.getBoolean("placeholder",false) && events().any { it.id==1L && it.title==PLACEHOLDER }
     @Synchronized fun delete(id:Long) { writeEvents(events().filterNot { it.id==id }) }
     private fun writeEvents(events:List<Event>) {
         val array=JSONArray();events.forEach { array.put(EventCodec.encode(it)) }

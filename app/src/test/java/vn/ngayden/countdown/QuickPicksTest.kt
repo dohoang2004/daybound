@@ -78,4 +78,11 @@ class QuickPicksTest {
             assertNull(views(decor).firstOrNull { it.tag=="editor_quick_picks" })
         }
     }
+
+    /** Q-209: Decision 2308/QĐ-BGDĐT plans 11 and 12 June 2027. Once it has passed no old date is offered. */
+    @Test fun theGraduationExamHasItsPlannedDayUntilItHasPassed() {
+        val day=java.time.LocalDate.of(2027,6,11)
+        assertEquals(java.time.DayOfWeek.FRIDAY,day.dayOfWeek)
+        assertEquals(day,QuickPicks.graduation(java.time.LocalDate.of(2026,12,24)));assertEquals(day,QuickPicks.graduation(day));assertNull(QuickPicks.graduation(day.plusDays(1)))
+    }
 }

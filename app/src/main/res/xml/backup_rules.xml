@@ -1,0 +1,5 @@
+<!-- Only the events, the settings and the photos. The place for the weather, the notes on reminders and everything else stay on the phone. CloudBackup.kt picks the files. -->
+<full-backup-content>
+    <include domain="sharedpref" path="ngayden_v1.xml" requireFlags="clientSideEncryption" />
+    <include domain="file" path="photos/" requireFlags="clientSideEncryption" />
+</full-backup-content>

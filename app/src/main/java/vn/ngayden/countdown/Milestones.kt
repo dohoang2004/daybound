@@ -15,8 +15,8 @@ data class Milestone(val date:LocalDate,val days:Long?=null,val years:Int?=null)
 
 object Milestones {
     /** Returns the earliest count-up milestone on or after [today] for an event starting on [start]. */
-    fun next(start:LocalDate,today:LocalDate):Milestone {
-        val m=CoreMilestones.next(start.toKotlinLocalDate(),today.toKotlinLocalDate())
+    fun next(start:LocalDate,today:LocalDate,firstDay:Boolean=false):Milestone {
+        val m=CoreMilestones.next(start.toKotlinLocalDate(),today.toKotlinLocalDate(),firstDay)
         return Milestone(m.date.toJavaLocalDate(),days=m.days,years=m.years)
     }
 }

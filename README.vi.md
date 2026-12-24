@@ -6,7 +6,7 @@
 
 Daybound đếm tới những ngày đáng nhớ (sinh nhật, Tết, chuyến đi, kỳ thi) và nhắc những việc phải xong trước đó. Mỗi widget là một phong cảnh: ngày càng gần, nhật thực càng khép lại.
 
-Chạy trên **Android 8.0 trở lên**. Không cần tài khoản, không quảng cáo, dữ liệu nằm trên máy của bạn. File cài khoảng 1 MB.
+Chạy trên **Android 8.0 trở lên**. Không quảng cáo, không thuê bao, không cần đăng ký tài khoản. Dữ liệu nằm trên máy của bạn; bản sao lưu tự động (tắt được) vào thẳng tài khoản Google của bạn. File cài khoảng 1 MB.
 
 | Nền Đêm | Nền Ngày | Nền Mưa | Việc cần làm |
 | :---: | :---: | :---: | :---: |
@@ -106,7 +106,17 @@ App chỉ hỏi khi bạn dùng tới, từ chối thì phần còn lại vẫn 
 | Báo thức chính xác | Nhắc đúng từng phút. Không cho phép thì có thể trễ vài phút |
 | Lịch | Nhập sự kiện từ lịch và đồng bộ hai chiều |
 | Vị trí gần đúng | Thời tiết. Có thể chọn thành phố thay thế |
-| Mạng | Chỉ dùng cho Thời tiết. App gửi vị trí làm tròn khoảng 11 km, không gửi gì khác |
+| Mạng | Thời tiết (khi bạn bật): gửi vị trí làm tròn khoảng 11 km. Báo có bản mới (tắt được): mỗi tuần hỏi GitHub một lần, không gửi gì về bạn |
+
+Bản sao lưu tự động do Android gửi vào tài khoản Google của máy, không qua máy chủ nào của Daybound. Tắt ở **Cài đặt → Nhập và sao lưu**; lần sao lưu kế tiếp sẽ thay bản cũ bằng một tệp rỗng.
+
+## Có gì mới ở 0.2.2
+
+- Tự sao lưu: đổi máy hay cài lại, sự kiện và ảnh tự về.
+- Xem theo tháng, có ngày âm: nút **…** ở trang Sự kiện.
+- Đếm cả ngày đầu, cho "ngày thứ 100 bên nhau": **Sau khi đến hạn → Đếm cả ngày đầu**.
+- Nút **Kỳ thi** có sẵn ngày thi tốt nghiệp THPT 2027 (dự kiến), vào lớp 10 và kế hoạch ôn.
+- Báo khi có bản mới. Màn chào hỏi cho người mới cài. Nền Mưa để yên không còn tốn pin.
 
 ## Có gì mới ở 0.2.1
 

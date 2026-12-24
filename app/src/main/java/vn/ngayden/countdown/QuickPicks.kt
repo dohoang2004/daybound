@@ -69,6 +69,10 @@ object QuickPicks {
         keys.mapNotNull { k -> all.find { it.key==k } }
     }
 
+    /** First day of the graduation exam, as planned by the ministry: 11–12/6/2027 in Quyết định 2308/QĐ-BGDĐT (6/8/2026). Add next year's here; without one the learner picks the day. */
+    private val GRADUATION=listOf(LocalDate.of(2027,6,11))
+    fun graduation(today:LocalDate=LocalDate.now()):LocalDate?=GRADUATION.firstOrNull { !it.isBefore(today) }
+
     fun byGroup(group:QuickPick.Group):List<QuickPick> = all.filter { it.group==group }
 
     fun nextDate(pick:QuickPick,today:LocalDate=LocalDate.now()):LocalDate =

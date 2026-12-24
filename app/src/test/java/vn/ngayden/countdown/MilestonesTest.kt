@@ -94,4 +94,21 @@ class MilestonesTest {
             assertEquals(View.VISIBLE,(toggle.parent as View).visibility)
         }
     }
+    /** Q-209: couples count the day they met as day 1. */
+    @Test fun theFirstDayCountsWhenAskedTo() {
+        val met=java.time.LocalDate.of(2026,9,15);val zone=java.time.ZoneId.of("Asia/Ho_Chi_Minh")
+        fun clock(day:java.time.LocalDate)=java.time.Clock.fixed(day.atTime(10,0).atZone(zone).toInstant(),zone)
+        val plain=Event(1,"Bên nhau",met,zoneId=zone.id);val first=plain.copy(after=AfterPolicy.FIRST_DAY)
+        assertEquals(1L,kotlin.math.abs(Countdown.countedDays(plain,clock(met.plusDays(1)))))
+        assertEquals(2L,kotlin.math.abs(Countdown.countedDays(first,clock(met.plusDays(1)))))
+        assertEquals(0L,Countdown.countedDays(first,clock(met)))
+        assertEquals("Before the day nothing changes",5L,Countdown.countedDays(first,clock(met.minusDays(5))))
+        assertEquals(met.plusDays(100),Milestones.next(met,met.plusDays(3)).date)
+        assertEquals(met.plusDays(99),Milestones.next(met,met.plusDays(3),true).date)
+        assertEquals(met.plusDays(199),Milestones.next(met,met.plusDays(100),true).date)
+        // Years later it still says the day, not "3 years".
+        val later=Countdown.components(first,clock(met.plusDays(1204)))
+        assertEquals(listOf(1205L),later.map { it.value });assertEquals(listOf(CountUnit.DAYS),later.map { it.unit })
+        assertEquals(AfterPolicy.FIRST_DAY,EventCodec.decode(EventCodec.encode(first)).after)
+    }
 }

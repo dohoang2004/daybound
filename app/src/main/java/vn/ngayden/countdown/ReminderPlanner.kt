@@ -53,11 +53,12 @@ object ReminderPlanner {
         if(!event.milestones || event.archived) return null
         val eventZone=if(event.zoneId.isBlank()) zone else runCatching { ZoneId.of(event.zoneId) }.getOrDefault(zone)
         val today=after.atZone(eventZone).toLocalDate()
-        if(event.after!=AfterPolicy.COUNT_UP && !event.date.isBefore(today)) return null
-        var milestone=Milestones.next(event.date,today)
+        val firstDay=event.after==AfterPolicy.FIRST_DAY
+        if(event.after!=AfterPolicy.COUNT_UP && !firstDay && !event.date.isBefore(today)) return null
+        var milestone=Milestones.next(event.date,today,firstDay)
         var target=milestone.date.atTime(9,0).atZone(eventZone).toInstant()
         if(!target.isAfter(after)) {
-            milestone=Milestones.next(event.date,milestone.date.plusDays(1))
+            milestone=Milestones.next(event.date,milestone.date.plusDays(1),firstDay)
             target=milestone.date.atTime(9,0).atZone(eventZone).toInstant()
         }
         return PlannedNotice(event,target,target,0L,milestone.message(event.title),NoticeKind.MILESTONE)
