@@ -6,7 +6,7 @@
 
 Daybound counts down to the days you care about (birthdays, holidays, trips, exams) and reminds you of what has to be done before them. Every widget is a landscape: the closer the day, the more the eclipse closes.
 
-Runs on **Android 8.0 or later**. No ads, no subscription, no sign-up. Your data stays on your phone; the automatic backup (which you can turn off) goes straight to your own Google account. The APK is about 1 MB.
+Runs on **Android 8.0 or later**. No ads, no subscription, no sign-up. Your data stays on your phone; the automatic backup (which you can turn off) goes straight to your own Google account. The APK is about 1.4 MB.
 
 | Night | Day | Rain | Tasks |
 | :---: | :---: | :---: | :---: |
@@ -111,16 +111,16 @@ The app asks only when you use a feature that needs it. If you say no, everythin
 
 The automatic backup is sent by Android to the Google account on your phone, encrypted, and never passes through a Daybound server. Turn it off in **Settings → Data**; the next backup then replaces the old copy with an empty one.
 
-## Coming in 0.2.7
+## What's new
 
-Already in the code here, not in the download yet.
+**0.2.7**
 
 ![Looking back: every day that came is a stamp](docs/screenshots/en/nhin-lai.jpg)
 
 - **Looking back**: every day you waited for and that came becomes a stamp, with a picture of its own for weddings, exams, trips and birthdays. Tap one to see it large and share it. The pictures were made with Google Gemini.
 - **Events of several days**: on the second day of a trip from 1 to 5 January the app still counts "3 days" to the last one, on the home screen and on widgets. Quick add understands "Da Lat 1/1 - 5/1", and calendar sync and `.ics` files keep the last day.
-
-## What's new
+- Fixed: renaming a meeting or a trip in Daybound no longer cuts its end time short in the Calendar app. Trips synced by an older version get all their days back at the first sync.
+- Fixed: restoring a backup on a new phone asks for the notification permission; reminders used to stay silent.
 
 **0.2.6**
 
