@@ -18,7 +18,7 @@ object EventCodec {
         put("icon",e.icon);put("pattern",e.pattern);put("photo",e.photo);put("todayMessage",e.todayMessage)
         put("after",e.after.name);put("archived",e.archived);put("weekdays",JSONArray(e.excludedWeekdays.toList()))
         put("excludedDates",JSONArray(e.excludedDates.map { it.toString() }));put("reminders",JSONArray(e.reminders));e.remindAt?.let { put("remindAt",it.toString()) };e.since?.let { put("since",it) };if(e.pinned) put("pinned",true)
-        put("notify",e.notify);put("startDate",e.startDate.toString());put("zoneId",e.zoneId);put("photoAsBackground",e.photoAsBackground);put("units",JSONArray(e.units.map { it.name }));put("showDate",e.showDate);put("dateStyle",e.dateStyle.name);put("photoEnabled",e.photoEnabled);put("gradientStyle",e.gradientStyle.name);put("photoFrame",e.photoFrame.name);put("lunar",e.lunar);put("milestones",e.milestones);put("skipHolidays",e.skipHolidays);put("location",e.location);put("liveLastDay",e.liveLastDay)
+        put("notify",e.notify);put("startDate",e.startDate.toString());put("zoneId",e.zoneId);put("photoAsBackground",e.photoAsBackground);put("units",JSONArray(e.units.map { it.name }));put("showDate",e.showDate);put("dateStyle",e.dateStyle.name);put("photoEnabled",e.photoEnabled);put("gradientStyle",e.gradientStyle.name);put("photoFrame",e.photoFrame.name);put("lunar",e.lunar);put("milestones",e.milestones);put("skipHolidays",e.skipHolidays);put("location",e.location);put("liveLastDay",e.liveLastDay);if(e.lasts>0) put("lasts",e.lasts)
         if(e.checklist.isNotEmpty()) put("checklist",encodeChecklist(e.checklist))
     }
     fun decode(j:JSONObject):Event=Event(
@@ -44,7 +44,8 @@ object EventCodec {
         skipHolidays=j.optBoolean("skipHolidays",false),
         location=j.optString("location","").trim().take(Event.MAX_LOCATION_LENGTH),
         checklist=decodeChecklist(j.optJSONArray("checklist")),
-        liveLastDay=j.optBoolean("liveLastDay",false)
+        liveLastDay=j.optBoolean("liveLastDay",false),
+        lasts=j.optInt("lasts",0).coerceIn(0,vn.ngayden.core.CoreEvent.MAX_LASTS)
     )
     fun encodeChecklist(items:List<CheckItem>)=JSONArray(items.take(Event.MAX_CHECKLIST_ITEMS).map { JSONObject().put("t",it.text.take(Event.MAX_CHECKLIST_ITEM_LENGTH)).put("d",it.done).apply { if(it.note.isNotEmpty()) put("n",it.note);if(it.every!=RepeatUnit.NONE) put("e",it.every.name) } })
     fun decodeChecklist(arr:JSONArray?):List<CheckItem> {
@@ -265,7 +266,7 @@ class EventStore(context:Context) {
         val current=events()
         val saved=event.copy(id=if(event.id==0L) maxOf(System.currentTimeMillis(),(current.maxOfOrNull { it.id } ?: 0)+1) else event.id,
             title=Event.normalizeTitle(event.title),notes=event.notes.take(4000),location=event.location.trim().take(Event.MAX_LOCATION_LENGTH),checklist=Event.normalizeChecklist(event.checklist),palette=event.palette.coerceIn(0,WidgetRenderer.palettes.lastIndex),interval=event.interval.coerceIn(1,999),
-            extraDates=event.extraDates.distinct().filter { it!=event.date }.take(100))
+            extraDates=event.extraDates.distinct().filter { it!=event.date }.take(100)).let(Countdown::fit)
         require(saved.title.isNotBlank())
         // The sample of a new phone leaves with the first day of one's own; edited, it is one's own.
         val sample=placeholder();if(sample) prefs.edit().remove("placeholder").commit()
@@ -363,7 +364,7 @@ class EventStore(context:Context) {
     }
     /** For events that arrive without a colour, such as those from a calendar. */
     fun saveNew(event:Event):Event=save(event.copy(palette=newPalette()))
-    fun newEvent():Event=defaults().copy(id=0,palette=newPalette(),title="",date=LocalDate.now().plusDays(14),startDate=LocalDate.now(),extraDates=emptyList(),notes="",photo="",archived=false,lunar=false,milestones=false,location="",checklist=emptyList(),liveLastDay=false)
+    fun newEvent():Event=defaults().copy(id=0,palette=newPalette(),title="",date=LocalDate.now().plusDays(14),startDate=LocalDate.now(),extraDates=emptyList(),notes="",photo="",archived=false,lunar=false,milestones=false,location="",checklist=emptyList(),liveLastDay=false,lasts=0)
 
     // Calendar two-way sync settings and eventId -> calEventId map.
     data class CalMapEntry(val eventId:Long,val calEventId:Long,val storedDbFp:String,val storedCalFp:String)

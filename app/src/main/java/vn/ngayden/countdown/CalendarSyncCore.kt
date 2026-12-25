@@ -102,7 +102,8 @@ object CalendarSyncCore {
                 notes = pulled.notes,
                 location = pulled.location,
                 checklist = checklist,
-                reminders = pulled.reminders
+                reminders = pulled.reminders,
+                lasts = pulled.lasts
             )
         } else {
             Event(
@@ -118,9 +119,10 @@ object CalendarSyncCore {
                 checklist = checklist,
                 reminders = pulled.reminders,
                 notify = pulled.reminders.isNotEmpty(),
-                after = defaultAfter
+                after = defaultAfter,
+                lasts = pulled.lasts
             )
-        }
+        }.let(Countdown::fit)
     }
 
     fun fingerprint(row: CalRow): String = CoreSync.fingerprint(row.toCore())

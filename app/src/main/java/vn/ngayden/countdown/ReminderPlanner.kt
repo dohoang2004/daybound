@@ -16,6 +16,8 @@ data class PlannedNotice(val event:Event,val target:Instant,val at:Instant,val o
 }
 object ReminderPlanner {
     val DAY_ALERT:LocalTime=LocalTime.of(9,0)
+    /** The [PlannedNotice.offset] of the morning of the last of several days (BL-38). */
+    const val LAST_DAY=-1L
     fun alertTime(event:Event):LocalTime=event.remindAt ?: DAY_ALERT
     /** Everything that falls on [date], in the order of the day. */
     fun onDay(events:List<Event>,date:java.time.LocalDate,zone:ZoneId=ZoneId.systemDefault()):List<Event> {
@@ -44,12 +46,24 @@ object ReminderPlanner {
         val eventZone=if(event.zoneId.isBlank()) zone else runCatching { ZoneId.of(event.zoneId) }.getOrDefault(zone)
         var probe=after.plusSeconds(offset)
         repeat(4) {
-            val occ=Countdown.occurrence(event,Clock.fixed(probe,eventZone))
+            val occ=Countdown.occurrence(event.copy(lasts=0),Clock.fixed(probe,eventZone))
             val target=if(event.time==null) occ.date.atTime(alertTime(event)).atZone(eventZone).toInstant() else occ.instant
             val at=target.minusSeconds(offset)
             if(at>after) return PlannedNotice(event,target,at,offset)
             if(event.repeat==RepeatUnit.NONE && event.extraDates.none { it>occ.date }) return null
             probe=if(event.time==null) occ.date.plusDays(1).atStartOfDay(eventZone).toInstant() else target.plusMillis(1)
+        }
+        return null
+    }
+    private fun nextLast(event:Event,after:Instant,zone:ZoneId):PlannedNotice? {
+        if(!event.notify || event.archived || event.lasts<=0) return null
+        val eventZone=if(event.zoneId.isBlank()) zone else runCatching { ZoneId.of(event.zoneId) }.getOrDefault(zone)
+        var probe=after
+        repeat(2) {
+            val last=Countdown.last(event,Clock.fixed(probe,eventZone))
+            val at=last.atTime(alertTime(event)).atZone(eventZone).toInstant()
+            if(at>after) return PlannedNotice(event,at,at,LAST_DAY)
+            probe=last.plusDays(1).atStartOfDay(eventZone).toInstant()
         }
         return null
     }
@@ -72,7 +86,7 @@ object ReminderPlanner {
         val eventZone=if(event.zoneId.isBlank()) zone else runCatching { ZoneId.of(event.zoneId) }.getOrDefault(zone)
         var probe=after
         repeat(4) {
-            val occ=Countdown.occurrence(event,Clock.fixed(probe,eventZone))
+            val occ=Countdown.occurrence(event.copy(lasts=0),Clock.fixed(probe,eventZone))
             val end=if(event.time==null) occ.date.atStartOfDay(eventZone).toInstant() else occ.instant
             val start=end.minusSeconds(DAY_SECONDS)
             if(end.isAfter(after)) return LiveWindow(start,end)
@@ -90,7 +104,7 @@ object ReminderPlanner {
     }
     /** Q-199: a task with a time rings at that time. Typing the time is the wish to be told, so the switch of its event has no say. */
     fun tasks(events:List<Event>,after:Instant,zone:ZoneId=ZoneId.systemDefault()):List<PlannedNotice> = events.filterNot { it.archived }.flatMap { event ->
-        event.checklist.filterNot { it.done }.map { StudyPlan.Task(event,it,StudyPlan.due(it,Countdown.occurrence(event).date) ?: LocalDate.MIN) }
+        event.checklist.filterNot { it.done }.map { StudyPlan.Task(event,it,StudyPlan.due(it,Countdown.last(event)) ?: LocalDate.MIN) }
     }.mapNotNull { task ->
         val at=task.time?.let { task.day.atTime(it).atZone(zone).toInstant() }
         if(at==null || !at.isAfter(after)) null else PlannedNotice(task.event,at,at,0L,task.name,NoticeKind.TASK,task)
@@ -106,6 +120,6 @@ object ReminderPlanner {
         return found?.copy(at=at,snoozed=true)
     }
     fun nextAll(events:List<Event>,after:Instant,zone:ZoneId=ZoneId.systemDefault()):List<PlannedNotice> = events.flatMap { e ->
-        (e.reminders+0L).distinct().mapNotNull { next(e,it,after,zone) } + listOfNotNull(nextMilestone(e,after,zone)) + nextLiveNotices(e,after,zone)
+        (e.reminders+0L).distinct().mapNotNull { next(e,it,after,zone) } + listOfNotNull(nextLast(e,after,zone),nextMilestone(e,after,zone)) + nextLiveNotices(e,after,zone)
     }.plus(tasks(events,after,zone)).sortedBy { it.at }
 }

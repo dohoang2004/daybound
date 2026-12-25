@@ -33,7 +33,7 @@ class ExploreTest {
 
     @Test fun everyFeatureIsOneTapAway() {
         val opens=mapOf("sentence" to "QuickAddActivity","holidays" to "editor_quick_holidays","workdays" to "editor_toggle_workdays","milestones" to "editor_toggle_milestones","study" to "editor_row_study")
-        val sheets=setOf("notes","month","leave","archive","moment","stamp","tasks_widget","tasks_repeat");val tabs=mapOf("tasks" to TabBar.TASKS,"scenes" to TabBar.WIDGETS)
+        val sheets=setOf("notes","month","leave","archive","lookback","moment","stamp","tasks_widget","tasks_repeat");val tabs=mapOf("tasks" to TabBar.TASKS,"scenes" to TabBar.WIDGETS)
         val doors=mapOf("weather" to "settings_weather","morning" to "settings_reminders","sync" to "settings_calendar_sync");val seen=mutableSetOf<String>()
         for(key in opens.keys+sheets+tabs.keys+doors.keys) Robolectric.buildActivity(MainActivity::class.java).setup().use { main ->
             val activity=main.get();settle()

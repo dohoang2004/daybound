@@ -107,7 +107,8 @@ data class Event(
     val photoFrame:PhotoFrame=PhotoFrame.ROUNDED,
     val lunar:Boolean=false,val milestones:Boolean=false,val skipHolidays:Boolean=false,
     val location:String="",val checklist:List<CheckItem> = emptyList(),
-    val liveLastDay:Boolean=false
+    val liveLastDay:Boolean=false,
+    /** Days it goes on after [date]; 0 for a single day (BL-38). */ val lasts:Int=0
 ) {
     val iconText:String get()=if(icon.startsWith(ICON_IMAGE)) "" else icon
     val iconImage:String get()=if(icon.startsWith(ICON_IMAGE)) icon.removePrefix(ICON_IMAGE) else ""
@@ -205,7 +206,8 @@ fun Event.toCore():CoreEvent = CoreEvent(
     zoneId = zoneId,
     units = units.mapTo(LinkedHashSet()) { it.toCore() },
     lunar = lunar,
-    skipHolidays = skipHolidays
+    skipHolidays = skipHolidays,
+    lasts = lasts
 )
 
 @OptIn(ExperimentalTime::class)
@@ -230,6 +232,28 @@ object Countdown {
         return Occurrence(occ.date.toJavaLocalDate(),occ.instant.toJavaInstant(),occ.past)
     }
 
+    /** The first day of what is on now or comes next (BL-38). For a single day: that day, today's included. */
+    fun first(event:Event,clock:Clock=Clock.systemDefaultZone()):LocalDate =
+        CountdownCore.start(event.toCore(),clock.instant().toKotlinInstant(),clock.zone.toKotlinTimeZone()).date.toJavaLocalDate()
+    /** The last day of the same stretch. */
+    fun last(event:Event,clock:Clock=Clock.systemDefaultZone()):LocalDate = first(event,clock).plusDays(event.lasts.toLong())
+    /** Which day of how many, from the first to the last; null before, after, and for a single day. */
+    fun under(event:Event,clock:Clock=Clock.systemDefaultZone()):Pair<Int,Int>? {
+        if(event.lasts<=0) return null
+        val leg=CountdownCore.leg(event.toCore(),clock.instant().toKotlinInstant(),clock.zone.toKotlinTimeZone())
+        return if(!leg.under) null else (ChronoUnit.DAYS.between(leg.startDate.toJavaLocalDate(),LocalDate.now(eventClock(event,clock))).toInt()+1) to event.lasts+1
+    }
+    /** What stands in place of a number when there are no days left to count. */
+    fun todayWord(event:Event,clock:Clock=Clock.systemDefaultZone()):String = if(under(event,clock)!=null) tr("Ngày cuối") else tr(event.todayMessage.ifBlank { "Hôm nay" })
+    /** An event that comes back is over before it does. */
+    fun fit(event:Event):Event {
+        val every=event.interval.coerceIn(1,999)
+        val room=when(event.repeat) {
+            RepeatUnit.NONE -> CoreEvent.MAX_LASTS;RepeatUnit.HOURS -> 0;RepeatUnit.DAYS -> every-1;RepeatUnit.WEEKS -> 7*every-1
+            RepeatUnit.MONTHS -> 28*every-1;RepeatUnit.YEARS -> 353*every
+        }
+        return if(event.lasts in 0..minOf(room,CoreEvent.MAX_LASTS)) event else event.copy(lasts=event.lasts.coerceIn(0,minOf(room,CoreEvent.MAX_LASTS)))
+    }
     fun progress(event:Event,clock:Clock=Clock.systemDefaultZone()):Float =
         CountdownCore.progress(event.toCore(),clock.instant().toKotlinInstant(),clock.zone.toKotlinTimeZone())
 
@@ -268,30 +292,30 @@ object Countdown {
 
     fun counter(event:Event,clock:Clock=Clock.systemDefaultZone(),seconds:Boolean=true):CounterText {
         val c=eventClock(event,clock);val occ=occurrence(event,c);val days=countedDays(event,c)
-        val rawDays=daysUntil(occ.date,c)
+        val rawDays=daysUntil(occ.date,c);val display=if(under(event,c)!=null) DisplayMode.AUTO else event.display
         if(occ.past && event.after==AfterPolicy.ZERO) return CounterText("0",dayUnit(event,0),tr("Đã đến hạn"))
-        if(event.display==DisplayMode.CUSTOM) {
+        if(display==DisplayMode.CUSTOM) {
             val parts=components(event,c,seconds)
             if(parts.isEmpty()) return CounterText(tr(event.todayMessage.ifBlank { "Hôm nay" }),tr("Ngày bạn mong đợi"))
             val first=parts.first();val tail=parts.drop(1).joinToString(" · ") { "${it.value} ${it.label}" }
             return CounterText(first.value.toString(),first.label+(if(tail.isEmpty()) "" else " · $tail"),if(occ.past) tr("đã qua") else tr("còn lại"))
         }
-        if(event.display==DisplayMode.LIVE) {
+        if(display==DisplayMode.LIVE) {
             val duration=Duration.between(c.instant(),occ.instant).seconds
             val t=abs(duration);val d=t/86400;val hour=(t%86400)/3600;val minute=(t%3600)/60;val sec=t%60
             val value=if(seconds) String.format(Locale.ROOT,"%d:%02d:%02d:%02d",d,hour,minute,sec) else String.format(Locale.ROOT,tr("%d ngày %02d:%02d"),d,hour,minute)
             return CounterText(value,(if(duration<0) tr("đã qua · ngày : giờ : phút") else tr("ngày : giờ : phút"))+if(seconds) tr(" : giây") else "")
         }
-        if(event.display==DisplayMode.AUTO) {
+        if(display==DisplayMode.AUTO) {
             val parts=components(event,c,seconds)
             if(parts.size>1) return CounterText(parts.joinToString(":") { String.format(Locale.ROOT,"%02d",it.value) },
                 parts.joinToString(" : ") { it.label }+if(occ.past) tr(" · đã qua") else "")
             if(parts.size==1 && parts[0].unit!=CountUnit.DAYS)
                 return CounterText(parts[0].value.toString(),"${parts[0].label} ${if(rawDays<0) tr("đã qua") else tr("còn lại")}")
         }
-        if(rawDays==0L) return CounterText(tr(event.todayMessage.ifBlank { "Hôm nay" }),tr("Ngày bạn mong đợi"))
+        if(rawDays==0L) return CounterText(todayWord(event,c),if(event.lasts>0 && under(event,c)!=null) tr("Hôm nay") else tr("Ngày bạn mong đợi"))
         val direction=if(rawDays<0) tr("đã qua") else tr("còn lại")
-        return when(event.display) {
+        return when(display) {
             DisplayMode.WEEKS -> CounterText("${abs(days)/7}","${Lang.unit(CountUnit.WEEKS,abs(days)/7)} · ${abs(days)%7} ${Lang.unit(CountUnit.DAYS,abs(days)%7)} $direction")
             DisplayMode.MONTHS -> {
                 val from=minOf(LocalDate.now(c),occ.date);val to=maxOf(LocalDate.now(c),occ.date)
@@ -370,10 +394,13 @@ object Countdown {
         else -> tr("mỗi %s %s",event.interval,Lang.unit(CountUnit.valueOf(event.repeat.name),event.interval))
     }
     fun shortDate(event:Event,clock:Clock=Clock.systemDefaultZone()):String = buildString {
-        val date=occurrence(event,clock).date;val today=LocalDate.now(eventClock(event,clock))
+        val under=under(event,clock);val last=if(event.lasts>0) last(event,clock) else null
+        val date=if(event.lasts>0) first(event,clock) else occurrence(event,clock).date;val today=LocalDate.now(eventClock(event,clock))
         val word=if(date==today && event.time!=null) tr("Hôm nay") else if(date==today.plusDays(1)) tr("Ngày mai") else null
-        append(word ?: shortDate(date))
-        event.time?.let { append(if(word!=null) ", " else " · ");append(it.format(DateTimeFormatter.ofPattern("HH:mm",Locale.ROOT))) }
+        if(under!=null && last!=null && last>today) append(if(under.first==1) tr("Ngày đầu, tới %s",shortDate(last)) else tr("Ngày thứ %s, tới %s",under.first,shortDate(last)))
+        else append(word ?: shortDate(date))
+        if(last!=null && (under==null || last<=today)) append(String.format(Locale.ROOT," – %02d/%02d",last.dayOfMonth,last.monthValue))
+        if(under==null) event.time?.let { append(if(word!=null) ", " else " · ");append(it.format(DateTimeFormatter.ofPattern("HH:mm",Locale.ROOT))) }
         val rep=yearsLine(event,date) ?: shortRepeatLabel(event)
         if(rep.isNotEmpty()) { append(" · ");append(rep) }
     }
@@ -397,7 +424,7 @@ object Countdown {
     fun describeDays(event:Event,clock:Clock=Clock.systemDefaultZone()):String {
         val c=eventClock(event,clock);val occ=occurrence(event,c)
         val days=if(occ.past && event.after==AfterPolicy.ZERO) 0L else abs(countedDays(event,c))
-        val count=if(daysUntil(occ.date,c)==0L) tr(event.todayMessage.ifBlank { "Hôm nay" }) else "$days ${dayUnit(event,days)}"
+        val count=if(daysUntil(occ.date,c)==0L) todayWord(event,c) else "$days ${dayUnit(event,days)}"
         return "${event.title}, $count, ${eventDate(event,clock)}"
     }
     fun repeatLabel(event:Event):String = if(event.repeat==RepeatUnit.NONE) tr("Không lặp") else tr("Mỗi %s %s",event.interval,Lang.unit(CountUnit.valueOf(event.repeat.name),event.interval))

@@ -487,7 +487,7 @@ class CalendarSheetCard(context:Context,event:Event,private val compact:Boolean=
                 captionView.text=if(compact) tr("Còn lại") else tr("Còn lại · gần nhất")
                 numberView.maxSp=if(compact) 42f else 56f
                 numberView.maxLines=2
-                numberView.text=tr(event.todayMessage.ifBlank { "Hôm nay" })
+                numberView.text=Countdown.todayWord(event)
                 unitView.visibility=GONE
             }
             occ.past && event.after==AfterPolicy.ZERO -> {
@@ -633,7 +633,7 @@ class DawnSkyHeroCard(context:Context,event:Event,private val compact:Boolean=fa
                 percentView.visibility=GONE
                 numberView.maxSp=if(compact) 36f else 48f
                 numberView.maxLines=2
-                numberView.text=tr(event.todayMessage.ifBlank { "Hôm nay" })
+                numberView.text=Countdown.todayWord(event)
                 unitView.visibility=GONE
             }
             occ.past && event.after==AfterPolicy.ZERO -> {
@@ -732,7 +732,7 @@ class DawnProgressRowView(context:Context,event:Event):FrameLayout(context) {
         val right=LinearLayout(context).apply { orientation=LinearLayout.HORIZONTAL;gravity=Gravity.BOTTOM or Gravity.END;isBaselineAligned=false;minimumWidth=dp(76f) }
         val numText:String;val unitText:String;val numSp:Float
         when {
-            rawDays==0L -> { numText=tr(event.todayMessage.ifBlank { "Hôm nay" });unitText="";numSp=15f }
+            rawDays==0L -> { numText=Countdown.todayWord(event);unitText="";numSp=15f }
             occ.past && event.after==AfterPolicy.ZERO -> { numText="0";unitText=tr("Đã đến hạn");numSp=28f }
             occ.past -> { numText=absDays.toString();unitText="${Countdown.dayUnit(event,absDays)} ${tr("đã qua")}";numSp=28f }
             else -> { numText=absDays.toString();unitText=Countdown.dayUnit(event,absDays);numSp=28f }
@@ -844,7 +844,7 @@ class MagazineHeroCard(
                 kickerView.visibility=VISIBLE;kickerView.text=tr("GẦN NHẤT")
                 numberView.maxSp=if(compact) 34f else 46f
                 numberView.maxLines=2
-                numberView.text=tr(event.todayMessage.ifBlank { "Hôm nay" })
+                numberView.text=Countdown.todayWord(event)
                 unitView.visibility=GONE
             }
             occ.past && event.after==AfterPolicy.ZERO -> {
@@ -1088,7 +1088,7 @@ class DotsHeroCard(context:Context,event:Event,private val compact:Boolean=false
             rawDays==0L -> {
                 numberView.maxSp=if(compact) 28f else 34f
                 numberView.maxLines=2
-                numberView.text=tr(event.todayMessage.ifBlank { "Hôm nay" })
+                numberView.text=Countdown.todayWord(event)
                 unitView.visibility=GONE
             }
             occ.past && event.after==AfterPolicy.ZERO -> {
@@ -1146,7 +1146,7 @@ internal fun v7PosterCount(context:Context,event:Event,day:Boolean,clock:java.ti
     val days=if(occ.past && event.after==AfterPolicy.ZERO) 0L else kotlin.math.abs(Countdown.countedDays(event,local))
     val (value,unit)=when {
         timeLeft!=null -> timeLeft.text to timeLeft.label
-        occ.date==today -> (if(occ.past) tr("Đã qua") else tr(event.todayMessage.ifBlank { "Hôm nay" })) to ""
+        occ.date==today -> (if(occ.past) tr("Đã qua") else Countdown.todayWord(event,local)) to ""
         else -> days.toString() to Countdown.dayUnit(event,days)
     }
     val hero=LinearLayout(context).apply {
@@ -1182,11 +1182,11 @@ internal fun v7PosterCount(context:Context,event:Event,day:Boolean,clock:java.ti
     row.addView(ReferenceUi.text(context,event.title,20f,ReferenceUi.TEXT).apply {
         tag="v7_hero_title";typeface=DawnArt.semiboldTypeface;maxLines=2;ellipsize=TextUtils.TruncateAt.END
     },LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(12) })
-    val date=if(event.showDate && (occ.date==today.plusDays(1) || occ.date==today && !occ.past && timeLeft!=null && event.time!=null)) {
+    val date=if(event.showDate && event.lasts==0 && (occ.date==today.plusDays(1) || occ.date==today && !occ.past && timeLeft!=null && event.time!=null)) {
         val time=event.time?.format(java.time.format.DateTimeFormatter.ofPattern(if(Lang.english) "h:mm a" else "HH:mm",Lang.locale))
         val tomorrow=tr(if(occ.date==today) "Hôm nay" else "Ngày mai")+(time?.let { ", $it" } ?: "")
         listOf(tomorrow,Countdown.yearsLine(event,occ.date) ?: Countdown.shortRepeatLabel(event)).filter { it.isNotBlank() }.joinToString(" · ")
-    } else Countdown.metaLine(event.copy(checklist=emptyList()),local)
+    } else Countdown.metaLine(event.copy(checklist=emptyList()),local).let { if(event.lasts>0) it.replaceFirst(", ","\n") else it } // two short lines leave more room for the name
     // How the tasks stand goes on a line of its own, never wrapped into the date.
     row.addView(ReferenceUi.text(context,listOf(if(occ.past && days>0L) Countdown.passed(date) else date,Countdown.checklistBadge(event,local),if(event.pinned && !occ.past) tr("đã ghim") else "").filter { it.isNotBlank() }.joinToString("\n"),12f,ReferenceUi.MUTED).apply {
         tag="v7_hero_date";maxWidth=dp(152);gravity=Gravity.END;setLineSpacing(dp(2).toFloat(),1f)
@@ -1200,7 +1200,7 @@ internal fun v7PosterCount(context:Context,event:Event,day:Boolean,clock:java.ti
         val bar=LinearLayout(context).apply { gravity=Gravity.CENTER_VERTICAL }
         bar.addView(V7ProgressBarView(context,day).apply { this.progress=progress },
             LinearLayout.LayoutParams(0,dp(2),1f).apply { marginEnd=dp(10) })
-        bar.addView(ReferenceUi.text(context,tr("Đã chờ %s%%",(progress*100).toInt()),12f,ReferenceUi.MUTED).apply { tag="v7_hero_waited" })
+        bar.addView(ReferenceUi.text(context,tr(if(Countdown.under(event,local)!=null) "Đã qua %s%%" else "Đã chờ %s%%",(progress*100).toInt()),12f,ReferenceUi.MUTED).apply { tag="v7_hero_waited" })
         hero.addView(bar,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(10) })
     }
     return hero
@@ -1919,7 +1919,7 @@ class V7StampHeroCard(context:Context,event:Event,private val compact:Boolean=fa
                 kickerView.text=if(compact) tr("Còn lại") else tr("Còn lại · gần nhất")
                 numberView.maxSp=if(compact) 28f else 36f
                 numberView.maxLines=2
-                numberView.text=tr(event.todayMessage.ifBlank { "Hôm nay" })
+                numberView.text=Countdown.todayWord(event)
                 unitView.visibility=GONE
                 barRow.visibility=GONE
             }

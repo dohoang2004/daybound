@@ -152,7 +152,7 @@ class MainActivity:Screen() {
                 window.decorView.post { if(!isDestroyed && !isFinishing) ReminderScheduler.reschedule(this) }
             }
             if(intent.getBooleanExtra("open_import_calendar",false)) { intent.removeExtra("open_import_calendar");requestCalendarImport() }
-            else when(restoreSurface.also { restoreSurface="" }) { "archive" -> showArchive();"month" -> showMonth();"import" -> requestCalendarImport() }
+            else when(restoreSurface.also { restoreSurface="" }) { "archive" -> showArchive();"month" -> showMonth();"lookback" -> showLookBack();"import" -> requestCalendarImport() }
             registerCalendarObserver()
             CalendarSync.syncOnResume(this) { if(!isDestroyed && !isFinishing) showHome() }
         }
@@ -315,6 +315,7 @@ class MainActivity:Screen() {
                     ReferenceUi.Action(tr("Theo ngày")+if(!store.sortByName()) "\n✓" else "") { store.setSortByName(false);showHome() },
                     ReferenceUi.Action(tr("Theo tên")+if(store.sortByName()) "\n✓" else "") { store.setSortByName(true);showHome() },
                     ReferenceUi.Action(tr("Xem theo tháng")) { showMonth() },
+                    ReferenceUi.Action(tr("Nhìn lại")) { showLookBack() },
                     ReferenceUi.Action(tr("Lưu trữ")) { showArchive() },
                     ReferenceUi.Action(tr("Khám phá tính năng")) { explore() }
                 ))
@@ -802,7 +803,7 @@ class MainActivity:Screen() {
         val absDays=kotlin.math.abs(days)
         return when {
             rawDays==0L && occ.past -> Triple(tr("Đã qua"),"",true)
-            rawDays==0L -> Triple(tr(e.todayMessage.ifBlank { "Hôm nay" }),"",true)
+            rawDays==0L -> Triple(Countdown.todayWord(e),"",true)
             occ.past && e.after==AfterPolicy.ZERO -> Triple("0",Countdown.dayUnit(e,0),false)
             else -> Triple(absDays.toString(),Countdown.dayUnit(e,absDays),false)
         }
@@ -824,7 +825,7 @@ class MainActivity:Screen() {
         })
         val sub=Countdown.metaLine(e).let { if(store.sortByName() && Countdown.occurrence(e).past && !count.third) Countdown.passed(it) else it }
         if(sub.isNotBlank()) {
-            val line=text(sub,12f,muted).apply { maxLines=1;ellipsize=TextUtils.TruncateAt.END }
+            val line=text(sub,12f,muted).apply { maxLines=if(e.lasts>0) 2 else 1;ellipsize=TextUtils.TruncateAt.END }
             middle.addView(line,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(2) })
             // The line that tells how the tasks are going opens them, like on the first day; the lower half of the row belongs to it.
             if(e.checklist.isNotEmpty()) {
@@ -934,7 +935,7 @@ class MainActivity:Screen() {
             setPadding(dp(6),dp(12),dp(6),dp(12));contentDescription=e.title
         }
         val numText=when {
-            rawDays==0L -> tr(e.todayMessage.ifBlank { "Hôm nay" })
+            rawDays==0L -> Countdown.todayWord(e)
             occ.past && e.after==AfterPolicy.ZERO -> "0"
             else -> absDays.toString()
         }
@@ -1005,7 +1006,7 @@ class MainActivity:Screen() {
         })
         val sub=Countdown.metaLine(e)
         if(sub.isNotBlank()) {
-            left.addView(text(sub,12f,muted).apply { maxLines=1;ellipsize=TextUtils.TruncateAt.END },
+            left.addView(text(sub,12f,muted).apply { maxLines=if(e.lasts>0) 2 else 1;ellipsize=TextUtils.TruncateAt.END },
                 LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(2) })
         }
         if(remainingDots>0) {
@@ -1017,7 +1018,7 @@ class MainActivity:Screen() {
         val right=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;gravity=Gravity.END;minimumWidth=dp(50) }
         val numText:String;val unitText:String;val numSp:Float
         when {
-            rawDays==0L -> { numText=tr(e.todayMessage.ifBlank { "Hôm nay" });unitText="";numSp=16f }
+            rawDays==0L -> { numText=Countdown.todayWord(e);unitText="";numSp=16f }
             occ.past && e.after==AfterPolicy.ZERO -> { numText="0";unitText=tr("Đã đến hạn");numSp=28f }
             occ.past -> { numText=absDays.toString();unitText="${Countdown.dayUnit(e,absDays)} ${tr("đã qua")}";numSp=28f }
             else -> { numText=absDays.toString();unitText=Countdown.dayUnit(e,absDays);numSp=28f }
@@ -1073,7 +1074,7 @@ class MainActivity:Screen() {
                     val list=fresh.checklist.toMutableList();val at=list.indexOf(item)
                     if(at>=0) {
                         val now=if(next!=null && next.done!=item.done) StudyPlan.tick(fresh,at,next.done) else list.apply { if(next==null) removeAt(at) else set(at,next) }
-                        saveTasks(fresh,StudyPlan.sorted(now,Countdown.occurrence(fresh).date))
+                        saveTasks(fresh,StudyPlan.sorted(now,Countdown.last(fresh)))
                     }
                 }
                 // A tick stays where it is, struck through, until you come back to this page.
@@ -1113,7 +1114,7 @@ class MainActivity:Screen() {
         })
         val sub=Countdown.metaLine(e)
         if(sub.isNotBlank()) {
-            left.addView(text(sub,12f,muted).apply { maxLines=1;ellipsize=TextUtils.TruncateAt.END },
+            left.addView(text(sub,12f,muted).apply { maxLines=if(e.lasts>0) 2 else 1;ellipsize=TextUtils.TruncateAt.END },
                 LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(2) })
         }
         val ratio=if(rawDays==0L || (occ.past && e.after==AfterPolicy.ZERO)) 0f else minOf(absDays/60f,1f)
@@ -1123,7 +1124,7 @@ class MainActivity:Screen() {
         val right=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;gravity=Gravity.END;minimumWidth=dp(54) }
         val numText:String;val unitText:String;val numSp:Float
         when {
-            rawDays==0L -> { numText=tr(e.todayMessage.ifBlank { "Hôm nay" });unitText="";numSp=16f }
+            rawDays==0L -> { numText=Countdown.todayWord(e);unitText="";numSp=16f }
             occ.past && e.after==AfterPolicy.ZERO -> { numText="0";unitText=tr("Đã đến hạn");numSp=28f }
             occ.past -> { numText=absDays.toString();unitText="${Countdown.dayUnit(e,absDays)} ${tr("đã qua")}";numSp=28f }
             else -> { numText=absDays.toString();unitText=Countdown.dayUnit(e,absDays);numSp=28f }
@@ -1231,6 +1232,7 @@ class MainActivity:Screen() {
                 { day -> startActivity(Intent(this,EventEditorActivity::class.java).putExtra("prefill_event",EventCodec.encode(store.newEvent().copy(date=day)).toString())) })
         }
     }
+    private fun showLookBack() { themedSheet("lookback",tr("Nhìn lại")) { body,_,_ -> LookBack.fill(this,body,LookBack.days(store.events())) } }
     private fun showArchive() {
         themedSheet("archive",tr("Đã lưu trữ")) { body,_,_ ->
             body.setOnClickListener { openRow?.close() }
@@ -1453,6 +1455,7 @@ class MainActivity:Screen() {
             row("weather",tr("Thời tiết"),tr("Trời của đúng ngày đó"),R.drawable.ic_line_cloud,Weather.config.on) { setting("settings_weather") }
             row("morning",tr("Tóm tắt buổi sáng"),tr("Gộp thành một thông báo"),R.drawable.ic_line_bell,store.morningSummary()) { setting("settings_reminders") }
             row("moment",tr("Khoảnh khắc ngày đến"),tr("Xem thử màn dán tem, đóng dấu"),R.drawable.ic_line_star) { moment?.dismiss();moment=ArrivalMoment.show(this,next) }
+            row("lookback",tr("Nhìn lại"),tr("Ngày nào đã tới cũng thành một con tem"),R.drawable.ic_line_layout) { showLookBack() }
             section(tr("Mang đi nơi khác"))
             row("stamp",tr("Ảnh tem và ảnh động"),tr("PNG, GIF để đăng Story hoặc gửi bạn"),R.drawable.ic_line_image) { EventShare.showStamp(this,next) }
             row("sync",tr("Đồng bộ lịch"),tr("Hai chiều với app Lịch của máy"),R.drawable.ic_line_repeat,store.syncEnabled()) { setting("settings_calendar_sync") }
@@ -1950,7 +1953,8 @@ class MainActivity:Screen() {
     private val LICENSE_NOTE get()=tr("© 2026 dohoang2004. Bảo lưu mọi quyền. Bạn được tải và dùng app miễn phí. Không được sao chép, sửa đổi hay phát hành lại app hoặc mã nguồn khi chưa được phép.")+
         "\n\n"+tr("App dùng thư viện ZXing để tạo và đọc mã QR, © ZXing authors, và kotlinx-datetime, © JetBrains, theo Giấy phép Apache 2.0:")+"\nhttps://www.apache.org/licenses/LICENSE-2.0"+
         "\n\n"+tr("Chữ trên widget là phông Inter, © The Inter Project Authors, theo SIL Open Font License 1.1:")+"\nhttps://openfontlicense.org"+
-        "\n\n"+tr("Một phần icon lấy từ Material Icons, © Google LLC, theo Giấy phép Apache 2.0.")
+        "\n\n"+tr("Một phần icon lấy từ Material Icons, © Google LLC, theo Giấy phép Apache 2.0.")+
+        "\n\n"+tr("Tranh trên tem trong Nhìn lại vẽ bằng Google Gemini.")
 
     private fun showLeaveSheet(onSummaryChanged:()->Unit) {
         var openLeaveRow:SwipeEventRow?=null
@@ -2253,6 +2257,7 @@ class MainActivity:Screen() {
             62 -> offScreen({ BackupArchive.read(this,file) },::error) { n ->
                 WidgetEngine.refreshSoon(this,"Khôi phục dữ liệu",0);ReminderScheduler.reschedule(this)
                 Toast.makeText(this,tr("Đã nhập %s sự kiện",n),Toast.LENGTH_LONG).show();showHome()
+                if(store.events().any { it.notify && !store.isArchived(it) }) askNotifications() // a new phone has never been asked (BUG-104)
             }
             63 -> offScreen({ IcsImport.readUri(this,file) },::error) { parsed -> IcsImport.showSelectionSheet(this,parsed,onImported={ showHome() }) }
         }

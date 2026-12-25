@@ -169,7 +169,7 @@ object ReminderScheduler {
         val today=if(on) ReminderPlanner.onDay(events,date) else emptyList();val tasks=if(on) ReminderPlanner.due(events,date) else emptyList()
         val sky=Weather.summary(now)
         if(sky==null && today.count { it.notify && it.time==null }<2 && tasks.none { it.showDate }) return null
-        val names=today.joinToString(", ") { it.title+(it.time?.format(DateTimeFormatter.ofPattern(" HH:mm",Locale.ROOT)) ?: "") }.ifEmpty { null }
+        val names=today.joinToString(", ") { it.title+(if(Countdown.under(it,Clock.fixed(now,java.time.ZoneId.systemDefault()))!=null) " ("+tr("Ngày cuối").lowercase(Lang.locale)+")" else "")+(it.time?.format(DateTimeFormatter.ofPattern(" HH:mm",Locale.ROOT)) ?: "") }.ifEmpty { null }
         if(tasks.isNotEmpty()) return tr("Hôm nay cần làm %s việc",tasks.size) to listOfNotNull(tasks.joinToString(", ") { it.title+(it.time?.format(DateTimeFormatter.ofPattern(" HH:mm",Locale.ROOT)) ?: "") },names,sky).joinToString(" · ")
         return if(today.size>1) tr("Hôm nay có %s mốc",today.size) to listOfNotNull(sky,names).joinToString(" · ")
         else tr("Thời tiết sáng nay") to sky+(if(names!=null) " · "+names else if(on) ". "+tr("Không có mốc nào hôm nay.") else "")
@@ -206,7 +206,7 @@ object ReminderScheduler {
           postSummary(context,events,from,now,delivered,manager)
           notices.forEach { n ->
             // The morning summary already named it.
-            val covered=!n.snoozed && n.kind==NoticeKind.REMINDER && n.offset==0L && n.event.id in shared && "summary:${Instant.ofEpochMilli(now).atZone(zone).toLocalDate()}" in delivered
+            val covered=!n.snoozed && n.kind==NoticeKind.REMINDER && n.offset<=0L && n.event.id in shared && "summary:${Instant.ofEpochMilli(now).atZone(zone).toLocalDate()}" in delivered
             if(covered) delivered.add(n.key)
             if(n.key !in delivered) {
                 when(n.kind) {
@@ -251,8 +251,9 @@ object ReminderScheduler {
                         val local=n.target.atZone(Countdown.eventClock(n.event,Clock.systemDefaultZone()).zone)
                         val date=local.format(DateTimeFormatter.ofPattern(if(n.event.time==null) "EEE d/M" else "HH:mm EEE d/M",Lang.locale))
                         val arrived=n.offset==0L && n.text==null && local.toLocalDate()==java.time.LocalDate.now(local.zone)
-                        val text=n.text ?: if(arrived) listOfNotNull(Countdown.yearsLine(n.event,local.toLocalDate())?.replaceFirstChar(Char::uppercase),arrivalText(local)).joinToString(" · ") else tr("Còn %s · %s",Sheets.offsetName(n.offset),date)
-                        val notification=Notification.Builder(context,if(n.offset>0L) QUIET_CHANNEL else CHANNEL).setSmallIcon(icon(context)).setContentTitle(if(arrived) tr("%s là hôm nay",n.event.title) else n.event.title)
+                        val last=n.offset==ReminderPlanner.LAST_DAY
+                        val text=n.text ?: if(last) arrivalText(local) else if(arrived) listOfNotNull(Countdown.yearsLine(n.event,local.toLocalDate())?.replaceFirstChar(Char::uppercase),arrivalText(local)).joinToString(" · ") else tr("Còn %s · %s",Sheets.offsetName(n.offset),date)
+                        val notification=Notification.Builder(context,if(n.offset!=0L) QUIET_CHANNEL else CHANNEL).setSmallIcon(icon(context)).setContentTitle(if(last) tr("%s: ngày cuối",n.event.title) else if(arrived) tr("%s là hôm nay",n.event.title) else n.event.title)
                             .apply { tint?.let { setColor(it) } }
                             .setContentText(text).setStyle(Notification.BigTextStyle().bigText(text+if(n.event.notes.isNotBlank()) "\n"+n.event.notes else ""))
                             .addAction(later(context,n.card,10L)).addAction(later(context,n.card,60L))

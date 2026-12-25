@@ -19,10 +19,11 @@ object NoteExport {
         val occ=Countdown.occurrence(event,clock)
         val rawDays=ChronoUnit.DAYS.between(today,occ.date)
         val counted=abs(Countdown.countedDays(event,clock))
-        val dateStr=occ.date.format(DateTimeFormatter.ofPattern("dd/MM/yyyy",Locale.ROOT))
+        val days=DateTimeFormatter.ofPattern("dd/MM/yyyy",Locale.ROOT)
+        val dateStr=if(event.lasts>0) Countdown.first(event,clock).format(days)+" – "+Countdown.last(event,clock).format(days) else occ.date.format(days)
         val timeStr=event.time?.let { ", "+it.format(DateTimeFormatter.ofPattern("HH:mm",Locale.ROOT)) } ?: ""
         val countStr=when {
-            rawDays==0L -> tr("Hôm nay")
+            rawDays==0L -> tr(if(Countdown.under(event,clock)!=null) "Ngày cuối" else "Hôm nay")
             rawDays>0L -> if(event.skipHolidays) tr("còn %s ngày làm việc",counted) else tr("còn %s ngày",counted)
             else -> if(event.skipHolidays) tr("đã %s ngày làm việc",counted) else tr("đã %s ngày",counted)
         }

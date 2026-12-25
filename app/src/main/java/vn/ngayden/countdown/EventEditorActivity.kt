@@ -112,7 +112,7 @@ class EventEditorActivity:Screen() {
     private fun syncLabels() { syncingLabels=true;try { labels.forEach { it() } } finally { syncingLabels=false };shells.settle(formReady) }
     /** Rows that come and go with what is chosen, and "Tuỳ chọn thêm": they fold, nothing pops in (BUG-98). */
     private val shells=Shells();private var formReady=false
-    private fun mutate(change:(Event)->Event) { draft=change(collect());syncLabels();refreshPreview() }
+    private fun mutate(change:(Event)->Event) { draft=Countdown.fit(change(collect()));syncLabels();refreshPreview() }
     private fun lineRow(parent:LinearLayout,title:String,value:()->String={ "" },icon:Int=0,chevron:Boolean=true,titleColor:Int?=null,action:(()->Unit)?=null):LineRow {
         val row=ReferenceUi.lineRow(parent,title,value(),icon,chevron,titleColor,action)
         labels.add { row.value=value() }
@@ -398,6 +398,12 @@ class EventEditorActivity:Screen() {
         },R.drawable.ic_line_cal,chevron=true) {
             dateSheet()
         }.apply { tag="editor_row_date" }
+        val endRow=lineRow(whenGroup,tr("Kết thúc"),{
+            if(draft.lasts==0) tr("Cùng ngày") else "${Countdown.shortDate(draft.date.plusDays(draft.lasts.toLong()))} · ${tr("%s ngày",draft.lasts+1)}"
+        },R.drawable.ic_line_flag) { endSheet() }.apply { tag="editor_row_end" }
+        shells.wrap(endRow)
+        fun showEnd() { shells.set(endRow,Countdown.fit(draft.copy(lasts=1)).lasts>0) } // nothing that comes back every day or hour lasts longer
+        labels.add(::showEnd);showEnd()
         // Birthdays and the like (BL-29): with the year it began, the age is counted.
         val sinceRow=ReferenceUi.lineRow(whenGroup,"","",R.drawable.ic_line_star) { sinceSheet() }.apply { tag="editor_row_since" }
         shells.wrap(sinceRow)
@@ -438,6 +444,12 @@ class EventEditorActivity:Screen() {
     private fun dateSheet() {
         CalendarMonthPicker.showBottomSheet(this,tr("Ngày sự kiện"),draft.date,draft.lunar) { date ->
             mutate { it.copy(date=date) }
+        }
+    }
+
+    private fun endSheet() {
+        CalendarMonthPicker.showBottomSheet(this,tr("Ngày cuối"),draft.date.plusDays(draft.lasts.toLong()),from=draft.date) { date ->
+            mutate { it.copy(lasts=java.time.temporal.ChronoUnit.DAYS.between(it.date,date).toInt().coerceAtLeast(0)) }
         }
     }
 

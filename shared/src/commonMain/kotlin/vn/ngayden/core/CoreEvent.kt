@@ -30,9 +30,14 @@ data class CoreEvent(
     val zoneId: String = "",
     val units: Set<CountUnit> = emptySet(),
     val lunar: Boolean = false,
-    val skipHolidays: Boolean = false
+    val skipHolidays: Boolean = false,
+    /** Days it goes on after the first; 0 for a single day (BL-38). */
+    val lasts: Int = 0,
+    /** Set only by [CountdownCore.leg]: begun and not over, so it counts whole days to its last one. */
+    val under: Boolean = false
 ) {
     companion object {
+        const val MAX_LASTS = 3650
         const val MAX_TITLE_LENGTH = 160
         const val MAX_LOCATION_LENGTH = 500
         const val MAX_CHECKLIST_ITEMS = 50

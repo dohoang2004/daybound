@@ -1459,7 +1459,7 @@ object WidgetRenderer {
     internal fun posterCount(e:Event,clock:Clock):PosterCount {
         val occ=Countdown.occurrence(e,clock)
         val ms=occ.instant.toEpochMilli()-clock.millis()
-        val live=ms in 1L until 86400000L
+        val under=Countdown.under(e,clock)!=null;val live=ms in 1L until 86400000L && !under
         val days=abs(Countdown.countedDays(e,clock))
         // Whole hours left, the same as inside the app.
         val n=if(live) (ms/3600000).coerceAtLeast(1) else if(occ.past && e.after==AfterPolicy.ZERO) 0L else days
@@ -1467,7 +1467,7 @@ object WidgetRenderer {
         if(occ.past && today) return PosterCount(tr("Đã qua"),"",false,null)
         // Same words as in the app; a long custom message has no room beside a title.
         if(!live && !occ.past && days==0L && today)
-            return PosterCount(tr(e.todayMessage.trim().takeIf { it.length in 1..9 } ?: "Hôm nay"),"",false,null)
+            return PosterCount(if(under) tr("Ngày cuối") else tr(e.todayMessage.trim().takeIf { it.length in 1..9 } ?: "Hôm nay"),"",false,null)
         if(!live && n>0) Countdown.far(e,clock)?.let { (value,unit,rest) -> return PosterCount(value.toString(),Lang.unit(unit,value),occ.past,null,rest) }
         return PosterCount(n.toString(),Lang.unit(if(live) CountUnit.HOURS else CountUnit.DAYS,n),occ.past && n>0,
             if(live && (e.liveLastDay || e.display==DisplayMode.LIVE)) occ.instant.toEpochMilli() else null)

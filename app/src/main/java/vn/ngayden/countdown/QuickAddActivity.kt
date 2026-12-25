@@ -47,7 +47,7 @@ class QuickAddActivity:Activity() {
         val text=input.text.toString().trim()
         val base=store.newEvent()
         val read=QuickAdd.parse(text) ?: return StudyPlan.every(text).let { (said,every) -> (QuickAdd.timed(said) ?: (said to base.time)).let { (title,time) -> base.copy(title=title,date=date,time=time,repeat=if(every==RepeatUnit.NONE) base.repeat else every) } }
-        return base.copy(title=read.title,date=read.date,time=read.time,lunar=read.lunar,repeat=read.repeat)
+        return base.copy(title=read.title,date=read.date,time=read.time,lunar=read.lunar,repeat=read.repeat,lasts=read.lasts)
     }
 
     private fun build(body:LinearLayout,dialog:Dialog,typed:String) {
@@ -64,7 +64,7 @@ class QuickAddActivity:Activity() {
             row?.let(ReferenceUi::remark)
             val day=event.date.format(DateTimeFormatter.ofPattern(if(Lang.english) "EEEE, MMM d, yyyy" else "EEEE, d 'tháng' M, yyyy",Lang.locale))
                 .replaceFirstChar { it.titlecase(Lang.locale) }
-            summary.text=listOfNotNull(day,event.time?.format(DateTimeFormatter.ofPattern("HH:mm")),if(event.lunar) tr("âm lịch") else event.repeat.takeIf { it!=RepeatUnit.NONE }?.let { StudyPlan.everyName(it).lowercase() }).joinToString(" · ")
+            summary.text=listOfNotNull(if(event.lasts>0) day.substringBeforeLast(", ")+" – "+Countdown.shortDate(Countdown.last(event)) else day,event.time?.format(DateTimeFormatter.ofPattern("HH:mm")),if(event.lunar) tr("âm lịch") else event.repeat.takeIf { it!=RepeatUnit.NONE }?.let { StudyPlan.everyName(it).lowercase() }).joinToString(" · ")
         }
         input=EditText(this).apply {
             tag="quick_add_title"

@@ -179,6 +179,7 @@ object DawnArt {
             return StampCounter("0", Countdown.dayUnit(event, 0), "", "", false)
         }
         if (parts.isEmpty()) {
+            if (Countdown.under(event, c) != null) return StampCounter(tr("Ngày cuối"), "", "", tr("Hôm nay"), true)
             val customMsg = event.todayMessage.trim()
             val todayLabel = tr("Hôm nay")
             val note = if (customMsg.isNotBlank() && customMsg != "Hôm nay" && tr(customMsg) != todayLabel) {

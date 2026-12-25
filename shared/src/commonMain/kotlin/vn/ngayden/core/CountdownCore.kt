@@ -137,11 +137,45 @@ object CountdownCore {
         return n to recurring
     }
 
+    /** The first day of the stretch that is on now or comes next, or of the last one there was. */
+    fun start(
+        event: CoreEvent,
+        now: Instant = Clock.System.now(),
+        zone: TimeZone = TimeZone.currentSystemDefault()
+    ): CoreOccurrence {
+        val ez = eventZone(event, zone)
+        val today = now.toLocalDateTime(ez).date
+        // Seen from as many days ago as it lasts, the next first day is the one that may be under way.
+        val from = if (event.lasts > 0 && event.repeat != RepeatUnit.HOURS) today.minus(event.lasts, DateTimeUnit.DAY).atStartOfDayIn(ez) else now
+        return occurrence(event.copy(lasts = 0), from, ez)
+    }
+
+    /**
+     * What an event of several days counts to right now: its first day; once begun, its last day; then the days since that one.
+     * An event of a single day comes back as it is.
+     */
+    fun leg(
+        event: CoreEvent,
+        now: Instant = Clock.System.now(),
+        zone: TimeZone = TimeZone.currentSystemDefault()
+    ): CoreEvent {
+        if (event.lasts <= 0) return event
+        val single = event.copy(lasts = 0)
+        if (event.repeat == RepeatUnit.HOURS) return single
+        val today = now.toLocalDateTime(eventZone(event, zone)).date
+        val first = start(event, now, zone)
+        val begun = first.past || first.date < today || (event.time != null && first.date == today && first.instant <= now)
+        if (!begun) return single
+        val last = single.copy(date = first.date.plus(event.lasts, DateTimeUnit.DAY), time = null, repeat = RepeatUnit.NONE, extraDates = emptyList(), lunar = false)
+        return if (first.past) last else last.copy(startDate = first.date, display = DisplayMode.AUTO, under = true)
+    }
+
     fun occurrence(
         event: CoreEvent,
         now: Instant = Clock.System.now(),
         zone: TimeZone = TimeZone.currentSystemDefault()
     ): CoreOccurrence {
+        if (event.lasts > 0) return occurrence(leg(event, now, zone), now, zone)
         val ez = eventZone(event, zone)
         val today = now.toLocalDateTime(ez).date
         val anchorInstant = atEventTime(event.date, event.time, ez)
@@ -162,6 +196,7 @@ object CountdownCore {
         now: Instant = Clock.System.now(),
         zone: TimeZone = TimeZone.currentSystemDefault()
     ): Float {
+        if (event.lasts > 0) return progress(leg(event, now, zone), now, zone)
         val ez = eventZone(event, zone)
         val occ = occurrence(event, now, ez)
         if (occ.past) return 1f
@@ -191,6 +226,7 @@ object CountdownCore {
         now: Instant = Clock.System.now(),
         zone: TimeZone = TimeZone.currentSystemDefault()
     ): Int {
+        if (event.lasts > 0) return dotCycleRawDays(leg(event, now, zone), now, zone)
         val ez = eventZone(event, zone)
         val occ = occurrence(event, now, ez)
         val today = now.toLocalDateTime(ez).date
@@ -218,6 +254,7 @@ object CountdownCore {
         now: Instant = Clock.System.now(),
         zone: TimeZone = TimeZone.currentSystemDefault()
     ): Pair<Int, Int> {
+        if (event.lasts > 0) return dotCycle(leg(event, now, zone), now, zone)
         val ez = eventZone(event, zone)
         val occ = occurrence(event, now, ez)
         val today = now.toLocalDateTime(ez).date
@@ -240,6 +277,7 @@ object CountdownCore {
         now: Instant = Clock.System.now(),
         zone: TimeZone = TimeZone.currentSystemDefault()
     ): Long {
+        if (event.lasts > 0) return countedDays(leg(event, now, zone), now, zone)
         val ez = eventZone(event, zone)
         val today = now.toLocalDateTime(ez).date
         val target = occurrence(event, now, ez).date
@@ -276,6 +314,9 @@ object CountdownCore {
         occ: CoreOccurrence = occurrence(event, now, zone),
         marginSeconds: Long = 0L
     ): Boolean {
+        if (event.lasts > 0) return inAutoClockWindow(leg(event, now, zone), now, zone, occ, marginSeconds)
+        // Halfway through a trip people count days, not the hours to midnight.
+        if (event.under) return false
         val ez = eventZone(event, zone)
         val timed = event.time != null || event.repeat == RepeatUnit.HOURS
         // A date-only event's own day shows the today message, not a clock.
@@ -319,6 +360,7 @@ object CountdownCore {
         zone: TimeZone = TimeZone.currentSystemDefault(),
         seconds: Boolean = true
     ): List<CoreCountComponent> {
+        if (event.lasts > 0) return components(leg(event, now, zone), now, zone, seconds)
         val ez = eventZone(event, zone)
         val occ = occurrence(event, now, ez)
         if (occ.past && event.after == AfterPolicy.ZERO) {

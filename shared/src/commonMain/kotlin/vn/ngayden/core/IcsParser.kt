@@ -8,6 +8,7 @@ import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.ExperimentalTime
 
 data class IcsEvent(
@@ -18,7 +19,8 @@ data class IcsEvent(
     val notes: String,
     val location: String,
     val repeat: RepeatUnit,
-    val interval: Int
+    val interval: Int,
+    val lasts: Int = 0
 )
 
 object IcsParser {
@@ -39,6 +41,9 @@ object IcsParser {
         var rrule = ""
         var dtStartParams: Map<String, String> = emptyMap()
         var dtStartValue = ""
+        var dtEndParams: Map<String, String> = emptyMap()
+        var dtEndValue = ""
+        var duration = ""
 
         fun resetEvent() {
             summary = ""
@@ -47,6 +52,9 @@ object IcsParser {
             rrule = ""
             dtStartParams = emptyMap()
             dtStartValue = ""
+            dtEndParams = emptyMap()
+            dtEndValue = ""
+            duration = ""
         }
 
         for (line in lines) {
@@ -72,7 +80,8 @@ object IcsParser {
                             notes = unescape(description).take(4000),
                             location = unescape(location).trim().take(CoreEvent.MAX_LOCATION_LENGTH),
                             repeat = repeat,
-                            interval = interval
+                            interval = interval,
+                            lasts = lasts(parsedStart, parseDtStart(dtEndValue, dtEndParams, zone), duration, zone)
                         )
                     )
                     if (out.size >= maxEvents) break
@@ -114,10 +123,31 @@ object IcsParser {
                     dtStartParams = params
                     dtStartValue = value.trim()
                 }
+                "DTEND" -> {
+                    dtEndParams = params
+                    dtEndValue = value.trim()
+                }
+                "DURATION" -> duration = value.trim()
             }
         }
         return out
     }
+
+    private fun lasts(start: Triple<LocalDate, LocalTime?, String>, end: Triple<LocalDate, LocalTime?, String>?, duration: String, zone: TimeZone): Int {
+        // Days end on the morning after the last one.
+        if (start.second == null && end != null) return (end.first.toEpochDays() - start.first.toEpochDays() - 1).toInt().coerceIn(0, CoreEvent.MAX_LASTS)
+        fun at(day: Triple<LocalDate, LocalTime?, String>) = LocalDateTime(day.first, day.second ?: LocalTime(0, 0)).toInstant(resolveTimeZone(day.third) ?: zone)
+        val from = at(start)
+        val to = if (end != null) at(end) else from + (parseDuration(duration) ?: return 0).seconds
+        return CalendarSyncCore.lasts(from, to, resolveTimeZone(start.third) ?: zone)
+    }
+
+    /** "P5D", "PT90M", "P1DT12H", "P2W" in seconds. */
+    fun parseDuration(value: String): Long? {
+        val m = DURATION.matchEntire(value.trim().uppercase()) ?: return null
+        return listOf(604_800L, 86_400L, 3_600L, 60L, 1L).withIndex().sumOf { (i, seconds) -> (m.groupValues[i + 1].toLongOrNull() ?: 0L) * seconds }.takeIf { it > 0L }
+    }
+    private val DURATION = Regex("""\+?P(?:(\d{1,5})W)?(?:(\d{1,5})D)?(?:T(?:(\d{1,6})H)?(?:(\d{1,7})M)?(?:(\d{1,8})S)?)?""")
 
     fun unfold(text: String): List<String> {
         val normalized = text.replace("\r\n", "\n").replace('\r', '\n')

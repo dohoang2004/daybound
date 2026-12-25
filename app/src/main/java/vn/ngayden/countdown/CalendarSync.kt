@@ -265,6 +265,15 @@ object CalendarSync {
                 when (CalendarSyncCore.decide(dbFp, calFp, entry.storedDbFp, entry.storedCalFp, calDeleted, dbDeleted)) {
                     Action.NONE -> {
                         if (dbDeleted && calDeleted) map.remove(eventId)
+                        else if (dbEvent != null && calRow != null) {
+                            // Taken over before a day here could last several (BL-38). Left alone, the next change here would cut the trip short in the calendar.
+                            val lasts = CalendarSyncCore.fromRow(calRow, dbEvent, zone, defaultAfter).lasts
+                            if (lasts > dbEvent.lasts) {
+                                val saved = store.save(dbEvent.copy(lasts = lasts))
+                                map[eventId] = entry.copy(storedDbFp = CalendarSyncCore.fingerprint(CalendarSyncCore.toRow(saved, today, zone)))
+                                dataChanged = true
+                            }
+                        }
                     }
                     Action.PUSH -> {
                         if (dbEvent != null && store.isArchived(dbEvent)) {
@@ -404,7 +413,8 @@ object CalendarSync {
         CalendarContract.Events.EVENT_TIMEZONE,
         CalendarContract.Events.RRULE,
         CalendarContract.Events.DESCRIPTION,
-        CalendarContract.Events.EVENT_LOCATION
+        CalendarContract.Events.EVENT_LOCATION,
+        CalendarContract.Events.DURATION
     )
 
     private fun readCalendarEvents(
@@ -492,7 +502,11 @@ object CalendarSync {
             nextInstanceStart(resolver, eventId, today, zone)?.let { dtStart = it }
         }
 
-        val dtEnd = if (rawEnd > dtStart && rrule == null) {
+        // What comes back says how long it lasts instead of when it ends; only several days matter here (BL-38).
+        val long = c.getString(9)?.let(vn.ngayden.core.IcsParser::parseDuration)?.takeIf { rrule != null && it > 86_400L } ?: 0L
+        val dtEnd = if (long > 0L) {
+            dtStart + long * 1000L
+        } else if (rawEnd > dtStart && rrule == null) {
             rawEnd
         } else if (allDay) {
             Instant.ofEpochMilli(dtStart).atZone(ZoneOffset.UTC).toLocalDate()
@@ -558,7 +572,7 @@ object CalendarSync {
             putNull(CalendarContract.Events.RRULE)
         } else {
             putNull(CalendarContract.Events.DTEND)
-            put(CalendarContract.Events.DURATION, if (row.allDay) "P1D" else "PT1H")
+            put(CalendarContract.Events.DURATION, if (row.allDay) "P${((row.dtEnd - row.dtStart) / 86_400_000L).coerceAtLeast(1L)}D" else "PT${((row.dtEnd - row.dtStart) / 60_000L).coerceAtLeast(1L)}M")
             put(CalendarContract.Events.RRULE, row.rrule)
         }
         put(CalendarContract.Events.DESCRIPTION, row.description)
@@ -576,9 +590,19 @@ object CalendarSync {
     private fun updateCalEvent(resolver: ContentResolver, calEventId: Long, row: CalRow): Boolean {
         lastWriteMs = System.currentTimeMillis()
         val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, calEventId)
-        val count = resolver.update(uri, rowToValues(null, row), null, null)
+        val count = resolver.update(uri, rowToValues(null, keepEnd(resolver, uri, row)), null, null)
         if (count > 0) replaceReminders(resolver, calEventId, row.reminders)
         return count > 0
+    }
+
+    private fun keepEnd(resolver: ContentResolver, uri: android.net.Uri, row: CalRow): CalRow {
+        if (row.allDay) return row
+        val was = resolver.query(uri, arrayOf(CalendarContract.Events.DTSTART, CalendarContract.Events.DTEND, CalendarContract.Events.DURATION, CalendarContract.Events.ALL_DAY), null, null, null)?.use { c ->
+            if (!c.moveToFirst() || c.isNull(0) || c.getInt(3) == 1) null
+            else if (!c.isNull(1)) c.getLong(0) to c.getLong(1)
+            else c.getString(2)?.let(vn.ngayden.core.IcsParser::parseDuration)?.let { c.getLong(0) to c.getLong(0) + it * 1000L }
+        } ?: return row
+        return row.copy(dtEnd = vn.ngayden.core.CalendarSyncCore.keepEnd(row.dtStart, row.dtEnd, row.tz, was.first, was.second))
     }
 
     private fun deleteCalEvent(resolver: ContentResolver, calEventId: Long): Boolean {

@@ -47,6 +47,22 @@ class RemindersTest {
         assertEquals(listOf(at(day.minusDays(7),20,30),at(day,20,30)),ReminderPlanner.nextAll(listOf(evening),Instant.now()).map { it.at })
         assertEquals(LocalTime.of(20,30),EventCodec.decode(EventCodec.encode(evening)).remindAt);assertNull(EventCodec.decode(EventCodec.encode(event)).remindAt)
     }
+    /** BUG-104: on a new phone the restored reminders had no leave to ring, and nobody said so. */
+    @Test fun restoringAsksForLeaveToRing() {
+        val app=RuntimeEnvironment.getApplication();shadowOf(app).denyPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        fun asked(notify:Boolean):List<String> {
+            EventStore(context).events().forEach { EventStore(context).delete(it.id) }
+            val file=java.io.File(context.cacheDir,"nhac-$notify.json").apply { writeText(BackupArchive.export(context,listOf(Event(1,"Giỗ ông",day,notify=notify)))) }
+            return Robolectric.buildActivity(MainActivity::class.java).setup().use { c ->
+                settle();MainActivity::class.java.getDeclaredMethod("onActivityResult",Int::class.java,Int::class.java,Intent::class.java).apply { isAccessible=true }
+                    .invoke(c.get(),62,android.app.Activity.RESULT_OK,Intent().setData(android.net.Uri.fromFile(file)))
+                for(i in 0 until 40) { settle(50);if(EventStore(context).events().isNotEmpty()) break;Thread.sleep(25) }
+                settle();assertEquals(1,EventStore(context).events().size)
+                shadowOf(c.get()).lastRequestedPermission?.requestedPermissions?.toList().orEmpty()
+            }
+        }
+        assertEquals(emptyList<String>(),asked(false));assertEquals(listOf(android.Manifest.permission.POST_NOTIFICATIONS),asked(true))
+    }
     @Test fun theLineAndTheRowSayWhenItRings() {
         val event=Event(1,"Giỗ ông",day,reminders=listOf(week));val before=day.minusDays(7)
         assertEquals("Báo 9:00 ngày ${before.dayOfMonth}/${before.monthValue} và ${day.dayOfMonth}/${day.monthValue}",Sheets.remindersLine(event,event.reminders,null))

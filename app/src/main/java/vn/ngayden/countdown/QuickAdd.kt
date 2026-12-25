@@ -27,8 +27,9 @@ object QuickAdd {
             time = parsed.time?.toJavaLocalTime(),
             lunar = parsed.lunar,
             repeat = if (parsed.lunar) RepeatUnit.YEARS else every,
-            startDate = today
-        )
+            startDate = today,
+            lasts = parsed.lasts
+        ).let(Countdown::fit)
     }
 
     fun suggestionLabel(event: Event): String {

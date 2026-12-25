@@ -6,17 +6,20 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
+import kotlinx.datetime.number
 import kotlinx.datetime.plus
 
 data class QuickAddResult(
     val title: String,
     val date: LocalDate,
     val time: LocalTime?,
-    val lunar: Boolean
+    val lunar: Boolean,
+    /** Days it goes on after [date]. */
+    val lasts: Int = 0
 )
 
 object QuickAdd {
-    private data class DateMatch(val date: LocalDate, val lunar: Boolean, val range: IntRange)
+    private data class DateMatch(val date: LocalDate, val lunar: Boolean, val range: IntRange, val lasts: Int = 0)
     private data class TimeMatch(val time: LocalTime, val range: IntRange)
 
     private val TIME_GIO = Regex(
@@ -36,6 +39,16 @@ object QuickAdd {
         RegexOption.IGNORE_CASE
     )
 
+    /** "1/1 - 5/1", "từ 1/1 đến 5/1/2027". */
+    private val DATE_SPAN = Regex(
+        """(?:^|\s)(?:(?:từ|from)\s+)?(?:ngày\s+)?(\d{1,2})/(\d{1,2})(?:/(\d{4}))?\s*(?:-|–|đến|tới|to|until)\s*(?:ngày\s+)?(\d{1,2})/(\d{1,2})(?:/(\d{4}))?(?=\s|$|[,.])""",
+        RegexOption.IGNORE_CASE
+    )
+    /** "1-5/1", "từ 1 đến 5/1". Loose spaces need the word, or "lần 2 - 15/1" would last two weeks. */
+    private val DATE_SPAN_SHORT = Regex(
+        """(?:^|\s)(?:(\d{1,2})[-–]|(?:từ|from)\s+(?:ngày\s+)?(\d{1,2})\s*(?:-|–|đến|tới|to|until)\s*(?:ngày\s+)?)(\d{1,2})/(\d{1,2})(?:/(\d{4}))?(?=\s|$|[,.])""",
+        RegexOption.IGNORE_CASE
+    )
     private val DATE_LUNAR_NUM = Regex(
         """(?:^|\s)(?:(?:vào\s+)?ngày\s+)?(\d{1,2})[/-](\d{1,2})(?:[/-](\d{4}))?\s+âm(?:\s+lịch)?(?=\s|$|[,.])""",
         RegexOption.IGNORE_CASE
@@ -98,7 +111,8 @@ object QuickAdd {
             title = CoreEvent.normalizeTitle(title),
             date = date,
             time = timeMatch?.time,
-            lunar = dateMatch?.lunar == true
+            lunar = dateMatch?.lunar == true,
+            lasts = dateMatch?.lasts ?: 0
         )
     }
 
@@ -161,7 +175,25 @@ object QuickAdd {
         return runCatching { LocalTime(hour, minute) }.getOrNull()
     }
 
+    /** The last day is the one that has to be ahead: a trip may have begun. */
+    private fun span(day: Int, month: Int, year: Int?, last: LocalDate, range: IntRange): DateMatch? {
+        val first = (year?.let { listOf(it) } ?: listOf(last.year, last.year - 1)).firstNotNullOfOrNull { y -> runCatching { LocalDate(y, month, day) }.getOrNull()?.takeIf { it < last } } ?: return null
+        val lasts = (last.toEpochDays() - first.toEpochDays()).toInt()
+        return if (lasts > 366) null else DateMatch(first, lunar = false, range = range, lasts = lasts)
+    }
+
     private fun extractDate(input: String, today: LocalDate): DateMatch? {
+        DATE_SPAN.find(input)?.let { m ->
+            val (d1, m1, y1, d2, m2, y2) = m.destructured
+            val last = resolveSolar(d2.toInt(), m2.toInt(), y2.toIntOrNull(), today) ?: return@let
+            span(d1.toInt(), m1.toInt(), y1.toIntOrNull(), last, m.range)?.let { return it }
+        }
+        DATE_SPAN_SHORT.find(input)?.let { m ->
+            val (tight, loose, d2, m2, y2) = m.destructured
+            val last = resolveSolar(d2.toInt(), m2.toInt(), y2.toIntOrNull(), today) ?: return@let
+            val day = tight.ifEmpty { loose }.toInt()
+            if (day < last.day) span(day, last.month.number, last.year, last, m.range)?.let { return it }
+        }
         DATE_LUNAR_NUM.find(input)?.let { m ->
             val day = m.groupValues[1].toIntOrNull() ?: return@let
             val month = m.groupValues[2].toIntOrNull() ?: return@let

@@ -50,8 +50,9 @@ object IcsImport {
                 notes = parsed.notes,
                 location = parsed.location,
                 repeat = parsed.repeat.toApp(),
-                interval = parsed.interval
-            )
+                interval = parsed.interval,
+                lasts = parsed.lasts
+            ).let(Countdown::fit)
         }
 
     fun candidates(events: List<Event>, existing: List<Event>): List<CalendarImport.Candidate> {

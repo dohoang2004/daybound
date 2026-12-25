@@ -52,12 +52,12 @@ internal object TaskSheet {
         Read(task.title,task.date?.let { StudyPlan.first(text,LocalDate.of(it.year,it.month.ordinal+1,it.day),time) },time,every)
     } }
     private fun own(event:Event)=event.id==Event.INBOX
-    private fun end(event:Event)=Countdown.occurrence(event).date
+    private fun end(event:Event)=Countdown.last(event)
     /** [from]: the task it was, whose tick and note it keeps. */
     private fun item(event:Event,title:String,day:LocalDate,time:LocalTime?,from:CheckItem?=null)=
         StudyPlan.dated(title,if(own(event)) day else minOf(day,end(event)),from?.done==true,time,year=own(event)).copy(note=from?.note.orEmpty(),every=from?.every ?: RepeatUnit.NONE)
     /** The day of a task that names none: that of its event. A task of its own is for today, or for tomorrow when its time has passed. */
-    private fun day(event:Event,time:LocalTime?):LocalDate = if(!own(event)) end(event) else if(time==null) LocalDate.now() else QuickAdd.next(time)
+    private fun day(event:Event,time:LocalTime?):LocalDate = if(!own(event)) Countdown.occurrence(event).date else if(time==null) LocalDate.now() else QuickAdd.next(time)
     /** One that comes back starts today, or tomorrow when its time has passed, also in the list of an event. */
     private fun first(event:Event,time:LocalTime?):LocalDate = (if(time==null) LocalDate.now() else QuickAdd.next(time)).let { if(own(event)) it else minOf(it,end(event)) }
     private fun askEvery(activity:Activity,title:String,every:RepeatUnit,onApply:(RepeatUnit)->Unit)=

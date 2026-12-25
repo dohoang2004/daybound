@@ -80,7 +80,7 @@ object StudyPlan {
      */
     fun tick(event: Event, at: Int, done: Boolean, today: LocalDate = LocalDate.now()): List<CheckItem> {
         val item = event.checklist[at]; val now = item.copy(done = done); val list = event.checklist.toMutableList().also { it[at] = now }
-        val end = Countdown.occurrence(event).date; val day = due(item, end)
+        val end = Countdown.last(event); val day = due(item, end)
         if (item.every == RepeatUnit.NONE || item.done == done || day == null) return list
         fun same(other: CheckItem) = other !== now && other.every == item.every && stripPrefix(other.text) == stripPrefix(item.text) && time(other) == time(item)
         if (!done) return list.filterNot { same(it) && !it.done && (due(it, end) ?: day) > day }
@@ -92,7 +92,7 @@ object StudyPlan {
 
     /** Open items with a day of their own, soonest first, as days that count down. Late ones read "Trễ" instead of a number. [timed] keeps the time; on a widget a task counts days, never hours. */
     fun open(event: Event, today: LocalDate = LocalDate.now(), timed: Boolean = false): List<Event> {
-        val end = Countdown.occurrence(event).date
+        val end = Countdown.last(event)
         return sorted(event.checklist, end).filterNot { it.done }.mapNotNull { item ->
             due(item, end)?.let { counted(event, stripPrefix(item.text), it, today).run { if (timed) copy(time = time(item)) else this } }
         }
@@ -111,7 +111,8 @@ object StudyPlan {
     /** What is still to do for days ahead, soonest first. A task without a day of its own has to be done by the event. [also] keeps some that are done. */
     fun all(events: List<Event>, also: (Event, CheckItem) -> Boolean = { _, _ -> false }): List<Task> = events.flatMap { event ->
         val at = Countdown.occurrence(event)
-        if (at.past) emptyList() else event.checklist.filter { !it.done || also(event, it) }.map { Task(event, it, due(it, at.date) ?: at.date) }
+        val end = Countdown.last(event)
+        if (at.past) emptyList() else event.checklist.filter { !it.done || also(event, it) }.map { Task(event, it, due(it, end) ?: at.date) }
     }.sortedWith(compareBy({ it.day }, { it.time ?: LocalTime.MAX }))
 
     fun status(checklist: List<CheckItem>, today: LocalDate = LocalDate.now(), end: LocalDate? = null): String? =

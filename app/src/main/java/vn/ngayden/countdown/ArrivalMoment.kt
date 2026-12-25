@@ -36,7 +36,8 @@ internal object ArrivalMoment {
         // A timed recurrence may already have advanced to its next occurrence.
         val today=LocalDate.now(local)
         val start=Clock.fixed(today.atStartOfDay(local.zone).toInstant(),local.zone)
-        return Countdown.occurrence(event,start).date==today
+        // Of several days the first is the one people waited for.
+        return Countdown.occurrence(event.copy(lasts=0),start).date==today
     }
 
     const val INTRO_MS=4050L

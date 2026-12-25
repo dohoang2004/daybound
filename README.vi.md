@@ -110,6 +110,15 @@ App chỉ hỏi khi bạn dùng tới, từ chối thì phần còn lại vẫn 
 
 Bản sao lưu tự động do Android gửi vào tài khoản Google của máy, không qua máy chủ nào của Daybound. Tắt ở **Cài đặt → Dữ liệu**; lần sao lưu kế tiếp sẽ thay bản cũ bằng một tệp rỗng.
 
+## Sắp có ở 0.2.7
+
+Đã có trong mã nguồn ở đây, chưa có trong bản tải về.
+
+![Trang Nhìn lại: mỗi ngày đã tới là một con tem](docs/screenshots/nhin-lai.jpg)
+
+- **Nhìn lại**: mỗi ngày bạn chờ và đã tới thành một con tem, có bức tranh riêng cho ngày cưới, kỳ thi, chuyến đi, sinh nhật. Chạm một con là mở to và chia sẻ. Tranh vẽ bằng Google Gemini.
+- **Sự kiện nhiều ngày**: đi Đà Lạt 1/1 tới 5/1 thì sang ngày thứ hai vẫn đếm "3 ngày" tới ngày cuối, trên trang chủ và widget. Gõ nhanh được: "Đà Lạt 1/1 - 5/1". Đồng bộ lịch và tệp `.ics` giữ ngày kết thúc.
+
 ## Có gì mới ở 0.2.6
 
 ![Cảnh Tết trên widget: hoa đào nền Đêm và Mưa, hoa mai nền Ngày](docs/screenshots/tet.jpg)

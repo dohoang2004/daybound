@@ -548,6 +548,7 @@ object WidgetScenes {
                 count.ends!=null -> { val s=(count.ends-clock.millis())/1000;listOf("%d:%02d:%02d".format(Locale.ROOT,s/3600,s/60%60,s%60)) }
                 count.past -> listOf(tr("%s · đã qua",brief),tr("đã qua")).drop(if(e.showDate) 0 else 1)
                 !e.showDate -> emptyList()
+                Countdown.under(e,clock)!=null -> listOf(tr("tới %s",Countdown.shortDate(date)),brief)
                 e.time!=null && date<=LocalDate.now(zone).plusDays(1) -> {
                     val time=e.time.format(DateTimeFormatter.ofPattern(if(!Lang.english) "HH:mm" else if(e.time.minute==0) "h a" else "h:mm a",Lang.locale))
                     // Today the hour says more than the date does.

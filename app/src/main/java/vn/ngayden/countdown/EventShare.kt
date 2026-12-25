@@ -303,11 +303,11 @@ object EventShare {
     private fun mix(a:Float,b:Float,t:Float)=a+(b-a)*t
     private fun part(ms:Float,start:Float,length:Float)=((ms-start)/length).coerceIn(0f,1f)
 
-    internal fun writeStampGif(context:Context,event:Event,size:StampSize,out:java.io.OutputStream) {
+    internal fun writeStampGif(context:Context,event:Event,size:StampSize,out:java.io.OutputStream,waited:Long?=null,picture:Int=0) {
         val width=if(size==StampSize.LANDSCAPE) 640 else 540
         val height=width*size.height/size.width
         fun pixels(ms:Float):IntArray {
-            val image=renderStampPoster(context,event,width,height,ms=ms)
+            val image=renderStampPoster(context,event,width,height,ms=ms,waited=waited,picture=picture)
             return IntArray(width*height).also { image.getPixels(it,0,width,0,0,width,height);image.recycle() }
         }
         val whole=pixels(GIF_END)
@@ -317,7 +317,7 @@ object EventShare {
     }
 
     /** Geometry is in the 360-unit coordinate space of moments.html; [ms] is the moment of the stamping animation. */
-    fun renderStampPoster(context:Context,event:Event,width:Int=1080,height:Int=1350,clock:java.time.Clock=java.time.Clock.systemDefaultZone(),ms:Float=GIF_END):Bitmap {
+    fun renderStampPoster(context:Context,event:Event,width:Int=1080,height:Int=1350,clock:java.time.Clock=java.time.Clock.systemDefaultZone(),ms:Float=GIF_END,/** From the album (Q-234): how long this day was waited for. */ waited:Long?=null,picture:Int=0):Bitmap {
         val out=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)
         val c=Canvas(out)
         val size=when {
@@ -331,7 +331,7 @@ object EventShare {
         c.drawColor(if(light) 0xfff4e8d8.toInt() else 0xff0b0e1c.toInt())
         c.translate((width-360*scale)/2f,0f)
         c.scale(scale,scale)
-        val box=size.frame
+        val box=if(waited==null) size.frame else when(size) { StampSize.STORY -> RectF(58f,92f,302f,92f+244f*StampArt.TALL);StampSize.SQUARE -> RectF(100f,34f,260f,34f+160f*StampArt.TALL);StampSize.LANDSCAPE -> RectF(121f,22f,239f,22f+118f*StampArt.TALL) }
         val local=Countdown.eventClock(event,clock)
         val today=ArrivalMoment.due(event,local)
         val date=if(today) java.time.LocalDate.now(local) else Countdown.occurrence(event,local).date
@@ -341,6 +341,7 @@ object EventShare {
         val paint=android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color=ink;textAlign=Paint.Align.CENTER }
         if(story) {
             val kick=when {
+                waited!=null -> tr("Ngày đã tới")
                 today -> tr("Hôm nay là ngày đó")
                 days>0 -> tr("Còn %s ngày nữa",days)
                 else -> tr("Đã qua")
@@ -361,6 +362,7 @@ object EventShare {
         val grow=mix(mix(1.1f,.995f,fall),1f,rest)*thump
         c.scale(grow,grow,box.centerX(),box.centerY())
         c.translate(box.left,box.top)
+        if(waited!=null) StampArt.draw(c,box.width(),event,date,waited,StampArt.kept(context.resources,picture),mark=false,shadow=true) else {
         val path=DawnArt.stampPerforatedPath(box.width(),box.height(),3f,10f)
         paint.color=DawnArt.PAPER_CREAM
         paint.setShadowLayer(12f,0f,5f,0x55000000)
@@ -398,8 +400,11 @@ object EventShare {
         paint.textSize=10f
         if(story) { c.translate(14f,ah*.56f);c.rotate(90f) } else c.translate(12f,ah-12f)
         c.drawText("○  ${tr("Daybound").uppercase(Lang.locale)}  ─  Nº ${kotlin.math.abs(days).toString().padStart(3,'0')}",0f,0f,paint)
+        }
         c.restore()
-        val seal=size.seal
+        // On a stamp of the album the postmark lies in the quiet corner of the picture.
+        val seal=if(waited==null) size.seal else (box.width()*.3f).let { d -> RectF(box.left+box.width()*.085f,box.top+box.width()*.085f,box.left+box.width()*.085f+d,box.top+box.width()*.085f+d) }
+        val sealInk=if(waited==null) ink else StampArt.inkOn(StampArt.kept(context.resources,picture))
         val down=slamIn.getInterpolation(part(ms,700f,342f))
         val back=slamOut.getInterpolation(part(ms,1042f,234f))
         val calm=part(ms,1276f,324f).let { it*it*(3-2*it) }
@@ -409,14 +414,14 @@ object EventShare {
             c.rotate(mix(-18f,0f,down),seal.centerX(),seal.centerY())
             val press=mix(mix(mix(2.3f,.9f,down),1.03f,back),1f,calm)
             c.scale(press,press,seal.centerX(),seal.centerY())
-            DawnArt.drawPostmark(c,seal.centerX(),seal.centerY(),seal.width()*.48f,Countdown.formatDate(date),ink,down)
+            DawnArt.drawPostmark(c,seal.centerX(),seal.centerY(),seal.width()*.48f,Countdown.formatDate(date),sealInk,down,waves=waited==null)
             c.restore()
             val spread=part(ms,1030f,700f)
             if(spread>0f && spread<1f) {
                 paint.clearShadowLayer()
                 paint.style=Paint.Style.STROKE
                 paint.strokeWidth=2f
-                paint.color=ink
+                paint.color=sealInk
                 paint.alpha=(140*(1f-spread)).toInt()
                 c.drawCircle(seal.centerX(),seal.centerY(),seal.width()*.48f*mix(.7f,1.9f,spread),paint)
                 paint.style=Paint.Style.FILL
@@ -424,8 +429,8 @@ object EventShare {
         }
         paint.clearShadowLayer()
         paint.color=ink
-        paint.typeface=DawnArt.semiboldTypeface
-        val title=fitTitleLayout(event.title,if(story) 26f else 20f,12f,320f,if(story) 4 else 2,paint)
+        paint.typeface=DawnArt.semiboldTypeface;paint.textAlign=Paint.Align.LEFT
+        val title=fitTitleLayout(if(waited!=null) tr("đã chờ %s ngày",waited).replaceFirstChar(Char::uppercase) else event.title,if(story) 26f else 20f,12f,320f,if(story) 4 else 2,paint)
         val top=box.bottom+if(story) 17f else 12f
         c.save();c.translate(20f,top);title.draw(c);c.restore()
         if(event.showDate) {
@@ -437,7 +442,7 @@ object EventShare {
         return out
     }
 
-    internal fun showStamp(activity:Activity,event:Event,initial:StampSize=StampSize.STORY) {
+    internal fun showStamp(activity:Activity,event:Event,initial:StampSize=StampSize.STORY,waited:Long?=null,picture:Int=0) {
         val store=EventStore(activity)
         var gif=store.shareGif()
         ReferenceUi.sheet(activity,tr("Chia sẻ dạng ảnh")) { body,close ->
@@ -447,13 +452,13 @@ object EventShare {
             ReferenceUi.section(body,tr("Cỡ"))
             fun select(size:StampSize) {
                 selected=size
-                ArtworkQueue.render(preview,{ renderStampPoster(activity,event,720,720*size.height/size.width).apply { prepareToDraw() } }) {
+                ArtworkQueue.render(preview,{ renderStampPoster(activity,event,720,720*size.height/size.width,waited=waited,picture=picture).apply { prepareToDraw() } }) {
                     preview.setImageBitmap(it)
                     if(gif) ArtworkQueue.render(preview,{
                         val width=if(DeviceTier.low) 160 else 240
                         android.graphics.drawable.AnimationDrawable().apply {
                             gifTimes.forEachIndexed { i,ms ->
-                                addFrame(android.graphics.drawable.BitmapDrawable(activity.resources,renderStampPoster(activity,event,width,width*size.height/size.width,ms=ms)),if(i==0) 1100 else GIF_STEP)
+                                addFrame(android.graphics.drawable.BitmapDrawable(activity.resources,renderStampPoster(activity,event,width,width*size.height/size.width,ms=ms,waited=waited,picture=picture)),if(i==0) 1100 else GIF_STEP)
                             }
                         }
                     }) { moving -> preview.setImageDrawable(moving);if(android.animation.ValueAnimator.areAnimatorsEnabled()) moving.start() }
@@ -470,8 +475,8 @@ object EventShare {
                 val extension=if(moving) "gif" else "png"
                 if(moving) android.widget.Toast.makeText(activity,tr("Đang tạo ảnh động…"),android.widget.Toast.LENGTH_SHORT).show()
                 fun write(out:java.io.OutputStream) {
-                    if(moving) writeStampGif(activity,event,selected,out)
-                    else check(renderStampPoster(activity,event,selected.width,selected.height).compress(Bitmap.CompressFormat.PNG,100,out))
+                    if(moving) writeStampGif(activity,event,selected,out,waited,picture)
+                    else check(renderStampPoster(activity,event,selected.width,selected.height,waited=waited,picture=picture).compress(Bitmap.CompressFormat.PNG,100,out))
                 }
                 exportImage(activity) {
                     if(save && android.os.Build.VERSION.SDK_INT>=29) {

@@ -173,6 +173,19 @@ class CalendarSyncCoreTest {
         assertEquals("02/06/2026 08:30", CalendarSyncCore.conflictWhenText(calRow, hcm))
     }
 
+    @Test fun writingKeepsTheEndTheCalendarHas() {
+        fun at(day: Int, hour: Int, minute: Int = 0) = LocalDateTime(2026, 12, day, hour, minute).toInstant(hcm).toEpochMilliseconds()
+        fun keep(start: Long, end: Long, wasStart: Long, wasEnd: Long) = CalendarSyncCore.keepEnd(start, end, hcm.id, wasStart, wasEnd)
+        assertEquals(at(26, 16), keep(at(26, 14), at(26, 15), at(26, 14), at(26, 16)), "two hours stay two hours")
+        assertEquals(at(27, 1), keep(at(26, 23), at(27, 0), at(26, 14), at(26, 16)), "also when they move past midnight")
+        assertEquals(at(27, 17), keep(at(24, 9), at(27, 10), at(24, 9), at(27, 17)), "a renamed trip comes home at the same hour")
+        assertEquals(at(28, 17), keep(at(24, 9), at(28, 10), at(24, 9), at(27, 17)), "a day longer, the same hour")
+        assertEquals(at(28, 0), keep(at(24, 9), at(27, 10), at(24, 9), at(28, 0)), "midnight belongs to the day before")
+        assertEquals(at(27, 21), keep(at(26, 20), at(27, 21), at(26, 20), at(28, 10)), "too short to still read as two days")
+        assertEquals(at(27, 10), keep(at(24, 9), at(27, 10), at(24, 9), at(24, 11)), "a meeting that became a trip")
+        assertEquals(at(24, 10), keep(at(24, 9), at(24, 10), at(24, 9), at(27, 17)), "a trip that became a meeting")
+    }
+
     @Test fun fingerprintAndPullFilterBehaveDeterministically() {
         val e = SyncEventData(CoreEvent(9, LocalDate(2026, 7, 1)), title = "Họp", location = "Phòng A", reminders = listOf(600L))
         val row1 = CalendarSyncCore.toRow(e, today, hcm)

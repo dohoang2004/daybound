@@ -13,6 +13,7 @@ import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
 
@@ -49,7 +50,8 @@ data class PulledEventData(
     val notes: String,
     val location: String,
     val checklist: List<CoreCheckItem>,
-    val reminders: List<Long>
+    val reminders: List<Long>,
+    val lasts: Int = 0
 )
 
 object CalendarSyncCore {
@@ -89,7 +91,7 @@ object CalendarSyncCore {
         val event = data.event
         val effectiveZone = resolveZone(event.zoneId, zone)
         val noRrule = event.lunar || event.repeat == RepeatUnit.HOURS || event.repeat == RepeatUnit.NONE
-        val primaryEvent = event.copy(extraDates = emptyList())
+        val primaryEvent = event.copy(extraDates = emptyList(), lasts = 0)
         val now = today.atStartOfDayIn(effectiveZone)
         val occ = if (event.lunar || event.repeat == RepeatUnit.HOURS) {
             CountdownCore.occurrence(primaryEvent, now, effectiveZone)
@@ -102,7 +104,7 @@ object CalendarSyncCore {
         if (allDay) {
             val targetDate = occ?.date ?: event.date
             dtStart = targetDate.atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds()
-            dtEnd = targetDate.plus(1, DateTimeUnit.DAY).atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds()
+            dtEnd = targetDate.plus(1 + event.lasts, DateTimeUnit.DAY).atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds()
             tz = "UTC"
         } else {
             val startInstant = when {
@@ -111,7 +113,12 @@ object CalendarSyncCore {
                 else -> LocalDateTime(event.date, event.time).toInstant(effectiveZone)
             }
             dtStart = startInstant.toEpochMilliseconds()
-            dtEnd = (startInstant + 1.hours).toEpochMilliseconds()
+            dtEnd = if (event.lasts == 0) (startInstant + 1.hours).toEpochMilliseconds() else {
+                // An hour long on its last day too, without running into the next one.
+                val first = startInstant.toLocalDateTime(effectiveZone)
+                val time = if (first.hour == 23) LocalTime(23, 59) else LocalTime(first.hour + 1, first.minute)
+                LocalDateTime(first.date.plus(event.lasts, DateTimeUnit.DAY), time).toInstant(effectiveZone).toEpochMilliseconds()
+            }
             tz = effectiveZone.id
         }
 
@@ -197,8 +204,40 @@ object CalendarSyncCore {
             notes = notes.take(4000),
             location = location,
             checklist = CoreEvent.normalizeChecklist(checklist),
-            reminders = reminders
+            reminders = reminders,
+            lasts = lasts(row, zone)
         )
+    }
+
+    /** Days a row goes on after its first. A party that ends after midnight is still one day. */
+    fun lasts(row: CoreCalRow, zone: TimeZone = TimeZone.currentSystemDefault()): Int {
+        val ez = if (row.allDay) TimeZone.UTC else resolveZone(row.tz, zone)
+        return lasts(Instant.fromEpochMilliseconds(row.dtStart), Instant.fromEpochMilliseconds(row.dtEnd), ez)
+    }
+
+    fun lasts(startMs: Long, endMs: Long, zoneId: String): Int =
+        lasts(Instant.fromEpochMilliseconds(startMs), Instant.fromEpochMilliseconds(endMs), resolveZone(zoneId, TimeZone.currentSystemDefault()))
+
+    fun lasts(start: Instant, end: Instant, zone: TimeZone): Int {
+        if (end - start <= 24.hours) return 0
+        // An end at midnight belongs to the day before.
+        val last = (end - 1.milliseconds).toLocalDateTime(zone).date
+        return (last.toEpochDays() - start.toLocalDateTime(zone).date.toEpochDays()).toInt().coerceIn(0, CoreEvent.MAX_LASTS)
+    }
+
+    /**
+     * The end to write over [wasEnd]. Nobody gives an hour an end here, so what the calendar says stays:
+     * a meeting its two hours (BUG-102), a trip the hour it comes home, on whichever day that now is (BUG-103).
+     */
+    fun keepEnd(dtStart: Long, dtEnd: Long, zoneId: String, wasStart: Long, wasEnd: Long): Long {
+        val days = lasts(dtStart, dtEnd, zoneId)
+        if (wasEnd <= wasStart || (days == 0) != (lasts(wasStart, wasEnd, zoneId) == 0)) return dtEnd
+        val end = if (days == 0) dtStart + (wasEnd - wasStart) else {
+            val zone = resolveZone(zoneId, TimeZone.currentSystemDefault())
+            fun day(end: Long) = Instant.fromEpochMilliseconds(end - 1).toLocalDateTime(zone)
+            LocalDateTime(day(dtEnd).date, day(wasEnd).time).toInstant(zone).toEpochMilliseconds() + 1
+        }
+        return if (lasts(dtStart, end, zoneId) == days) end else dtEnd
     }
 
     fun canonical(row: CoreCalRow): String = buildString {

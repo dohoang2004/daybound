@@ -244,6 +244,8 @@ internal object CalendarMonthPicker {
         title:String,
         initial:LocalDate,
         lunar:Boolean=false,
+        /** Choosing a last day (BL-38): nothing before [from], and the days since then are counted. */
+        from:LocalDate?=null,
         onApply:(LocalDate)->Unit
     ):Dialog {
         var selected=initial
@@ -270,7 +272,8 @@ internal object CalendarMonthPicker {
         val dialog=ReferenceUi.bottomSheet(context,title,doneLabel=tr("Xong"),onDone={ onApply(selected) }) { body,_ ->
             // Quick date chips.
             val chipRow=LinearLayout(context).apply { orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL }
-            val quickPicks=listOf(
+            val quickPicks=if(from!=null) listOf(from to tr("Một ngày"))+listOf(2,3,4,5).map { from.plusDays(it-1L) to tr("%s ngày",it) }+listOf(from.plusDays(6) to tr("1 tuần"),from.plusDays(13) to tr("2 tuần"))
+            else listOf(
                 today to tr("Hôm nay"),
                 today.plusDays(1) to tr("Ngày mai"),
                 today.plusDays(7) to tr("1 tuần"),
@@ -340,7 +343,9 @@ internal object CalendarMonthPicker {
                 day.contentDescription=Countdown.formatDate(date)+if(active) tr(", đã chọn") else ""
                 day.typeface=Typeface.create("sans-serif",if(active || date==today) Typeface.BOLD else Typeface.NORMAL)
                 day.setTextColor(when { active -> ReferenceUi.ON_ACCENT; date==today -> ReferenceUi.ACCENT; else -> ReferenceUi.TEXT })
-                day.background=if(active || date==today) ReferenceUi.shape(context,if(active) ReferenceUi.ACCENT else trackColor,19f) else null
+                day.isEnabled=from==null || !date.isBefore(from);day.alpha=if(day.isEnabled) 1f else .35f
+                day.background=if(from!=null && !active && !date.isBefore(from) && date.isBefore(selected)) ReferenceUi.shape(context,trackColor,19f)
+                    else if(active || date==today) ReferenceUi.shape(context,if(active) ReferenceUi.ACCENT else trackColor,19f) else null
             }
             val cells=List(6) {
                 val row=LinearLayout(context)
@@ -385,13 +390,12 @@ internal object CalendarMonthPicker {
                         }
                     }
                 } else {
-                    previousDate?.let(::bindDay)
-                    bindDay(selected)
+                    if(from!=null) daysByDate.keys.toList().forEach(::bindDay) else { previousDate?.let(::bindDay);bindDay(selected) }
                 }
                 previousDate=selected
                 summaryTitle.text=Countdown.shortDateWithYear(selected)
                 val diff=Countdown.daysUntil(selected)
-                val rel=when {
+                val rel=if(from!=null) tr("%s ngày",java.time.temporal.ChronoUnit.DAYS.between(from,selected)+1) else when {
                     diff>0 -> tr("còn %s ngày",diff)
                     diff<0 -> tr("đã %s ngày",-diff)
                     else -> tr("Chính là hôm nay")

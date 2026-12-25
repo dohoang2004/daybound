@@ -365,7 +365,7 @@ object WidgetEngine {
         clock:Clock=Clock.systemDefaultZone(),
         occ:Occurrence=Countdown.occurrence(event,clock),
         marginSeconds:Long=0
-    ):Boolean = when(event.display) {
+    ):Boolean = Countdown.under(event,clock)==null && when(event.display) {
         DisplayMode.LIVE -> true
         DisplayMode.CUSTOM -> event.units.any { it in SUBDAY_UNITS }
         DisplayMode.AUTO -> Countdown.inAutoClockWindow(event,clock,occ,marginSeconds)

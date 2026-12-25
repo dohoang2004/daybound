@@ -24,15 +24,18 @@ object MonthSheet {
         val zone:ZoneId=clock.zone;val found=mutableListOf<Entry>()
         for(event in events) {
             if(event.id!=Event.INBOX) {
+                // A trip stands on every one of its days (BL-38).
+                fun add(first:LocalDate) { for(i in 0..event.lasts.toLong()) first.plusDays(i).takeIf { YearMonth.from(it)==month }?.let { found+=Entry(it,event) } }
+                val single=event.copy(lasts=0);val early=month.atDay(1).minusDays(event.lasts.toLong())
                 val dense=event.repeat==RepeatUnit.HOURS || event.repeat==RepeatUnit.DAYS && event.interval<7
-                if(event.repeat==RepeatUnit.NONE) (event.extraDates+event.date).distinct().filter { YearMonth.from(it)==month }.forEach { found+=Entry(it,event) }
-                else if(dense) Countdown.occurrence(event,clock).date.takeIf { YearMonth.from(it)==month }?.let { found+=Entry(it,event) }
+                if(event.repeat==RepeatUnit.NONE) (event.extraDates+event.date).distinct().forEach(::add)
+                else if(dense) add(Countdown.occurrence(single,clock).date)
                 else {
-                    var from=month.atDay(1)
-                    while(YearMonth.from(from)==month) {
-                        val next=Countdown.occurrence(event,Clock.fixed(from.atStartOfDay(zone).toInstant(),zone)).date
-                        if(next.isBefore(from) || YearMonth.from(next)!=month) break
-                        found+=Entry(next,event);from=next.plusDays(1)
+                    var from=early
+                    while(YearMonth.from(from)<=month) {
+                        val next=Countdown.occurrence(single,Clock.fixed(from.atStartOfDay(zone).toInstant(),zone)).date
+                        if(next.isBefore(from) || YearMonth.from(next)>month) break
+                        add(next);from=next.plusDays(1)
                     }
                 }
             }

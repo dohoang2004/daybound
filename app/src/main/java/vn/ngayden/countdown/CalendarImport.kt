@@ -35,7 +35,7 @@ object CalendarImport {
         val result=mutableListOf<Candidate>()
         val ids=calendars.sorted()
         val selection="${CalendarContract.Instances.CALENDAR_ID} IN (${ids.joinToString(",") { "?" }})"
-        resolver.query(uri,arrayOf(CalendarContract.Instances.EVENT_ID,CalendarContract.Instances.CALENDAR_ID,CalendarContract.Instances.BEGIN,CalendarContract.Instances.TITLE,CalendarContract.Instances.ALL_DAY,CalendarContract.Instances.DESCRIPTION),selection,ids.map { it.toString() }.toTypedArray(),"${CalendarContract.Instances.BEGIN} ASC")?.use { cursor ->
+        resolver.query(uri,arrayOf(CalendarContract.Instances.EVENT_ID,CalendarContract.Instances.CALENDAR_ID,CalendarContract.Instances.BEGIN,CalendarContract.Instances.TITLE,CalendarContract.Instances.ALL_DAY,CalendarContract.Instances.DESCRIPTION,CalendarContract.Instances.END),selection,ids.map { it.toString() }.toTypedArray(),"${CalendarContract.Instances.BEGIN} ASC")?.use { cursor ->
             while(cursor.moveToNext() && result.size<10000) {
                 val calendarId=cursor.getLong(1)
                 if(calendarId !in calendars) continue
@@ -43,7 +43,7 @@ object CalendarImport {
                 val z=Instant.ofEpochMilli(begin).atZone(if(allDay) ZoneOffset.UTC else zone)
                 if(z.toLocalDate()<start || z.toLocalDate()>end) continue
                 val event=Event(0,Event.normalizeTitle(cursor.getString(3).orEmpty()).ifBlank { tr("Sự kiện lịch") },z.toLocalDate(),
-                    time=if(allDay) null else z.toLocalTime().withSecond(0).withNano(0),notes=cursor.getString(5) ?: "")
+                    time=if(allDay) null else z.toLocalTime().withSecond(0).withNano(0),notes=cursor.getString(5) ?: "",lasts=vn.ngayden.core.CalendarSyncCore.lasts(begin,cursor.getLong(6),if(allDay) "UTC" else zone.id))
                 result.add(Candidate(cursor.getLong(0),calendarId,begin,event))
             }
         }

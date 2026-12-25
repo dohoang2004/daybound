@@ -111,6 +111,15 @@ The app asks only when you use a feature that needs it. If you say no, everythin
 
 The automatic backup is sent by Android to the Google account on your phone, encrypted, and never passes through a Daybound server. Turn it off in **Settings → Data**; the next backup then replaces the old copy with an empty one.
 
+## Coming in 0.2.7
+
+Already in the code here, not in the download yet.
+
+![Looking back: every day that came is a stamp](docs/screenshots/en/nhin-lai.jpg)
+
+- **Looking back**: every day you waited for and that came becomes a stamp, with a picture of its own for weddings, exams, trips and birthdays. Tap one to see it large and share it. The pictures were made with Google Gemini.
+- **Events of several days**: on the second day of a trip from 1 to 5 January the app still counts "3 days" to the last one, on the home screen and on widgets. Quick add understands "Da Lat 1/1 - 5/1", and calendar sync and `.ics` files keep the last day.
+
 ## What's new
 
 **0.2.6**

@@ -234,7 +234,8 @@ class MainFlowRegressionTest {
         provider.rows=listOf(arrayOf(1L,10L,begin,"Ngày trọn vẹn",1,""),arrayOf(2L,20L,begin,"Lịch khác",1,""),arrayOf(3L,10L,begin+2*86400000L,"Ngoài khoảng",1,""))
         val read=CalendarImport.read(context.contentResolver,date,date,setOf(10),emptyList(),ZoneId.of("America/Los_Angeles"))
         assertEquals(1,read.size);assertEquals(date,read.single().event.date);assertNull(read.single().event.time)
-        assertEquals(listOf("10"),provider.lastArgs?.toList())
+        assertEquals(listOf("10"),provider.lastArgs?.toList());assertEquals(0,read.single().event.lasts)
+        provider.rows=listOf(arrayOf(1L,10L,begin,"Ba ngày",1,"",begin+3*86400000L));assertEquals(2,CalendarImport.read(context.contentResolver,date,date,setOf(10),emptyList(),ZoneId.of("America/Los_Angeles")).single().event.lasts)
     }
 
     @Test fun calendarIntentSupportsSelectionAndPreventsASecondImport() {
@@ -286,7 +287,8 @@ class MainFlowRegressionTest {
         override fun query(uri:Uri,projection:Array<out String>?,selection:String?,selectionArgs:Array<out String>?,sortOrder:String?):Cursor {
             if(uri.path?.startsWith("/calendars")==true) return MatrixCursor(projection).apply { addRow(arrayOf(10L,"Calendrier","compte")) }
             lastArgs=selectionArgs
-            return MatrixCursor(projection).apply { rows.forEach { addRow(it) } }
+            // Rows that name no end last one day.
+            return MatrixCursor(projection).apply { rows.forEach { addRow(if(it.size<projection!!.size) it.toList()+((it[2] as Long)+86_400_000L) else it.toList()) } }
         }
         override fun getType(uri:Uri):String?=null
         override fun insert(uri:Uri,values:ContentValues?):Uri?=null
