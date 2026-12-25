@@ -110,9 +110,7 @@ App chỉ hỏi khi bạn dùng tới, từ chối thì phần còn lại vẫn 
 
 Bản sao lưu tự động do Android gửi vào tài khoản Google của máy, không qua máy chủ nào của Daybound. Tắt ở **Cài đặt → Dữ liệu**; lần sao lưu kế tiếp sẽ thay bản cũ bằng một tệp rỗng.
 
-## Sắp có ở 0.2.6
-
-Đã có trong mã nguồn ở đây, chưa có trong bản tải về.
+## Có gì mới ở 0.2.6
 
 ![Cảnh Tết trên widget: hoa đào nền Đêm và Mưa, hoa mai nền Ngày](docs/screenshots/tet.jpg)
 

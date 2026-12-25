@@ -111,9 +111,9 @@ The app asks only when you use a feature that needs it. If you say no, everythin
 
 The automatic backup is sent by Android to the Google account on your phone, encrypted, and never passes through a Daybound server. Turn it off in **Settings → Data**; the next backup then replaces the old copy with an empty one.
 
-## Coming in 0.2.6
+## What's new
 
-Already in the code here, not in the download yet.
+**0.2.6**
 
 ![Lunar New Year on the widgets: peach blossom by night and in the rain, yellow apricot by day](docs/screenshots/en/tet.jpg)
 
@@ -124,8 +124,6 @@ Already in the code here, not in the download yet.
 - **Pin** one event to the top of the home screen.
 - A home screen with few events offers **the next three days of the year**, one tap each.
 - **Search** finds tasks and their notes too.
-
-## What's new
 
 **0.2.5**
 
