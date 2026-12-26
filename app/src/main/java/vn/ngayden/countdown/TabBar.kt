@@ -24,7 +24,7 @@ internal class TabBar(context:Context,behind:View,private val light:Boolean,onPi
         val SIZE get()=PAGES.size
     }
     private val d=resources.displayMetrics.density
-    private val inset=(6*d).toInt()
+    private val inset=(4*d).toInt()
     private val patch=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=if(light) 0x1F1B2740 else 0x30FFFFFF }
     private val box=RectF()
     private var from=0f

@@ -78,6 +78,7 @@ open class App:Application() {
         super.onTrimMemory(level)
         if(level>=ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
             PhotoStorage.clearCache()
+            SceneArt.clearCache()
             ReferenceUi.dropShots()
             V7PosterView.clearSkies()
             ReferenceUi.clearPreviews()

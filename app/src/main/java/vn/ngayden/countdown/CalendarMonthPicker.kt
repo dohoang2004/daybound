@@ -222,12 +222,15 @@ internal object CalendarMonthPicker {
             return dialog
         }
         dialog=ReferenceUi.sheet(context,title) { body,_ ->
-            val group=ReferenceUi.group(body).apply { setPadding(dp(5),dp(5),dp(5),dp(5)) }
+            val group=ReferenceUi.lineGroup(body).apply {
+                setPadding(dp(5),dp(5),dp(5),dp(5))
+                (layoutParams as LinearLayout.LayoutParams).bottomMargin=dp(16)
+            }
             card(group)
             group.addView(summary)
-            val tools=ReferenceUi.group(body)
-            ReferenceUi.row(tools,tr("Về tháng hiện tại"),color=ReferenceUi.ACCENT) { month=YearMonth.from(today);render() }
-            ReferenceUi.row(tools,tr("Bỏ chọn tất cả"),color=ReferenceUi.MUTED) { chosen.clear();render() }
+            val tools=ReferenceUi.lineGroup(body)
+            ReferenceUi.lineRow(tools,tr("Về tháng hiện tại"),chevron=false,titleColor=ReferenceUi.ACCENT) { month=YearMonth.from(today);render() }
+            ReferenceUi.lineRow(tools,tr("Bỏ chọn tất cả"),chevron=false,titleColor=ReferenceUi.MUTED) { chosen.clear();render() }
             render()
         }
         bindBack(dialog)

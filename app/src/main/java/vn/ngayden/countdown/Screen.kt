@@ -121,11 +121,11 @@ open class Screen:Activity() {
         ReferenceUi.applySystemBars(window)
     }
     protected fun dp(value:Int)=(value*resources.displayMetrics.density+.5f).toInt()
-    protected fun shape(color:Int,radius:Int=20)=GradientDrawable().apply { setColor(color);cornerRadius=dp(radius).toFloat() }
+    protected fun shape(color:Int,radius:Int=ReferenceUi.R_CARD.toInt())=GradientDrawable().apply { setColor(color);cornerRadius=dp(radius).toFloat() }
     protected fun page():LinearLayout {
         window.decorView.background=ReferenceUi.windowBackground()
         val scroll=ScrollView(this).apply { setBackgroundColor(bg);isFillViewport=true;clipToPadding=false }
-        val body=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(dp(22),dp(18),dp(22),dp(28));isFocusableInTouchMode=true }
+        val body=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(16),dp(20),dp(32));isFocusableInTouchMode=true }
         scroll.addView(body,FrameLayout.LayoutParams(-1,-2))
         if(Build.VERSION.SDK_INT>=30) {
             scroll.setOnApplyWindowInsetsListener { v,insets ->
@@ -141,18 +141,18 @@ open class Screen:Activity() {
         text=value;textSize=size;setTextColor(color);typeface=Typeface.create("sans-serif",if(bold) Typeface.BOLD else Typeface.NORMAL)
         includeFontPadding=false
     }
-    protected fun LinearLayout.space(size:Int=14) { addView(View(this@Screen),LinearLayout.LayoutParams(1,dp(size))) }
+    protected fun LinearLayout.space(size:Int=12) { addView(View(this@Screen),LinearLayout.LayoutParams(1,dp(size))) }
     protected fun button(value:String,primary:Boolean=false,action:()->Unit)=Button(this).apply {
         text=value;textSize=14f;isAllCaps=false;typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
         setTextColor(if(primary) Color.WHITE else ReferenceUi.TEXT)
-        background=if(primary) ReferenceUi.accentGradientDrawable(this@Screen,12f) else shape(card,12)
-        minHeight=dp(52);minimumHeight=dp(52);setPadding(dp(16),dp(9),dp(16),dp(9))
+        background=if(primary) ReferenceUi.accentGradientDrawable(this@Screen,ReferenceUi.R_TILE) else shape(card,ReferenceUi.R_TILE.toInt())
+        minHeight=dp(52);minimumHeight=dp(52);setPadding(dp(16),dp(8),dp(16),dp(8))
         setOnClickListener { action() }
         layoutParams=LinearLayout.LayoutParams(-1,dp(54))
     }
     protected fun header(body:LinearLayout,title:String,subtitle:String) {
-        body.addView(text(title,32f,bold=true));body.space(9)
-        body.addView(text(subtitle,14f,muted));body.space(26)
+        body.addView(text(title,32f,bold=true));body.space(8)
+        body.addView(text(subtitle,14f,muted));body.space(24)
     }
     protected fun note(body:LinearLayout,value:String) { body.addView(text(value,ReferenceUi.TEXT_BODY,muted).apply { setLineSpacing(dp(3).toFloat(),1f) }) }
     protected fun preview(event:Event,width:Int=300,height:Int=180):ImageView = ImageView(this).apply {
@@ -161,7 +161,7 @@ open class Screen:Activity() {
         contentDescription=Countdown.describe(event)
         layoutParams=LinearLayout.LayoutParams(-1,dp(height))
     }
-    protected fun section(body:LinearLayout,title:String) { body.space(22);body.addView(text(title.uppercase(java.util.Locale.ROOT),12f,accent,true));body.space(10) }
+    protected fun section(body:LinearLayout,title:String) { body.space(20);body.addView(text(title.uppercase(java.util.Locale.ROOT),12f,accent,true));body.space(8) }
     /** Q-215: sweeping out saves by itself; the arrow at the top is a choice, so it asks before anything is thrown away. */
     protected fun askToSave(save:()->Unit) {
         val dialog=ReferenceUi.confirm(this,tr("Lưu thay đổi?"),tr("Bạn đã đổi vài chỗ mà chưa lưu."),tr("Lưu"),destructive=false) { save() }
@@ -183,22 +183,9 @@ open class Screen:Activity() {
         },LinearLayout.LayoutParams(0,-2,1f).apply { marginStart=dp(8);marginEnd=dp(8) })
         if(fadeHeaderOnScroll) ReferenceUi.styleFormHeader(bar)
         if(extraAction!=null) bar.addView(extraAction,LinearLayout.LayoutParams(dp(40),dp(40)).apply { marginEnd=dp(8) })
-        if(savePill) {
-            bar.addView(Button(this).apply {
-                tag="editor_save";text=saveLabel;contentDescription=tr("Lưu sự kiện");isAllCaps=false
-                textSize=16f;setTextColor(ReferenceUi.ON_ACCENT)
-                typeface=Typeface.create("sans-serif",Typeface.BOLD)
-                background=shape(ReferenceUi.ACCENT,20)
-                minWidth=0;minimumWidth=0;minHeight=0;minimumHeight=0
-                setPadding(dp(20),0,dp(20),0);gravity=Gravity.CENTER
-                setOnClickListener { ReferenceUi.press(this);ReferenceUi.hideKeyboard(this@Screen);save() }
-            },LinearLayout.LayoutParams(-2,dp(40)))
-        } else {
-            bar.addView(CircleAction(this,"✓",accent,ReferenceUi.ON_ACCENT,Color.argb(60,255,255,255),ReferenceUi.ACCENT_GRADIENT).apply {
-                text=saveLabel;contentDescription=saveLabel
-                setOnClickListener { ReferenceUi.hideKeyboard(this@Screen);save() }
-            },LinearLayout.LayoutParams(dp(44),dp(44)))
-        }
+        bar.addView(ReferenceUi.headerButton(this,saveLabel) { ReferenceUi.hideKeyboard(this@Screen);save() }.apply {
+            tag="editor_save";contentDescription=if(savePill) tr("Lưu sự kiện") else saveLabel
+        },LinearLayout.LayoutParams(-2,dp(48)))
         val barHeightPx=dp(60)
         val scroll=ScrollView(this).apply {
             if(fadeHeaderOnScroll) tag="editor_scroll"
@@ -206,8 +193,8 @@ open class Screen:Activity() {
         }
         val body=LinearLayout(this).apply {
             tag=ReferenceUi.SHEET_BODY;orientation=LinearLayout.VERTICAL
-            val topPad=if(fadeHeaderOnScroll) dp(6) else dp(20)
-            setPadding(dp(16),topPad,dp(16),dp(30));isFocusableInTouchMode=true
+            val topPad=if(fadeHeaderOnScroll) dp(4) else dp(20)
+            setPadding(dp(16),topPad,dp(16),dp(32));isFocusableInTouchMode=true
         }
         scroll.addView(body)
         val root:android.view.ViewGroup=if(fadeHeaderOnScroll) {
@@ -252,7 +239,7 @@ open class Screen:Activity() {
     protected fun field(value:String,hintText:String,multiline:Boolean=false):EditText=EditText(this).apply {
         setText(value);hint=hintText;setTextColor(ReferenceUi.TEXT);setHintTextColor(muted);textSize=16f
         setSingleLine(!multiline);minLines=if(multiline) 3 else 1;maxLines=if(multiline) 6 else 1
-        setPadding(dp(15),dp(13),dp(15),dp(13));background=shape(card,14);ReferenceUi.caret(this)
+        setPadding(dp(16),dp(12),dp(16),dp(12));background=shape(card,ReferenceUi.R_TILE.toInt());ReferenceUi.caret(this)
         layoutParams=LinearLayout.LayoutParams(-1,if(multiline) -2 else dp(54))
     }
 }

@@ -81,14 +81,15 @@ class LargeTextTest {
         }
     }
 
-    @Test fun sortedByNameSaysPastBesideTheDateAndNotInTheUnits() {
+    @Test fun pastDaysStandUnderTheirOwnHeaderAndTheHomeCountsByDate() {
         val store=EventStore(context);store.events().forEach { store.delete(it.id) }
         store.save(Event(0,"Ngày cưới",LocalDate.now().minusDays(30)));store.save(Event(0,"Áo mới",LocalDate.now().plusDays(12)))
-        store.save(Event(0,"An",LocalDate.now().plusDays(40)));store.setSortByName(true)
+        store.save(Event(0,"An",LocalDate.now().plusDays(40)))
         Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
             settle();awaitArtwork()
+            // CAT-GIAM #27: no sort by name; the past days gather under their header, the rest count by date.
             val words=views(controller.get().window.decorView).filterIsInstance<TextView>().map { it.text.toString() }
-            assertTrue("$words",words.any { it.endsWith(" · đã qua") })
+            assertTrue("$words",words.any { it==tr("Đã qua") })
             assertFalse("$words",words.any { it=="ngày đã qua" || it=="SẮP TỚI" })
         }
     }

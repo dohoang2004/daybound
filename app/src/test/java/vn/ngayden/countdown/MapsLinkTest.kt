@@ -54,28 +54,28 @@ class MapsLinkTest {
         val legacy=JSONObject(encoded.toString()).apply { remove("location") }
         assertEquals("",EventCodec.decode(legacy).location)
 
-        // Hero card renders location line and long-press menu offers "Mở bản đồ".
-        val store=EventStore(context).apply { setAppTheme(AppTheme.DAWN);setHomeStyle(HomeStyle.CALENDAR) }
+        // Home hero long-press menu offers "Mở bản đồ", and DayActivity renders the clickable location line.
+        val store=EventStore(context).apply { setAppTheme(AppTheme.DAWN) }
         store.events().forEach { store.delete(it.id) }
-        store.save(original.copy(id=0))
+        val saved=store.save(original.copy(id=0))
         Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
-            val activity=controller.get()
-            val root=activity.window.decorView
-            val locView=views(root).first { it.tag=="hero_location" } as TextView
-            assertEquals(View.VISIBLE,locView.visibility)
-            assertEquals("📍 Hồ Gươm, Hà Nội",locView.text.toString())
-
-            locView.performClick()
-            val launched=shadowOf(activity).nextStartedActivity
-            assertNotNull(launched)
-            assertEquals(Intent.ACTION_VIEW,launched.action)
-            assertTrue(launched.dataString!!.contains("maps/search"))
-
-            val hero=views(root).first { it.tag=="calendar_hero_card" }
+            val root=controller.get().window.decorView
+            val hero=views(root).first { it.tag=="home_hero_card" }
             assertTrue(hero.performLongClick())
             val menuTexts=views(ReferenceUi.lastMenu!!.contentView).filterIsInstance<TextView>().map { it.text.toString() }
             assertTrue(tr("Mở bản đồ") in menuTexts)
             ReferenceUi.lastMenu?.dismiss()
+        }
+        Robolectric.buildActivity(DayActivity::class.java,DayActivity.intent(context,saved.id)).setup().use { controller ->
+            val activity=controller.get()
+            val locRow=activity.window.decorView.findViewWithTag<View>("day_location")
+            assertNotNull(locRow)
+            assertEquals("📍 Hồ Gươm, Hà Nội",views(locRow).filterIsInstance<TextView>().first().text.toString())
+            locRow.performClick()
+            val launched=shadowOf(activity).nextStartedActivity
+            assertNotNull(launched)
+            assertEquals(Intent.ACTION_VIEW,launched.action)
+            assertTrue(launched.dataString!!.contains("maps/search"))
         }
     }
 }

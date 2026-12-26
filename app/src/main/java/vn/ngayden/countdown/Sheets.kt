@@ -40,7 +40,7 @@ internal object Sheets {
                 typeface=if(ReferenceUi.theme==AppTheme.LIGHT) DawnArt.lightTypeface else DawnArt.thinNumberTypeface
                 setAutoSizeTextTypeUniformWithConfiguration(20,70,1,TypedValue.COMPLEX_UNIT_SP)
             }
-            body.addView(total,LinearLayout.LayoutParams(-1,dp(88f)).apply { topMargin=dp(6f) })
+            body.addView(total,LinearLayout.LayoutParams(-1,dp(88f)).apply { topMargin=dp(4f) })
             body.addView(ReferenceUi.text(context,event.title.ifBlank { tr("Sự kiện mới") },14f,ReferenceUi.MUTED).apply { gravity=Gravity.CENTER;maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END })
             fun show() {
                 val parts=Countdown.components(made())
@@ -54,15 +54,15 @@ internal object Sheets {
             total.postDelayed(object:Runnable { override fun run() { if(total.isAttachedToWindow) { if(chosen?.contains(CountUnit.SECONDS)==true) show();total.postDelayed(this,1000L) } } },1000L)
             lateinit var free:TextView;lateinit var track:LinearLayout
             fun mark() { ReferenceUi.chip(free,chosen==null) }
-            val head=ReferenceUi.lineSection(body,tr("Đếm bằng"),topDp=15f,trailing=ReferenceUi.text(context,tr("Tự động"),14f).also { free=it;it.tag="counting_auto" })
-            free.setOnClickListener { ReferenceUi.press(it);chosen=null;ReferenceUi.remark(track);mark();show() };head.setPadding(head.paddingLeft,head.paddingTop,head.paddingRight,dp(1f))
+            val head=ReferenceUi.lineSection(body,tr("Đếm bằng"),topDp=16f,trailing=ReferenceUi.text(context,tr("Tự động"),14f).also { free=it;it.tag="counting_auto" })
+            free.setOnClickListener { ReferenceUi.press(it);chosen=null;ReferenceUi.remark(track);mark();show() };head.setPadding(head.paddingLeft,head.paddingTop,head.paddingRight,0)
             track=ReferenceUi.track(body,CountUnit.entries.map { it.label.replaceFirstChar(Char::uppercase) },{ i -> chosen?.contains(CountUnit.entries[i])==true }) { i ->
                 val unit=CountUnit.entries[i];val now=chosen ?: mutableSetOf<CountUnit>().also { chosen=it }
                 if(!now.remove(unit)) now+=unit
                 if(now.isEmpty()) chosen=null
                 mark();show()
             }.apply { tag="counting_units" }
-            ReferenceUi.lineSection(body,tr("Ngày ghi trên widget"),topDp=22f)
+            ReferenceUi.lineSection(body,tr("Ngày ghi trên widget"),topDp=20f)
             val day=Countdown.occurrence(event).date
             ReferenceUi.segments(body,DateStyle.entries.map { day.format(DateTimeFormatter.ofPattern(it.pattern,Lang.locale)) }+tr("Ẩn"),if(event.showDate) event.dateStyle.ordinal else DateStyle.entries.size,side=0f,bottom=0f) { i ->
                 draft=if(i<DateStyle.entries.size) draft.copy(showDate=true,dateStyle=DateStyle.entries[i]) else draft.copy(showDate=false)
@@ -127,7 +127,7 @@ internal object Sheets {
             }
             offers()
             if(dayOnly) {
-                ReferenceUi.lineSection(body,tr("Lúc"),topDp=18f)
+                ReferenceUi.lineSection(body,tr("Lúc"),topDp=16f)
                 val times=host()
                 fun hours() {
                     times.removeAllViews();val now=hour ?: ReminderPlanner.DAY_ALERT;val list=(ALERT_TIMES+now).distinct().sorted()
@@ -138,7 +138,7 @@ internal object Sheets {
                 }
                 hours()
             }
-            body.addView(android.widget.Space(context),LinearLayout.LayoutParams(1,dp(2f)));show()
+            body.addView(android.widget.Space(context),LinearLayout.LayoutParams(1,dp(4f)));show()
         }
     }
     private fun ownOffset(context:Context,dayOnly:Boolean,onDone:(Long)->Unit) {

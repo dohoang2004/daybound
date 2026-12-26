@@ -65,17 +65,17 @@ object ColorPicker {
             val words=ReferenceUi.text(context,sample.toString(),28f).apply { typeface=DawnArt.lightTypeface;letterSpacing=-.02f;fontFeatureSettings="tnum";maxLines=1 }
             val code=EditText(context).apply { tag="color_hex";setSingleLine();textSize=14f;background=null;setPadding(dp(8f),dp(8f),0,dp(8f));gravity=Gravity.END;contentDescription=tr("Mã màu") }
             val card=LinearLayout(context).apply {
-                tag="color_card";gravity=Gravity.BOTTOM;setPadding(dp(18f),dp(12f),dp(18f),dp(9f))
-                addView(words,LinearLayout.LayoutParams(0,-2,1f).apply { bottomMargin=dp(5f) });addView(code,LinearLayout.LayoutParams(-2,-2))
+                tag="color_card";gravity=Gravity.BOTTOM;setPadding(dp(16f),dp(12f),dp(16f),dp(8f))
+                addView(words,LinearLayout.LayoutParams(0,-2,1f).apply { bottomMargin=dp(4f) });addView(code,LinearLayout.LayoutParams(-2,-2))
             }
-            body.addView(card,LinearLayout.LayoutParams(-1,dp(104f)).apply { topMargin=dp(6f);bottomMargin=dp(12f) })
+            body.addView(card,LinearLayout.LayoutParams(-1,dp(104f)).apply { topMargin=dp(4f);bottomMargin=dp(12f) })
             val points=dots.mapIndexed { i,dot -> Dot(context,dot).apply { tag="color_dot_$i";contentDescription=name(i) } }
             points.chunked(8).forEach { line -> body.addView(LinearLayout(context).apply { line.forEach { addView(it,LinearLayout.LayoutParams(0,dp(43f),1f)) } },LinearLayout.LayoutParams(-1,-2)) }
             val hue=slider(context,359,tr("Sắc màu"),"color_hue");val tone=slider(context,100,tr("Đậm nhạt"),"color_tone")
             for(bar in listOf(hue,tone)) body.addView(bar,LinearLayout.LayoutParams(-1,dp(44f)))
             fun show() {
                 val now=look(color)
-                card.background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(now.start,now.end)).apply { cornerRadius=dp(26f).toFloat();setStroke(1,if(ReferenceUi.theme==AppTheme.LIGHT) 0x22000000 else 0x22FFFFFF) }
+                card.background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(now.start,now.end)).apply { cornerRadius=dp(ReferenceUi.R_CARD).toFloat();setStroke(1,if(ReferenceUi.theme==AppTheme.LIGHT) 0x22000000 else 0x22FFFFFF) }
                 words.setTextColor(now.ink);code.setTextColor(now.ink)
                 if(!typing) { typing=true;code.setText(hex(color));typing=false }
                 points.forEach { it.isSelected=it.color==(color or (0xFF shl 24)) }
@@ -111,7 +111,7 @@ object ColorPicker {
         val d=resources.displayMetrics.density
         tag=name;max=end;contentDescription=label;splitTrack=false;background=null
         progressDrawable=Groove(d);thumb=Knob(d);progressTintList=null as ColorStateList?;thumbTintList=null
-        val side=(14f*d).toInt();setPadding(side,0,side,0);thumbOffset=(13f*d).toInt()
+        val side=(16f*d).toInt();setPadding(side,0,side,0);thumbOffset=(13f*d).toInt()
     }
     /** A thin line of the colours it runs through. */
     private class Groove(private val d:Float):Drawable() {

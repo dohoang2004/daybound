@@ -67,5 +67,13 @@ class HomeSoonTest {
         assertNull(home().soon())
         context.getSharedPreferences("ngayden_v1",Context.MODE_PRIVATE).edit().remove("home_soon_hidden").commit();store.save(Event(0,"Ngày 4",LocalDate.now().plusDays(210)));assertNull(home().soon())
     }
-    @Test fun anEmptyHomeOffersThemToo() { val a=home();assertEquals(3,a.keys().size);a.picture("trong") }
+    @Test fun anEmptyHomeOffersStarterPicks() {
+        val a=home()
+        val root=a.window.decorView
+        assertNotNull(root.findViewWithTag<View>("home_empty_tet_am"))
+        assertNotNull(root.findViewWithTag<View>("home_empty_birthday"))
+        assertNotNull(root.findViewWithTag<View>("home_empty_trip"))
+        assertNull(a.soon())
+        a.picture("trong")
+    }
 }

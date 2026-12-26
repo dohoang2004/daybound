@@ -113,6 +113,49 @@ class OwnTasksTest {
         }
     }
 
+    /** c2-6: my tasks, then the scene of each day with what it needs right under it. */
+    @Test fun theTasksPageGoesDayByDay() {
+        val pill=own("Uống thuốc",today,done=true).copy(every=RepeatUnit.DAYS)
+        store.save(store.inbox().copy(checklist=listOf(pill,own("Uống thuốc",today.plusDays(1)).copy(every=RepeatUnit.DAYS),own("Gọi khách",today),own("Mua vé",today.plusDays(6)),own("Cũ rồi",today.minusDays(3),done=true))))
+        val trip=store.save(Event(0,"Đà Lạt",today.plusDays(12),checklist=listOf(StudyPlan.dated("Gói đồ",today.plusDays(11)),CheckItem("Đổi tiền",true))))
+        val cake=store.save(Event(0,"Sinh nhật mẹ",today.plusDays(19),checklist=listOf(CheckItem("Đặt bánh"))))
+        Robolectric.buildActivity(MainActivity::class.java,Intent(MainActivity.ACTION_TASKS)).setup().use { controller ->
+            settle();val page=openTab(controller.get());val all=views(page)
+            val order=all.mapNotNull { v -> (v.tag as? String)?.let { tag -> when {
+                tag in setOf("tasks_today","tasks_own") || tag.startsWith("tasks_event_") -> tag
+                tag.matches(Regex("task_\\d+")) -> (v as TextView).text.toString().substringBefore('\n')
+                else -> null } } }
+            assertEquals(listOf("tasks_today","Gọi khách","Uống thuốc","tasks_own","Mua vé","tasks_event_${trip.id}","Gói đồ","tasks_event_${cake.id}","Đặt bánh"),order)
+            val words=all.filterIsInstance<TextView>().map { it.text.toString() }
+            assertTrue("Còn 12 ngày · 1/2 việc" in words);assertTrue("Còn 19 ngày" in words)
+            assertTrue(words.none { it in setOf("DANH SÁCH","TRỄ HẠN","TUẦN NÀY","XA HƠN","HÔM NAY") })
+            assertFalse("The head already names the day",page.findViewWithTag<TextView>("task_3").text.contains("Đà Lạt"))
+            assertEquals("Each head carries its scene",2,all.count { it is SceneThumbView })
+            page.findViewWithTag<View>("tasks_event_${trip.id}").performClick();settle()
+            assertNotNull("The head opens the list of that day",sheet().findViewWithTag<View>("sheet_add"))
+        }
+    }
+
+    /** The sample day has no picture: the tabs must still end in the ground the home page stands on, not in black. */
+    @Test fun tabsWithoutAPictureShareTheGroundOfHome() {
+        store.events().forEach { store.delete(it.id) };val plain=store.save(Event(0,"Ngày đặc biệt",today.plusDays(14)))
+        assertFalse(SceneArt.hasPicture(context,plain))
+        Robolectric.buildActivity(MainActivity::class.java,Intent(MainActivity.ACTION_TASKS)).setup().use { controller ->
+            settle();val page=openTab(controller.get())
+            val ground=page.findViewWithTag<View>("tab_ground")
+            val drawn=android.graphics.Bitmap.createBitmap(ground.width,ground.height,android.graphics.Bitmap.Config.ARGB_8888).also { ground.draw(android.graphics.Canvas(it)) }
+            assertEquals(SceneArt.ground(ReferenceUi.theme==AppTheme.LIGHT),drawn.getPixel(4,ground.height-4))
+            assertEquals("The sky above stays visible",0,android.graphics.Color.alpha(drawn.getPixel(4,4)))
+        }
+    }
+
+    @Test fun anEmptyTasksPageSaysHowToStart() {
+        Robolectric.buildActivity(MainActivity::class.java,Intent(MainActivity.ACTION_TASKS)).setup().use { controller ->
+            settle();val page=openTab(controller.get())
+            assertNotNull(page.findViewWithTag<View>("line_note"));assertNull(page.findViewWithTag<View>("tasks_today"))
+        }
+    }
+
     @Test fun aTimedTaskRingsAtItsTimeAndCanBeDoneFromTheReminder() {
         val zone=ZoneId.systemDefault();val soon=today.plusDays(1)
         store.save(store.inbox().copy(checklist=listOf(own("Gọi khách",soon,LocalTime.of(7,0)),own("Đã làm",soon,LocalTime.of(6,0),done=true),own("Dọn bàn",soon))))

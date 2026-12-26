@@ -468,7 +468,7 @@ object EventShare {
             select(initial)
             ReferenceUi.section(body,tr("Định dạng"))
             ReferenceUi.segments(body,listOf(tr("Ảnh tĩnh · PNG"),tr("Ảnh động · GIF")),if(gif) 1 else 0,side=0f) { gif=it==1;store.setShareGif(gif);select(selected) }
-            val actions=ReferenceUi.group(body)
+            val actions=ReferenceUi.lineGroup(body)
             fun export(save:Boolean) {
                 close()
                 val moving=gif
@@ -497,8 +497,8 @@ object EventShare {
                     } else shareImage(activity,extension,event.title,::write)
                 }
             }
-            if(android.os.Build.VERSION.SDK_INT>=29) ReferenceUi.row(actions,tr("Lưu vào máy")) { export(true) }
-            ReferenceUi.row(actions,tr("Chia sẻ…")) { export(false) }
+            if(android.os.Build.VERSION.SDK_INT>=29) ReferenceUi.lineRow(actions,tr("Lưu vào máy"),chevron=false) { export(true) }
+            ReferenceUi.lineRow(actions,tr("Chia sẻ…"),chevron=false) { export(false) }
         }
     }
     fun show(activity:Activity,event:Event) {
@@ -523,9 +523,9 @@ object EventShare {
                         ReferenceUi.section(body,tr("Khổ ảnh"))
                         ReferenceUi.segments(body,ShareFormat.entries.map { it.label },ShareFormat.entries.indexOf(format),side=0f) { format=ShareFormat.entries[it];store.setShareFormat(format) }
                         ReferenceUi.section(body,tr("Kiểu ảnh"))
-                        val styleGroup=ReferenceUi.group(body)
+                        val styleGroup=ReferenceUi.lineGroup(body)
                         ShareStyle.entries.forEach { style ->
-                            ReferenceUi.row(styleGroup,style.label,if(style==selectedStyle) "✓" else "") {
+                            ReferenceUi.lineRow(styleGroup,style.label,if(style==selectedStyle) "✓" else "",chevron=false) {
                                 store.setShareStyle(style)
                                 store.setShareFormat(format)
                                 close()
@@ -539,7 +539,6 @@ object EventShare {
                                 }.onFailure { ReferenceUi.showMessage(activity,tr("Chưa chia sẻ được"),it.localizedMessage ?: tr("Vui lòng thử lại")) }
                             }.apply {
                                 tag="share_style_${style.name}"
-                                showChevron=false
                                 leadingPreview=ReferenceUi.shareStylePreview(activity,style,event)
                             }
                         }

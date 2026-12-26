@@ -36,8 +36,8 @@ import java.time.LocalDate
 class UserFeaturesUiTest {
     private val app get()=RuntimeEnvironment.getApplication()
     private fun views(root:View):List<View> = listOf(root)+if(root is ViewGroup) (0 until root.childCount).flatMap { views(root.getChildAt(it)) } else emptyList()
-    private fun rowText(view:View)=when(view) { is Button -> view.text.toString();is ReferenceRow -> view.text.toString();is LineRow -> if(view.value.isBlank()) view.title else "${view.title}\n${view.value}";else -> "" }
-    private fun button(root:View,prefix:String)=views(root).first { (it is Button || it is ReferenceRow || it is LineRow) && rowText(it).startsWith(prefix) }
+    private fun rowText(view:View)=when(view) { is Button -> view.text.toString();is LineRow -> if(view.value.isBlank()) view.title else "${view.title}\n${view.value}";else -> "" }
+    private fun button(root:View,prefix:String)=views(root).first { (it is Button || it is LineRow) && rowText(it).startsWith(prefix) }
     private fun settle() { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400)) }
     private fun latest():Dialog { settle();return ShadowDialog.getLatestDialog() }
     private fun dialogRoot()=latest().window!!.decorView
@@ -167,34 +167,25 @@ class UserFeaturesUiTest {
             button(root,"Cài đặt").performClick()
             settle();val settings=openTab(controller.get())
 
-            // Popup accent dots: Mặc định first (selected by default), then 6 colours; floating selectors for background & home style.
-            val look=views(openFold(settings,"settings_look"))
-            val accentDots=look.filter { it.tag?.toString()?.startsWith("accent_dot_")==true }
-            assertEquals(ReferenceUi.ACCENTS.size,accentDots.size)
-            assertTrue(accentDots[0].isSelected)
-            assertEquals(4,look.count { it.tag?.toString()?.startsWith("app_bg_")==true })
+            // Q-254: the light is three pills; the accent dots are cut (CAT-GIAM #2).
+            val pills=views(settings).filter { it.tag?.toString()?.startsWith("app_bg_")==true }
+            assertEquals(3,pills.size)
+            assertTrue(views(settings).none { it.tag?.toString()?.startsWith("accent_dot_")==true })
 
             // New widget background floating menu: preview tiles for pickable themes.
             button(root,"Widget").performClick();settle()
             button(openTab(controller.get()),"Nền widget mới").performClick();settle()
             val widgetMenu=ReferenceUi.lastMenu!!
-            val widgetThemeRows=views(widgetMenu.contentView).filterIsInstance<ReferenceRow>()
+            val widgetThemeRows=views(widgetMenu.contentView).filterIsInstance<LineRow>()
             assertEquals(PICKABLE_WIDGET_THEMES.size,widgetThemeRows.size)
             assertTrue(widgetThemeRows.all { views(it).filterIsInstance<ImageView>().isNotEmpty() })
             widgetMenu.dismiss();settle()
 
-            // More settings expands to reveal Home style floating menu & App icon grid sheet.
-            views(openFold(settings,"settings_look")).first { it.tag=="settings_home_style" }.performClick();settle()
-            val homeMenu=ReferenceUi.lastMenu!!
-            assertNotNull(views(homeMenu.contentView).firstOrNull { it.tag=="home_style_v7" })
-            assertNotNull(views(homeMenu.contentView).firstOrNull { it.tag=="home_style_calendar" })
-            assertNotNull(views(homeMenu.contentView).firstOrNull { it.tag=="home_style_dawn" })
-            assertNotNull(views(homeMenu.contentView).firstOrNull { it.tag=="home_style_magazine" })
-            assertNotNull(views(homeMenu.contentView).firstOrNull { it.tag=="home_style_dots" })
-            homeMenu.dismiss();settle()
+            // Home style option was removed; the about fold still offers the App icon grid sheet.
+            assertNull(views(settings).firstOrNull { it.tag=="settings_home_style" })
 
             // Q-63: ten icons in 3 columns; trying one keeps the grid open and moves the ring, "Xong" closes it.
-            views(openFold(settings,"settings_look")).first { it.tag=="settings_app_icon" }.performClick();settle()
+            views(openFold(settings,"settings_about")).first { it.tag=="settings_app_icon" }.performClick();settle()
             val iconSheet=ReferenceUi.lastMenu!!.contentView
             val tiles=AppAppearance.labels.indices.map { index -> views(iconSheet).first { it.tag=="app_icon_$index" } }
             assertTrue(tiles[0].isSelected)

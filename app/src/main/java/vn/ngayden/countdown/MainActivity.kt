@@ -34,6 +34,62 @@ class MainActivity:Screen() {
         const val ACTION_TASKS="vn.ngayden.countdown.TASKS"
         const val ACTION_ADD_TASK="vn.ngayden.countdown.ADD_TASK"
         const val ACTION_SEARCH_EVENTS="vn.ngayden.countdown.SEARCH_EVENTS"
+        private const val HERO_BOTTOM_DP=544f
+        private const val EMPTY_TOP_DP=440f
+
+        /** Formats the home hero count and subtitle ("ngày nữa · T4 06/01 tới CN 10/01") for [event]. */
+        internal fun homeHeroDisplay(event:Event,clock:Clock=Clock.systemDefaultZone()):Pair<String,String> {
+            val local=Countdown.eventClock(event,clock)
+            val occ=Countdown.occurrence(event,local)
+            val under=Countdown.under(event,local)
+            val today=LocalDate.now(local)
+            val timeLeft=posterTimeLeft(event,local,occ)
+            val days=if(occ.past && event.after==AfterPolicy.ZERO) 0L else kotlin.math.abs(Countdown.countedDays(event,local))
+
+            val (number,prefix)=when {
+                timeLeft!=null -> timeLeft.text to "${timeLeft.label} ${tr("còn lại")}"
+                occ.date==today -> (if(occ.past) tr("Đã qua") else Countdown.todayWord(event,local)) to ""
+                occ.past && event.after==AfterPolicy.ZERO -> "0" to tr("Đã đến hạn")
+                occ.past -> days.toString() to Countdown.caption(event,-days)
+                else -> days.toString() to Countdown.caption(event,days)
+            }
+
+            val datePart=when {
+                !event.showDate -> Countdown.shortRepeatLabel(event)
+                event.lasts>0 && under!=null -> {
+                    val last=Countdown.last(event,local)
+                    if(last>today) {
+                        if(under.first==1) tr("Ngày đầu, tới %s",Countdown.shortDate(last))
+                        else tr("Ngày thứ %s, tới %s",under.first,Countdown.shortDate(last))
+                    } else {
+                        "${Countdown.shortDate(Countdown.first(event,local))} ${tr("tới %s",Countdown.shortDate(last))}"
+                    }
+                }
+                event.lasts>0 -> {
+                    val first=Countdown.first(event,local)
+                    val last=Countdown.last(event,local)
+                    buildString {
+                        append(Countdown.shortDate(first))
+                        append(' ')
+                        append(tr("tới %s",Countdown.shortDate(last)))
+                        event.time?.let { append(" · ");append(it.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm",java.util.Locale.ROOT))) }
+                        val rep=Countdown.yearsLine(event,first) ?: Countdown.shortRepeatLabel(event)
+                        if(rep.isNotEmpty()) { append(" · ");append(rep) }
+                    }
+                }
+                occ.date==today && !occ.past && timeLeft!=null && event.time!=null -> {
+                    val time=event.time.format(java.time.format.DateTimeFormatter.ofPattern(if(Lang.english) "h:mm a" else "HH:mm",Lang.locale))
+                    val rep=Countdown.yearsLine(event,occ.date) ?: Countdown.shortRepeatLabel(event)
+                    listOf("${tr("Hôm nay")}, $time",rep).filter { it.isNotBlank() }.joinToString(" · ")
+                }
+                else -> Countdown.shortDate(event,local)
+            }
+
+            val badge=Countdown.checklistBadge(event,local)
+            val pinned=if(event.pinned && !occ.past) tr("đã ghim") else ""
+            val subtitle=listOf(prefix,datePart,badge,pinned).filter { it.isNotBlank() }.joinToString(" · ")
+            return number to subtitle
+        }
     }
     private lateinit var store:EventStore
     private var query=""
@@ -125,7 +181,7 @@ class MainActivity:Screen() {
                 intent.action==ACTION_ADD_TASK -> { tab=TabBar.TASKS;intent.action=null;window.decorView.post { if(!isDestroyed && !isFinishing) addTask() } }
                 intent.action==ACTION_ADD_EVENT -> { intent.action=null;editor() }
                 intent.action==ACTION_SEARCH_EVENTS -> { intent.action=null;pendingFocusSearch=true }
-                eventId!=0L -> if(!openTasks(eventId) && !openMoment(eventId)) editor(eventId,widgetIdFrom(intent))
+                eventId!=0L -> if(!openTasks(eventId) && !openMoment(eventId)) openDay(eventId,widgetIdFrom(intent))
                 isWidgetEventsIntent(intent) -> contextWidgetId=widgetIdFrom(intent)
                 !intent.getBooleanExtra("open_import_calendar",false) -> openMoment()
             }
@@ -173,7 +229,7 @@ class MainActivity:Screen() {
     }
     override fun onStart() {
         super.onStart()
-        activeV7Poster?.prepareArtwork()
+        activeV7Poster?.takeIf { it.visibility==View.VISIBLE }?.prepareArtwork()
     }
     override fun onPause() {
         unregisterCalendarObserver()
@@ -211,7 +267,7 @@ class MainActivity:Screen() {
             intent.action==ACTION_TASKS -> { intent.action=null;tab=TabBar.TASKS;showHome() }
             intent.action==ACTION_ADD_TASK -> { intent.action=null;tab=TabBar.TASKS;showHome();addTask() }
             intent.action==ACTION_SEARCH_EVENTS -> { intent.action=null;pendingFocusSearch=true;tab=TabBar.DAYS;showHome() }
-            eventId!=0L -> if(!openTasks(eventId,live=true) && !openMoment(eventId)) editor(eventId,widgetIdFrom(intent))
+            eventId!=0L -> if(!openTasks(eventId,live=true) && !openMoment(eventId)) openDay(eventId,widgetIdFrom(intent))
             isWidgetEventsIntent(intent) -> { contextWidgetId=widgetIdFrom(intent);tab=TabBar.DAYS;showHome() }
             intent.action==Intent.ACTION_MAIN -> openMoment()
         }
@@ -233,6 +289,10 @@ class MainActivity:Screen() {
         ReferenceUi.Action(tr("Thêm sự kiện"),icon=R.drawable.ic_line_plus) { editor() })) }
     private fun quickAdd() { launchingChild=true;startActivity(Intent(this,QuickAddActivity::class.java)) }
     private fun pickIcsFile() { startActivityForResult(IcsImport.openDocumentIntent(),63) }
+    private fun openDay(id:Long,widgetId:Int=AppWidgetManager.INVALID_APPWIDGET_ID) {
+        ReferenceUi.hideKeyboard(this);openRow?.close()
+        startActivity(DayActivity.intent(this,id,widgetId),android.app.ActivityOptions.makeCustomAnimation(this,android.R.anim.fade_in,android.R.anim.fade_out).toBundle())
+    }
     private fun editor(id:Long=0,widgetId:Int=AppWidgetManager.INVALID_APPWIDGET_ID) {
         ReferenceUi.hideKeyboard(this);openRow?.close()
         val launch=Intent(this,EventEditorActivity::class.java).putExtra("event_id",id)
@@ -244,44 +304,23 @@ class MainActivity:Screen() {
     private fun showHome() {
         activeV7Poster?.releaseArtwork();activeV7Poster=null
         noteScroll()
-        val homeStyle=store.homeStyle()
         settingsWidgetTheme=store.defaultWidgetTheme()
-        val isV7=homeStyle==HomeStyle.V7
-        val isDawn=homeStyle==HomeStyle.DAWN
-        val isMagazine=homeStyle==HomeStyle.MAGAZINE
-        val isDots=homeStyle==HomeStyle.DOTS
         val isLight=ReferenceUi.theme==AppTheme.LIGHT
-        val magLightPaper=isMagazine && isLight
-        val screenBg=when {
-            isV7 -> if(isLight) 0xFFF4F0E8.toInt() else if(ReferenceUi.rain) ReferenceUi.BACKGROUND else 0xFF060608.toInt()
-            magLightPaper -> ReferenceUi.MAGAZINE_PAPER
-            isLight -> bg
-            else -> Color.TRANSPARENT
-        }
-        window.decorView.background=when {
-            magLightPaper -> android.graphics.drawable.ColorDrawable(ReferenceUi.MAGAZINE_PAPER)
-            isV7 -> android.graphics.drawable.ColorDrawable(screenBg)
-            else -> ReferenceUi.windowBackground()
-        }
+        val ground=SceneArt.ground(isLight)
+        val pageInk=if(isLight) 0xFF1B1A22.toInt() else 0xFFF2F0EC.toInt()
+        val pageMuted=if(isLight) 0xFF575144.toInt() else 0xFFBCBAC6.toInt()
+        window.decorView.background=android.graphics.drawable.ColorDrawable(ground)
         // Every page reaches behind the clock and the gesture bar; what must stay clear of them is inset below.
         if(Build.VERSION.SDK_INT>=30) window.setDecorFitsSystemWindows(false)
         if(Build.VERSION.SDK_INT>=29) window.isNavigationBarContrastEnforced=false
-        ReferenceUi.applySystemBars(window,light=isLight && !isV7,barColor=Color.TRANSPARENT)
-        val circleBg=if(isV7) 0x2E000000 else if(magLightPaper) Color.WHITE else ReferenceUi.CONTROL
-        val circleBorder=when {
-            isV7 -> Color.TRANSPARENT
-            magLightPaper -> ReferenceUi.MAGAZINE_RULE
-            ReferenceUi.theme==AppTheme.DAWN -> DawnArt.CARD_STROKE
-            isLight -> ReferenceUi.SEPARATOR
-            else -> Color.argb(28,255,255,255)
-        }
-        val gearTint=if(isV7) Color.WHITE else if(magLightPaper) ReferenceUi.MAGAZINE_INK else ReferenceUi.TEXT
-        val container=FrameLayout(this).apply { setBackgroundColor(screenBg) }
+        ReferenceUi.applySystemBars(window,light=isLight,barColor=Color.TRANSPARENT)
+
+        val circleBg=if(isLight) 0xA6FFFAF0.toInt() else 0x730A0F24
+        val circleBorder=if(isLight) 0x1C1B1A22 else 0x30FFFFFF
+        val container=FrameLayout(this).apply { setBackgroundColor(ground) }
         container.setOnClickListener { openRow?.close();ReferenceUi.hideKeyboard(this) }
-        val root=LinearLayout(this).apply {
-            orientation=LinearLayout.VERTICAL
-            setBackgroundColor(screenBg)
-            if(!isV7) setPadding(dp(16),dp(12),dp(16),0)
+        val root=FrameLayout(this).apply {
+            setBackgroundColor(ground)
             tag="home_focus_sink"
             isFocusableInTouchMode=true
         }
@@ -290,30 +329,62 @@ class MainActivity:Screen() {
         val tabPages=arrayOfNulls<View>(TabBar.SIZE).also { it[TabBar.DAYS]=root }
         val dock=FrameLayout(this)
         var edgeTop=0;var edgeBottom=0
-        fun clearOfDock(page:View?) { if(page is FrameLayout) ReferenceUi.pageInsets(page,edgeTop,edgeBottom+dp(TabBar.HEIGHT.toInt()-4)) }
-        val scrollBody=StatusFadeLayout(this).apply { orientation=LinearLayout.VERTICAL }
-        lateinit var scroll:ScrollView
-        if(Build.VERSION.SDK_INT>=30) container.setOnApplyWindowInsetsListener { v,insets ->
-            val bars=insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-            val keyboard=insets.getInsets(WindowInsets.Type.ime()).bottom
-            v.setPadding(bars.left,0,bars.right,keyboard)
-            edgeTop=bars.top;edgeBottom=if(keyboard>0) 0 else bars.bottom
-            if(isV7) { scrollBody.inset=edgeTop;scrollBody.setPadding(dp(16),edgeTop+dp(12),dp(16),0) } else root.setPadding(dp(16),edgeTop+dp(12),dp(16),0)
-            scroll.setPadding(0,0,0,edgeBottom+dp(TabBar.HEIGHT.toInt()+24))
-            (dock.layoutParams as FrameLayout.LayoutParams).let { if(it.bottomMargin!=edgeBottom+dp(10)) { it.bottomMargin=edgeBottom+dp(10);dock.layoutParams=it } }
-            tabPages.forEach(::clearOfDock)
-            insets
-        } else container.fitsSystemWindows=true
+        fun clearOfDock(page:View?) { if(page!==root && page is FrameLayout) ReferenceUi.pageInsets(page,edgeTop,edgeBottom+dp(TabBar.HEIGHT.toInt()-4)) }
 
-        val actionSize=dp(if(isV7) 40 else 44)
-        val top=LinearLayout(this).apply { gravity=Gravity.CENTER_VERTICAL }
-        val menuButton=CircleAction(this,"•••",circleBg,gearTint,circleBorder).apply {
-            text="Menu";setOnClickListener {
+        val scrollContent=FrameLayout(this).apply { setBackgroundColor(ground) }
+        val poster=V7PosterView(this@MainActivity,isLight).apply { tag="v7_poster";visibility=View.GONE }
+        activeV7Poster=poster
+        scrollContent.addView(poster,FrameLayout.LayoutParams(-1,-2))
+        val sceneView=SceneView(this@MainActivity,isLight,offsetDp=-46f,fadeStartDp=290f,fadeEndDp=590f).apply { tag="home_scene" }
+        val sceneHeightPx=maxOf(resources.displayMetrics.heightPixels,dp(768))
+        scrollContent.addView(sceneView,FrameLayout.LayoutParams(-1,sceneHeightPx))
+        if(ReferenceUi.rain) scrollContent.addView(RainView(this@MainActivity),FrameLayout.LayoutParams(-1,-1))
+
+        val scrollBody=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            clipChildren=false;clipToPadding=false
+            setPadding(dp(20),0,dp(20),0)
+        }
+        val searchTopSpacer=View(this).apply {
+            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            visibility=View.GONE
+        }
+        scrollBody.addView(searchTopSpacer,LinearLayout.LayoutParams(-1,dp(64)))
+        val list=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;clipToOutline=false;clipChildren=false;clipToPadding=false }
+        scrollBody.addView(list,LinearLayout.LayoutParams(-1,-2))
+        scrollContent.addView(scrollBody,FrameLayout.LayoutParams(-1,-2))
+
+        val scroll=ScrollView(this).apply {
+            isVerticalScrollBarEnabled=false
+            isFillViewport=true
+            overScrollMode=View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            clipToPadding=false
+            setBackgroundColor(ground)
+            setPadding(0,0,0,dp(TabBar.HEIGHT.toInt()+24))
+            addView(scrollContent,FrameLayout.LayoutParams(-1,-2))
+        }
+        root.addView(scroll,FrameLayout.LayoutParams(-1,-1))
+
+        val topBar=LinearLayout(this).apply {
+            tag="home_top_bar"
+            orientation=LinearLayout.HORIZONTAL
+            gravity=Gravity.CENTER_VERTICAL
+            setPadding(dp(16),dp(12),dp(16),dp(8))
+        }
+        val actionSize=dp(48)
+        val searchButton=CircleAction(this,"⌕",circleBg,pageInk,circleBorder).apply {
+            tag="home_search_open"
+            text=tr("Tìm sự kiện")
+            contentDescription=tr("Tìm sự kiện")
+        }
+        val menuButton=CircleAction(this,"•••",circleBg,pageInk,circleBorder).apply {
+            tag="home_menu"
+            text="Menu"
+            contentDescription=tr("Tuỳ chọn")
+            setOnClickListener {
                 ReferenceUi.press(this)
                 ReferenceUi.hideKeyboard(this@MainActivity);openRow?.close()
                 ReferenceUi.menu(this@MainActivity,this,listOf(
-                    ReferenceUi.Action(tr("Theo ngày")+if(!store.sortByName()) "\n✓" else "") { store.setSortByName(false);showHome() },
-                    ReferenceUi.Action(tr("Theo tên")+if(store.sortByName()) "\n✓" else "") { store.setSortByName(true);showHome() },
                     ReferenceUi.Action(tr("Xem theo tháng")) { showMonth() },
                     ReferenceUi.Action(tr("Nhìn lại")) { showLookBack() },
                     ReferenceUi.Action(tr("Lưu trữ")) { showArchive() },
@@ -321,102 +392,39 @@ class MainActivity:Screen() {
                 ))
             }
         }
-        val searchButton=CircleAction(this,"⌕",circleBg,gearTint,circleBorder).apply { tag="home_search_open";text=tr("Tìm sự kiện") }
-        if(!isV7) top.addView(View(this).apply { contentDescription=tr("Daybound") },LinearLayout.LayoutParams(0,1,1f))
-        top.addView(searchButton,LinearLayout.LayoutParams(actionSize,actionSize))
-        top.addView(menuButton,LinearLayout.LayoutParams(actionSize,actionSize).apply { marginStart=dp(8) })
-        if(!isV7) { root.addView(top);root.space(18) }
-        val headerRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL;gravity=Gravity.BOTTOM;setPadding(dp(6),0,dp(6),0) }
-        val titleColor=if(magLightPaper) ReferenceUi.MAGAZINE_INK else ReferenceUi.TEXT
-        val dateColor=if(magLightPaper) ReferenceUi.MAGAZINE_MUTED else ReferenceUi.MUTED
-        val headerTitle=text(tr("Sự kiện"),32f,titleColor,bold=true).apply {
-            if(isMagazine) typeface=ReferenceUi.SERIF_BOLD
-            maxLines=1;ellipsize=TextUtils.TruncateAt.END
-        }
-        val headerDate=text(Countdown.todayHeaderDate(),12f,dateColor).apply {
-            if(isMagazine) { isAllCaps=true;letterSpacing=0.10f }
-            maxLines=1;setPadding(dp(8),0,0,dp(4))
-        }
-        if(isV7) {
-            headerTitle.setTextColor(Color.WHITE)
-            headerTitle.setShadowLayer(dp(12).toFloat(),0f,dp(1).toFloat(),0x40000000)
-            top.addView(headerTitle,0,LinearLayout.LayoutParams(0,-2,1f))
-        } else {
-            headerRow.addView(headerTitle,LinearLayout.LayoutParams(0,-2,1f))
-            headerRow.addView(headerDate,LinearLayout.LayoutParams(-2,-2))
-            root.addView(headerRow);root.space(if(isMagazine) 10 else 14)
-        }
+        topBar.addView(View(this).apply { importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO },LinearLayout.LayoutParams(0,1,1f))
+        topBar.addView(searchButton,LinearLayout.LayoutParams(actionSize,actionSize))
+        topBar.addView(menuButton,LinearLayout.LayoutParams(actionSize,actionSize).apply { marginStart=dp(8) })
+        root.addView(topBar,FrameLayout.LayoutParams(-1,-2,Gravity.TOP))
 
-        scroll=ScrollView(this).apply { isVerticalScrollBarEnabled=false;overScrollMode=View.OVER_SCROLL_IF_CONTENT_SCROLLS;clipToPadding=false;setPadding(0,0,0,dp(TabBar.HEIGHT.toInt()+24)) }
-        if(isV7) {
-            scrollBody.setPadding(dp(16),dp(12),dp(16),0)
-            for(i in 0 until top.childCount) {
-                val action=top.getChildAt(i)
-                if(action is CircleAction) { LiquidGlass.apply(action,20f,0x22FFFFFF,0x59101014);LiquidGlass.touch(action) }
-            }
-            scrollBody.addView(top,LinearLayout.LayoutParams(-1,-2).apply {
-                marginStart=dp(4);marginEnd=dp(4);bottomMargin=dp(18)
-            })
-        }
-        if(contextWidgetId!=AppWidgetManager.INVALID_APPWIDGET_ID) {
-            val wid=contextWidgetId
-            val banner=ReferenceUi.group(scrollBody)
-            ReferenceUi.row(banner,tr("Cài đặt widget này"),icon="⚙",color=accent) {
-                startActivity(Intent(this,WidgetConfigureActivity::class.java)
-                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,wid))
-            }.apply { tag="widget_settings_banner" }
-        }
-        val list=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;clipToOutline=false;clipChildren=false;clipToPadding=false }
-        scrollBody.addView(list,LinearLayout.LayoutParams(-1,-2))
-        val content=if(isV7) FrameLayout(this).apply {
-            val poster=V7PosterView(this@MainActivity,isLight).apply { tag="v7_poster" }
-            activeV7Poster=poster
-            addView(poster,FrameLayout.LayoutParams(-1,-2))
-            if(ReferenceUi.rain) addView(RainView(this@MainActivity),FrameLayout.LayoutParams(-1,-1))
-            addView(scrollBody,FrameLayout.LayoutParams(-1,-2))
-        } else scrollBody
-        scroll.addView(content,FrameLayout.LayoutParams(-1,-2))
-        if(isV7) {
-            var darkIcons=false
-            scroll.setOnScrollChangeListener { _,_,y,_,_ ->
-                scrollBody.offset=y
-                // By day the sky under the clock ends in cream: switch its icons to dark there.
-                val dark=isLight && y>(activeV7Poster?.height ?: 0)*.55f
-                if(dark!=darkIcons) { darkIcons=dark;ReferenceUi.applySystemBars(window,light=dark,barColor=Color.TRANSPARENT) }
-            }
-        }
-        root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+        if(Build.VERSION.SDK_INT>=30) container.setOnApplyWindowInsetsListener { v,insets ->
+            val bars=insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            val keyboard=insets.getInsets(WindowInsets.Type.ime()).bottom
+            v.setPadding(bars.left,0,bars.right,keyboard)
+            edgeTop=bars.top;edgeBottom=if(keyboard>0) 0 else bars.bottom
+            topBar.setPadding(dp(16),edgeTop+dp(12),dp(16),dp(8))
+            searchTopSpacer.layoutParams=(searchTopSpacer.layoutParams as LinearLayout.LayoutParams).apply { height=edgeTop+dp(64) }
+            scroll.setPadding(0,0,0,edgeBottom+dp(TabBar.HEIGHT.toInt()+24))
+            (dock.layoutParams as FrameLayout.LayoutParams).let { if(it.bottomMargin!=edgeBottom+dp(8)) { it.bottomMargin=edgeBottom+dp(8);dock.layoutParams=it } }
+            tabPages.forEach(::clearOfDock)
+            insets
+        } else container.fitsSystemWindows=true
 
         val searchPill=LinearLayout(this).apply {
+            tag="home_search_glass"
             orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
             background=GradientDrawable().apply {
-                setColor(when {
-                    isLight || magLightPaper -> Color.WHITE
-                    isV7 -> ReferenceUi.CONTROL
-                    else -> Color.TRANSPARENT
-                })
-                cornerRadius=dp(24).toFloat()
-                setStroke(dp(1),when {
-                    magLightPaper -> ReferenceUi.MAGAZINE_INK
-                    isV7 || isDawn -> ReferenceUi.SEPARATOR
-                    isLight -> circleBorder
-                    else -> Color.rgb(58,58,60)
-                })
+                setColor(if(isLight) Color.WHITE else ReferenceUi.CONTROL)
+                cornerRadius=ReferenceUi.dp(this@MainActivity,ReferenceUi.ROUND).toFloat()
+                setStroke(dp(1),ReferenceUi.SEPARATOR)
             }
-            setPadding(dp(if(isV7) 18 else 16),0,dp(14),0)
+            setPadding(dp(16),0,dp(12),0)
         }
-        if(isV7) {
-            searchPill.tag="home_search_glass"
-            LiquidGlass.apply(searchPill,24f,if(isLight) 0xC8FFFFFF.toInt() else 0xC82A2B36.toInt(),if(isLight) Color.WHITE else ReferenceUi.CONTROL,pages)
-        }
-        searchPill.addView(SearchGlyphView(this,when {
-            isDawn -> ReferenceUi.MUTED
-            magLightPaper -> ReferenceUi.MAGAZINE_MUTED
-            else -> ReferenceUi.MUTED
-        }),LinearLayout.LayoutParams(dp(18),dp(18)).apply { marginEnd=dp(10) })
+        LiquidGlass.apply(searchPill,24f,if(isLight) 0xC8FFFFFF.toInt() else 0xC82A2B36.toInt(),if(isLight) Color.WHITE else ReferenceUi.CONTROL,pages)
+        searchPill.addView(SearchGlyphView(this,ReferenceUi.MUTED),LinearLayout.LayoutParams(dp(18),dp(18)).apply { marginEnd=dp(8) })
         val search=field(query,tr("Tìm sự kiện")).apply { tag="home_search_input";background=null;setPadding(0,0,0,0);textSize=14f;imeOptions=EditorInfo.IME_ACTION_SEARCH }
         searchPill.addView(search,LinearLayout.LayoutParams(0,-1,1f))
-        if(isV7) LiquidGlass.touch(searchPill,search)
+        LiquidGlass.touch(searchPill,search)
         searchPill.setOnClickListener {
             search.requestFocus()
             getSystemService(android.view.inputmethod.InputMethodManager::class.java)
@@ -429,7 +437,7 @@ class MainActivity:Screen() {
         val closeButton=CircleAction(this,"×",Color.TRANSPARENT,if(isLight) ReferenceUi.TEXT else Color.WHITE,0).apply { tag="home_search_close";text=tr("Đóng tìm kiếm") }
         LiquidGlass.apply(closeButton,24f,if(isLight) 0xC8FFFFFF.toInt() else 0xC82A2B36.toInt(),if(isLight) Color.WHITE else ReferenceUi.CONTROL,pages)
         LiquidGlass.touch(closeButton)
-        searchRow.addView(closeButton,LinearLayout.LayoutParams(dp(48),dp(48)).apply { marginStart=dp(10) })
+        searchRow.addView(closeButton,LinearLayout.LayoutParams(dp(48),dp(48)).apply { marginStart=dp(8) })
 
         val barRow=LinearLayout(this)
         val tabs=TabBar(this,pages,isLight) { index -> barRow.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);showTab(index,true) }
@@ -437,12 +445,13 @@ class MainActivity:Screen() {
         val addBtn=CircleAction(this,"+",Color.TRANSPARENT,ReferenceUi.ON_ACCENT,0).apply {
             setOnClickListener { when(tab) { TabBar.TASKS -> addTask();TabBar.WIDGETS -> pinWidget();else -> addChooser(it) } }
         }
-        LiquidGlass.apply(addBtn,TabBar.HEIGHT/2,(ReferenceUi.ACCENT and 0xFFFFFF) or 0xD9000000.toInt(),ReferenceUi.ACCENT,pages)
+        // Accent circle is nearly opaque: skip live pages.draw() backdrop pass to save a full GPU blur every frame.
+        LiquidGlass.apply(addBtn,TabBar.HEIGHT/2,(ReferenceUi.ACCENT and 0xFFFFFF) or 0xD9000000.toInt(),ReferenceUi.ACCENT)
         LiquidGlass.touch(addBtn)
-        barRow.addView(addBtn,LinearLayout.LayoutParams(dp(TabBar.HEIGHT.toInt()),-1).apply { marginStart=dp(10) })
+        barRow.addView(addBtn,LinearLayout.LayoutParams(dp(TabBar.HEIGHT.toInt()),-1).apply { marginStart=dp(8) })
         dock.addView(barRow,FrameLayout.LayoutParams(-1,dp(TabBar.HEIGHT.toInt())))
         dock.addView(searchRow,FrameLayout.LayoutParams(-1,-2,Gravity.CENTER_VERTICAL))
-        container.addView(dock,FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM).apply { setMargins(dp(16),0,dp(16),dp(10)) })
+        container.addView(dock,FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM).apply { setMargins(dp(16),0,dp(16),dp(8)) })
 
         /** The search field takes the place of the bar while it is in use. */
         fun search(open:Boolean,animate:Boolean=true) {
@@ -500,13 +509,32 @@ class MainActivity:Screen() {
             },250)
         } else root.requestFocus()
 
+        var savedAll=emptyList<Event>()
         var sorted=emptyList<Event>()
-        var filterV7:((List<Event>)->Unit)?=null
+        var filterHome:((List<Event>)->Unit)?=null
         var tasks:List<StudyPlan.Task>?=null // read once for a search, not at every letter
         fun taskHits()=if(query.isBlank()) emptyList() else (tasks ?: StudyPlan.all(listOf(store.inbox())+openEvents()).also { tasks=it }).filter { Lang.finds(it.name,query) || Lang.finds(it.item.note,query) }
-        /** What stands below the list, always last: the tasks a search finds (Q-232), or the next days of the year under a short list (Q-231). */
-        fun soon(again:()->Unit) {
-            for(name in listOf("home_soon","home_task_hits")) list.findViewWithTag<View>(name)?.let(list::removeView)
+        /** Footer entries under the list: task search hits, LookBack entry (when past days exist), and HomeSoon picks (when 1..3 events). */
+        fun footer(again:()->Unit) {
+            for(name in listOf("home_soon","home_task_hits","home_lookback_entry","home_widget_banner_group")) {
+                list.findViewWithTag<View>(name)?.let(list::removeView)
+            }
+            if(contextWidgetId!=AppWidgetManager.INVALID_APPWIDGET_ID) {
+                val wid=contextWidgetId
+                val banner=ReferenceUi.lineGroup(list).apply {
+                    tag="home_widget_banner_group"
+                    (layoutParams as LinearLayout.LayoutParams).topMargin=dp(16)
+                }
+                ReferenceUi.lineRow(banner,tr("Cài đặt widget này"),icon=R.drawable.ic_line_sliders,titleColor=accent) {
+                    startActivity(Intent(this,WidgetConfigureActivity::class.java)
+                        .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,wid))
+                }.apply { tag="widget_settings_banner" }
+                // Place right under the hero card when it exists so the banner is easy to reach.
+                if(list.getChildAt(0)?.tag=="home_hero_card") {
+                    list.removeView(banner)
+                    list.addView(banner,1)
+                }
+            }
             val hits=taskHits()
             if(hits.isNotEmpty()) list.addView(LinearLayout(this).apply {
                 tag="home_task_hits";orientation=LinearLayout.VERTICAL
@@ -518,11 +546,35 @@ class MainActivity:Screen() {
                     }
                 }
             },LinearLayout.LayoutParams(-1,-2))
-            val picks=if(query.isNotEmpty() || store.soonHidden()) emptyList() else HomeSoon.picks(sorted)
+            if(query.isBlank() && sorted.isNotEmpty()) {
+                val lookBackDays=LookBack.days(savedAll)
+                val hasPast=lookBackDays.isNotEmpty() || sorted.any { Countdown.occurrence(it).past }
+                if(hasPast) {
+                    val sub=if(lookBackDays.isNotEmpty()) "${lookBackDays.size} ${tr("ngày đã tới",lookBackDays.size)}" else tr("Ngày nào đã tới cũng thành một con tem")
+                    list.addView(LinearLayout(this).apply {
+                        tag="home_lookback_entry"
+                        orientation=LinearLayout.HORIZONTAL
+                        gravity=Gravity.CENTER_VERTICAL
+                        minimumHeight=dp(56)
+                        setPadding(0,dp(16),0,dp(16))
+                        isClickable=true;isFocusable=true
+                        contentDescription="${tr("Nhìn lại")}, $sub"
+                        val labels=LinearLayout(this@MainActivity).apply { orientation=LinearLayout.VERTICAL }
+                        labels.addView(text(tr("Nhìn lại"),16f,pageInk).apply {
+                            typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
+                        })
+                        labels.addView(text(sub,14f,pageMuted),LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(4) })
+                        addView(labels,LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(8) })
+                        addView(ChevronView(this@MainActivity,pageMuted),LinearLayout.LayoutParams(dp(8),dp(13)))
+                        setOnClickListener { ReferenceUi.press(this);showLookBack() }
+                    },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(12) })
+                }
+            }
+            val picks=if(query.isNotEmpty() || sorted.isEmpty() || store.soonHidden()) emptyList() else HomeSoon.picks(sorted)
             if(picks.isEmpty()) return
             fun event(pick:QuickPick)=QuickPicks.applyTo(store.newEvent(),pick)
             var adding=false
-            list.addView(HomeSoon.view(this,picks,if(isV7 && sorted.size>1) 30f else 6f,
+            list.addView(HomeSoon.view(this,picks,0f,
                 hide={ store.hideSoon();list.findViewWithTag<View>("home_soon")?.let { ReferenceUi.collapse(it,again) } },
                 open={ launchingChild=true;startActivity(Intent(this,EventEditorActivity::class.java).putExtra("prefill_event",EventCodec.encode(event(it)).toString())) }) { pick,face ->
                     if(adding) return@view
@@ -534,38 +586,74 @@ class MainActivity:Screen() {
                     list.postDelayed({ if(!isDestroyed && !isFinishing) ReferenceUi.melt(this,again) },if(ReferenceUi.duration()==0L) 0L else 220L)
                 },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(16) })
         }
+        fun bindBackdropForHero(hero:Event?) {
+            val isSearching=query.isNotBlank()
+            if(isSearching) {
+                poster.visibility=View.GONE
+                sceneView.visibility=View.GONE
+                searchTopSpacer.visibility=View.VISIBLE
+                return
+            }
+            searchTopSpacer.visibility=View.GONE
+            if(hero==null) {
+                poster.visibility=View.VISIBLE
+                poster.prepareArtwork()
+                sceneView.visibility=View.VISIBLE
+                sceneView.fadeStartDp=330f
+                sceneView.fadeEndDp=600f
+                sceneView.setBitmap(null,isLight)
+                sceneView.drawGroundWhenEmpty=false
+                return
+            }
+            sceneView.visibility=View.VISIBLE
+            sceneView.offsetDp=SceneArt.homeOffsetDp(this,hero)
+            sceneView.fadeStartDp=290f
+            sceneView.fadeEndDp=590f
+            val hasPic=SceneArt.hasPicture(this,hero)
+            if(hasPic) {
+                poster.visibility=View.GONE
+                poster.releaseArtwork()
+                sceneView.bind(hero,isLight)
+            } else {
+                poster.visibility=View.VISIBLE
+                poster.prepareArtwork()
+                sceneView.setBitmap(null,isLight)
+                sceneView.drawGroundWhenEmpty=false
+            }
+        }
+        val made=IntArray(TabBar.SIZE) { -1 } // App.changes when the page was made
+        var tasksDueChanges=-1;var tasksDue=false
         fun populate(reload:Boolean=false) {
             openRow?.close(false);openRow=null
             if(reload) {
+                made[TabBar.DAYS]=App.changes
                 val saved=store.events()
+                savedAll=saved
                 val all=saved.filterNot(store::isArchived)
                 settingsSample=all.firstOrNull() ?: saved.firstOrNull()
-                sorted=if(store.sortByName()) all.sortedBy { it.title.lowercase(java.util.Locale.ROOT) } else Countdown.sorted(all).let { list ->
+                // CAT-GIAM #27: the home and the archive always count by date; a day that should stand first is pinned.
+                sorted=Countdown.sorted(all).let { list ->
                     list.firstOrNull(::isPinned)?.let { first -> listOf(first)+(list-first) } ?: list
                 }
-                filterV7=null;tasks=null
+                filterHome=null;tasks=null
             }
+            searchButton.visibility=if(sorted.isEmpty() && !searching) View.GONE else View.VISIBLE
             val events=if(query.isEmpty()) sorted else sorted.filter {
                 listOf(it.title,it.notes,it.location).any { field -> Lang.finds(field,query) }
             }
-            if(isV7 && events.isNotEmpty() && filterV7!=null) {
-                if(list.getChildAt(0)?.tag !in setOf("v7_hero_card","v7_upcoming_list")) list.removeAllViews()
-                filterV7!!(events)
-                soon { populate(reload=true) }
+            if(events.isNotEmpty() && filterHome!=null) {
+                if(list.getChildAt(0)?.tag !in setOf("home_hero_card","home_upcoming_list")) list.removeAllViews()
+                bindBackdropForHero(if(query.isBlank()) events.first() else null)
+                filterHome!!(events)
+                footer { populate(reload=true) }
                 return
             }
             list.removeAllViews()
-            activeV7Poster?.apply {
-                setOnClickListener(null);setOnLongClickListener(null)
-                isClickable=false;isLongClickable=false
-            }
             if(events.isEmpty()) {
-                // While searching the keyboard covers the lower half, so answers go right under the title.
-                if(isV7) list.space(if(query.isBlank()) 310 else 6)
-                list.foreground=null
+                bindBackdropForHero(null)
                 val quick=if(query.isNotBlank()) QuickAdd.parse(query,now=java.time.LocalTime.now()) else null
                 if(quick!=null) {
-                    val quickGroup=ReferenceUi.lineGroup(list).apply { (layoutParams as LinearLayout.LayoutParams).topMargin=dp(6) }
+                    val quickGroup=ReferenceUi.lineGroup(list).apply { (layoutParams as LinearLayout.LayoutParams).topMargin=dp(4) }
                     ReferenceUi.lineRow(quickGroup,QuickAdd.suggestionLabel(quick),"",R.drawable.ic_line_cal,chevron=true,titleColor=accent) {
                         ReferenceUi.hideKeyboard(this)
                         val prefill=EventCodec.encode(quick).toString()
@@ -574,53 +662,16 @@ class MainActivity:Screen() {
                         startActivity(Intent(this,EventEditorActivity::class.java).putExtra("prefill_event",prefill))
                     }.apply { tag="home_quick_add_row" }
                 } else if(query.isNotBlank()) {
-                    if(taskHits().isEmpty()) ReferenceUi.lineGroup(list).addView(text(tr("Không có sự kiện nào khớp."),14f,muted).apply { tag="home_no_match";setPadding(dp(18),dp(16),dp(18),dp(16)) })
-                } else if(isDawn) {
-                    val empty=LinearLayout(this).apply {
-                        orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_HORIZONTAL
-                        setPadding(dp(20),dp(48),dp(20),dp(36))
-                    }
-                    empty.addView(DawnArt.PostmarkView(this,if(isLight) ReferenceUi.MUTED else DawnArt.STAR_CREAM),LinearLayout.LayoutParams(dp(240),dp(156)))
-                    empty.addView(text(tr("Chưa có sự kiện. Chạm + để thêm."),14f,muted).apply {
-                        gravity=Gravity.CENTER;setPadding(0,dp(18),0,0)
-                    })
-                    list.addView(empty,LinearLayout.LayoutParams(-1,-2))
+                    if(taskHits().isEmpty()) ReferenceUi.lineGroup(list).addView(text(tr("Không có sự kiện nào khớp."),14f,pageMuted).apply { tag="home_no_match";setPadding(dp(16),dp(16),dp(16),dp(16)) })
                 } else {
-                    list.addView(text(tr("Chưa có sự kiện. Chạm + để thêm."),14f,muted).apply { setPadding(dp(if(isV7) 6 else 20),dp(22),dp(20),dp(22)) })
+                    list.addView(emptyHomeBlock(isLight,pageInk,pageMuted) { populate(reload=true) },LinearLayout.LayoutParams(-1,-2))
                 }
-            } else if(isV7) {
-                list.foreground=null
-                val applyFilter=filterV7 ?: populateV7(list,sorted,isLight) { populate(reload=true) }.also { filterV7=it }
-                applyFilter(events)
-            } else if(isDawn) {
-                list.foreground=null
-                populateDawnHome(list,events) { populate(reload=true) }
-            } else if(isMagazine) {
-                list.foreground=null
-                populateMagazineHome(list,events,magLightPaper) { populate(reload=true) }
-            } else if(isDots) {
-                list.foreground=null
-                populateDotsHome(list,events,isLight) { populate(reload=true) }
             } else {
-                list.foreground=null
-                val hero=events.first()
-                val heroCard=CalendarSheetCard(this,hero,compact=false).apply {
-                    tag="calendar_hero_card";isClickable=true;isFocusable=true
-                    setOnClickListener { ReferenceUi.press(this);editor(hero.id) }
-                    setOnLongClickListener { showStampMenu(this,hero) { populate(reload=true) };true }
-                }
-                list.addView(heroCard,LinearLayout.LayoutParams(-1,-2).apply { marginStart=dp(6);marginEnd=dp(6) })
-                val rest=events.drop(1)
-                if(rest.isNotEmpty()) {
-                    ReferenceUi.lineSection(list,tr("SẮP TỚI"),topDp=20f)
-                    rest.forEach { e ->
-                        list.addView(upcomingRow(e) { populate(reload=true) },LinearLayout.LayoutParams(-1,-2))
-                        list.addView(View(this).apply { setBackgroundColor(if(isLight) ReferenceUi.SEPARATOR else Color.rgb(28,28,30)) },
-                            LinearLayout.LayoutParams(-1,dp(1).coerceAtLeast(1)).apply { marginStart=dp(6);marginEnd=dp(6) })
-                    }
-                }
+                bindBackdropForHero(if(query.isBlank()) events.first() else null)
+                val applyFilter=filterHome ?: populateSceneHome(list,sorted,isLight,pageInk,pageMuted) { populate(reload=true) }.also { filterHome=it }
+                applyFilter(events)
             }
-            soon { populate(reload=true) }
+            footer { populate(reload=true) }
         }
         fun build(index:Int):View = when(index) {
             TabBar.TASKS -> tasksPage()
@@ -633,7 +684,6 @@ class MainActivity:Screen() {
                 override fun onLayoutChange(v:View,l:Int,t:Int,r:Int,b:Int,ol:Int,ot:Int,or:Int,ob:Int) { v.removeOnLayoutChangeListener(this);v.post { (v.parent as? ScrollView)?.scrollTo(0,y) } }
             })
         }
-        val made=IntArray(TabBar.SIZE) // App.changes when the page was made
         builtWidgets=null
         fun make(index:Int)=build(index).also {
             tabPages[index]?.let(pages::removeView);tabPages[index]=it;made[index]=App.changes
@@ -644,10 +694,14 @@ class MainActivity:Screen() {
             tab=index
             if(index==TabBar.SETTINGS) Updates.seen(this)
             tabs.mark(TabBar.SETTINGS,!store.explored() || Updates.unseen(this))
-            tabs.mark(TabBar.TASKS,StudyPlan.all(store.events().filterNot { it.archived }+store.inbox()).any { !it.day.isAfter(LocalDate.now()) })
+            if(tasksDueChanges!=App.changes) {
+                tasksDueChanges=App.changes
+                tasksDue=StudyPlan.all(store.events().filterNot { it.archived }+store.inbox()).any { !it.day.isAfter(LocalDate.now()) }
+            }
+            tabs.mark(TabBar.TASKS,tasksDue)
             addBtn.text=when(index) { TabBar.TASKS -> tr("Thêm việc");TabBar.WIDGETS -> tr("Thêm widget");else -> tr("＋  Thêm sự kiện") }
             onBack(if(index!=TabBar.DAYS) { { showTab(TabBar.DAYS,true) } } else null)
-            if(isV7) ReferenceUi.applySystemBars(window,light=isLight && (index!=TabBar.DAYS || scroll.scrollY>(activeV7Poster?.height ?: 0)*.55f),barColor=Color.TRANSPARENT)
+            ReferenceUi.applySystemBars(window,light=isLight,barColor=Color.TRANSPARENT)
         }
         showTab={ index,animate ->
             val old=tabPages[tab]
@@ -655,8 +709,8 @@ class MainActivity:Screen() {
             else {
                 openRow?.close();if(searching) search(false)
                 val step=index-tab
-                // What was ticked or added on another page shows on the one you come back to.
-                if(index==TabBar.DAYS) { if(animate) populate(reload=true) }
+                // What was ticked or added on another page shows on the one you come back to; skip full rebuild when nothing changed.
+                if(index==TabBar.DAYS) { if(animate && made[TabBar.DAYS]!=App.changes) populate(reload=true) }
                 else if(tabPages[index]==null || index==TabBar.TASKS && made[index]!=App.changes) make(index)
                 else if(index==TabBar.SETTINGS && made[index]!=App.changes) { made[index]=App.changes;settingsFolds?.again() }
                 val new=tabPages[index]!!
@@ -665,10 +719,11 @@ class MainActivity:Screen() {
                 new.visibility=View.VISIBLE;new.animate().cancel()
                 if(!animate || ReferenceUi.duration()==0L) { new.alpha=1f;new.translationX=0f;if(old!==new) old?.visibility=View.GONE }
                 else {
-                    val shift=dp(28)*Integer.signum(step).toFloat()
+                    ReferenceUi.quick(window,360L)
+                    val shift=dp(20)*Integer.signum(step).toFloat()
                     pages.bringChildToFront(new)
-                    new.alpha=0f;new.translationX=shift
-                    new.animate().withLayer().alpha(1f).translationX(0f).setDuration(280L).setInterpolator(ReferenceUi.EASE_OUT).withEndAction {
+                    new.alpha=0.85f;new.translationX=shift
+                    new.animate().alpha(1f).translationX(0f).setDuration(200L).setInterpolator(ReferenceUi.EASE_OUT).withEndAction {
                         for(page in tabPages) if(page!=null && page!==tabPages[tab]) page.visibility=View.GONE
                     }
                 }
@@ -688,102 +743,70 @@ class MainActivity:Screen() {
         built=stamp()
         populate(reload=true);search.addTextChangedListener(object:android.text.TextWatcher {
             override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
-            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) { query=s.toString();populate();if(isV7) scroll.scrollTo(0,0) }
+            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) { query=s.toString();populate();scroll.scrollTo(0,0) }
             override fun afterTextChanged(s:android.text.Editable?) {}
         })
     }
-    private fun populateV7(parent:LinearLayout,events:List<Event>,isLight:Boolean,changed:()->Unit):(List<Event>)->Unit {
-        val container=V7UpcomingListLayout(this,isLight).apply { tag="v7_upcoming_list" }
-        // Under the heading "Đã qua" a row says "5 ngày". Sorted by name there is no such heading, and the line with the date says it:
-        // in the column of units it pushed every number away from the edge.
-        val byName=store.sortByName()
+
+    /** Scene-first home list: hero block + flat rows with 52 dp cropped scene tiles and one optional "Đã qua" section header. */
+    private fun populateSceneHome(
+        parent:LinearLayout,
+        events:List<Event>,
+        isLight:Boolean,
+        ink:Int,
+        subInk:Int,
+        changed:()->Unit
+    ):(List<Event>)->Unit {
+        val container=LinearLayout(this).apply {
+            tag="home_upcoming_list"
+            orientation=LinearLayout.VERTICAL
+            clipChildren=false;clipToPadding=false
+        }
         val counts=events.associate { it.id to v7RowCount(it) }
-        val sections=mutableListOf<Pair<View,List<Pair<Long,View>>>>()
+        val pastFlags=events.associate { it.id to Countdown.occurrence(it).past }
         val measurePaint=android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            textSize=android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,12f,resources.displayMetrics)
+            textSize=android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,14f,resources.displayMetrics)
         }
         var maxUnitPx=0
         events.forEach { e ->
             val u=counts.getValue(e.id).second
             if(u.isNotBlank()) {
-                val w=kotlin.math.ceil(measurePaint.measureText(u).toDouble()).toInt()+dp(6)
+                val w=kotlin.math.ceil(measurePaint.measureText(u).toDouble()).toInt()+dp(8)
                 if(w>maxUnitPx) maxUnitPx=w
             }
         }
 
-        val groups:List<Pair<String,List<Event>>> = if(byName) {
-            listOf(tr("Theo tên") to events)
-        } else {
-            val buckets=LinkedHashMap<String,MutableList<Event>>()
-            events.forEach { e ->
-                val occ=Countdown.occurrence(e)
-                val rawDays=Countdown.daysUntil(occ.date,Countdown.eventClock(e,java.time.Clock.systemDefaultZone()))
-                val key=when {
-                    occ.past -> tr("ĐÃ QUA")
-                    rawDays<=7L -> tr("TUẦN NÀY")
-                    rawDays<=30L -> tr("THÁNG NÀY")
-                    else -> tr("XA HƠN")
-                }
-                buckets.getOrPut(key) { mutableListOf() }.add(e)
-            }
-            buckets.entries.map { it.key to it.value }
+        val pastHeader=text(tr("Đã qua"),14f,subInk).apply {
+            tag="home_past_header"
+            typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
+            maxLines=1
+            setPadding(0,dp(20),0,dp(4))
         }
+        val rowViews=events.map { e -> e.id to sceneEventRow(e,isLight,ink,subInk,maxUnitPx,counts.getValue(e.id),changed) }
 
-        val labelColor=ReferenceUi.MUTED
-        val starXs=floatArrayOf(14f,19f,16f,12f,15f)
-        var rowIndex=0
-        groups.forEachIndexed { gIdx,(groupTitle,items) ->
-            val header=text(groupTitle,12f,labelColor).apply {
-                tag="v7_group_header"
-                with(ReferenceUi) { caption() };maxLines=1
-                setPadding(dp(30),dp(if(gIdx==0) 16 else 12),dp(6),dp(4))
-            }
-            val rows=items.map { e ->
-                val sx=starXs[rowIndex%starXs.size]
-                rowIndex++
-                val swipe=v7UpcomingRow(e,isLight,sx,maxUnitPx,counts.getValue(e.id),changed)
-                container.registerRow(swipe,sx)
-                e.id to swipe
-            }
-            sections.add(header to rows)
-        }
         var heroId:Long?=null
         return { matches ->
             val searching=query.isNotBlank()
             val hero=matches.first()
             if(searching) {
-                // Every match is a row: a big first match would push the others under the keyboard.
                 heroId=null
-                if(parent.getChildAt(0)?.tag=="v7_hero_card") parent.removeViewAt(0)
-                activeV7Poster?.apply {
-                    setOnClickListener(null);setOnLongClickListener(null)
-                    isClickable=false;isLongClickable=false
-                }
-            } else if(hero.id!=heroId || parent.getChildAt(0)?.tag!="v7_hero_card") {
+                if(parent.getChildAt(0)?.tag=="home_hero_card") parent.removeViewAt(0)
+            } else if(hero.id!=heroId || parent.getChildAt(0)?.tag!="home_hero_card") {
                 heroId=hero.id
-                if(parent.getChildAt(0)?.tag=="v7_hero_card") parent.removeViewAt(0)
-                val card=v7PosterCount(this,hero,isLight).apply {
-                    tag="v7_hero_card";isClickable=true;isFocusable=true
-                    setOnClickListener { ReferenceUi.press(this);editor(hero.id) }
-                    setOnLongClickListener { showStampMenu(this,hero,changed);true }
-                    if(hero.checklist.isNotEmpty()) findViewWithTag<View>("v7_hero_date").apply {
-                        contentDescription=tr("Việc cần làm");setOnClickListener { ReferenceUi.press(this);showChecklistSheet(hero,changed=changed) }
-                        setPadding(dp(16),dp(10),0,dp(10)) // room for a finger
-                    }
-                }
-                activeV7Poster?.apply {
-                    setOnClickListener { card.performClick() }
-                    setOnLongClickListener { card.performLongClick() }
-                }
-                parent.addView(card,0,LinearLayout.LayoutParams(-1,-2).apply { marginStart=dp(6);marginEnd=dp(6) })
+                if(parent.getChildAt(0)?.tag=="home_hero_card") parent.removeViewAt(0)
+                val card=sceneHeroCard(hero,ink,subInk,changed)
+                parent.addView(card,0,LinearLayout.LayoutParams(-1,-2))
             }
-            // Filtering preserves the original order. Detach only rows that disappear.
             val ids=(if(searching) matches else matches.drop(1)).mapTo(hashSetOf()) { it.id }
-            container.background=if(searching) ReferenceUi.lineGroupFill(parent) else null
-            container.setPadding(0,0,if(searching) dp(8) else 0,if(searching) dp(8) else 0)
             val visible=linkedSetOf<View>()
-            for((header,rows) in sections) {
-                for((id,row) in rows) if(id in ids) { visible.add(header);visible.add(row) }
+            var addedPastHeader=false
+            for((id,row) in rowViews) {
+                if(id !in ids) continue
+                if(!searching && pastFlags[id]==true && !addedPastHeader) {
+                    addedPastHeader=true
+                    visible.add(pastHeader)
+                }
+                visible.add(row)
             }
             for(i in container.childCount-1 downTo 0)
                 if(container.getChildAt(i) !in visible) container.removeViewAt(i)
@@ -791,8 +814,225 @@ class MainActivity:Screen() {
                 if(view.parent==null) container.addView(view,index,LinearLayout.LayoutParams(-1,-2))
             }
             if(visible.isEmpty()) parent.removeView(container)
-            else if(container.parent==null) parent.addView(container,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(6) })
+            else if(container.parent==null) parent.addView(container,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(if(searching) 0 else 20) })
+            else (container.layoutParams as LinearLayout.LayoutParams).let { lp ->
+                val wantTop=dp(if(searching) 0 else 20)
+                if(lp.topMargin!=wantTop) { lp.topMargin=wantTop;container.layoutParams=lp }
+            }
         }
+    }
+
+    private fun sceneHeroCard(hero:Event,ink:Int,subInk:Int,changed:()->Unit):LinearLayout {
+        val (numText,subText)=homeHeroDisplay(hero)
+        val density=resources.displayMetrics.density
+        val card=LinearLayout(this).apply {
+            tag="home_hero_card"
+            orientation=LinearLayout.VERTICAL
+            clipChildren=false;clipToPadding=false
+            isClickable=true;isFocusable=true
+            contentDescription=listOf(hero.title,numText,subText).filter { it.isNotBlank() }.joinToString(", ")
+            setOnClickListener { ReferenceUi.press(this);openDay(hero.id) }
+            setOnLongClickListener { showStampMenu(this,hero,changed);true }
+        }
+        val countFrame=FrameLayout(this).apply {
+            clipChildren=false;clipToPadding=false
+        }
+        val numberView=HeroNumberView(this,digitMaxSp=176f,wordMaxSp=64f,ink=ink,alignEnd=false).apply {
+            tag="home_hero_number"
+            setCount(numText)
+        }
+        countFrame.addView(numberView,FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM or Gravity.START))
+        card.addView(countFrame,LinearLayout.LayoutParams(-1,(HERO_BOTTOM_DP*density).toInt()))
+
+        val titleView=text(hero.title,28f,ink,bold=true).apply {
+            tag="home_hero_title"
+            letterSpacing=-0.015f
+            maxLines=2;ellipsize=TextUtils.TruncateAt.END
+            setLineSpacing(dp(4).toFloat(),1f)
+            if(Build.VERSION.SDK_INT>=28) isAccessibilityHeading=true
+        }
+        card.addView(titleView,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(12) })
+
+        val subtitleView=text(subText,14f,ink).apply {
+            tag="home_hero_subtitle"
+            maxLines=2;ellipsize=TextUtils.TruncateAt.END
+            setLineSpacing(dp(4).toFloat(),1f)
+        }
+        if(hero.checklist.isNotEmpty()) {
+            subtitleView.contentDescription="$subText, ${tr("Việc cần làm")}"
+            subtitleView.isClickable=true;subtitleView.isFocusable=true
+            subtitleView.minimumHeight=dp(48)
+            subtitleView.gravity=Gravity.CENTER_VERTICAL
+            subtitleView.setOnClickListener { ReferenceUi.press(subtitleView);showChecklistSheet(hero,changed=changed) }
+            subtitleView.setOnLongClickListener { card.performLongClick() }
+        }
+        card.addView(subtitleView,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(4) })
+        return card
+    }
+
+    private fun sceneEventRow(
+        e:Event,
+        isLight:Boolean,
+        ink:Int,
+        subInk:Int,
+        unitColPx:Int,
+        count:Triple<String,String,Boolean>,
+        changed:()->Unit
+    ):SwipeEventRow {
+        val row=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
+            minimumHeight=dp(72);setPadding(0,dp(8),0,dp(8))
+            contentDescription=e.title
+        }
+        val thumb=SceneThumbView(this).apply {
+            tag="home_row_thumb_${e.id}"
+            bind(e,isLight)
+        }
+        row.addView(thumb,LinearLayout.LayoutParams(dp(52),dp(52)).apply { marginEnd=dp(16) })
+
+        val middle=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+        middle.addView(text(e.title,16f,ink).apply {
+            typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
+            maxLines=2;ellipsize=TextUtils.TruncateAt.END;setLineSpacing(dp(2).toFloat(),1f)
+            if(Build.VERSION.SDK_INT>=29) breakStrategy=android.graphics.text.LineBreaker.BREAK_STRATEGY_HIGH_QUALITY
+        })
+        val sub=Countdown.metaLine(e)
+        if(sub.isNotBlank()) {
+            val line=text(sub,14f,subInk).apply { maxLines=if(e.lasts>0 || resources.configuration.fontScale>=1.2f) 2 else 1;ellipsize=TextUtils.TruncateAt.END }
+            middle.addView(line,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(4) })
+            if(e.checklist.isNotEmpty()) {
+                line.tag="home_tasks_${e.id}";line.contentDescription="$sub, ${tr("Việc cần làm")}"
+                line.setOnClickListener { if(openRow?.isRevealed==true) openRow?.close() else { ReferenceUi.press(row);showChecklistSheet(e,changed=changed) } }
+                row.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ ->
+                    row.touchDelegate=android.view.TouchDelegate(android.graphics.Rect(middle.left,middle.top+line.top-dp(2),middle.right,row.height),line)
+                }
+            }
+        }
+        row.addView(middle,LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(8) })
+
+        val (numText,unitText,isToday)=count
+        val counter=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL;gravity=Gravity.BOTTOM or Gravity.END;isBaselineAligned=false }
+        counter.addView(text(numText,if(isToday) 14f else 28f,ink).apply {
+            typeface=if(isToday) Typeface.create("sans-serif-medium",Typeface.NORMAL) else if(isLight) DawnArt.lightTypeface else DawnArt.thinNumberTypeface
+            fontFeatureSettings="tnum";letterSpacing=-0.03f;maxLines=1;gravity=Gravity.END
+            if(!isToday) minWidth=dp(40)
+            else { maxWidth=resources.displayMetrics.widthPixels/3;maxLines=2;ellipsize=TextUtils.TruncateAt.END }
+        },LinearLayout.LayoutParams(-2,-2))
+        if(unitText.isNotBlank()) {
+            counter.addView(text(unitText,14f,subInk).apply {
+                maxLines=1;gravity=Gravity.START;setPadding(dp(4),0,0,dp(4))
+            },LinearLayout.LayoutParams(unitColPx,-2))
+        }
+        row.addView(counter,LinearLayout.LayoutParams(-2,-2))
+
+        lateinit var swipe:SwipeEventRow
+        val gone={ ReferenceUi.collapse(swipe,changed) }
+        val actions=listOf(
+            SwipeEventRow.Action(tr("Xóa"),"delete") { confirmDelete(e,false,gone) },
+            SwipeEventRow.Action(tr("Chia sẻ"),"share") { ReferenceUi.hideKeyboard(this);EventShare.show(this,e) },
+            SwipeEventRow.Action(tr("Lưu trữ"),"archive") { store.archive(e,true);CalendarSync.syncSingleEvent(this,e.id);eventsChanged("Lưu trữ");gone() }
+        )
+        swipe=SwipeEventRow(this,row,actions,Color.TRANSPARENT,Color.TRANSPARENT,
+            onOpen={ current -> if(openRow!==current) openRow?.close();openRow=current;ReferenceUi.hideKeyboard(this) },
+            onHold={ if(!it.isRevealed) showStampMenu(it,e,changed) },
+            onTap={ openDay(e.id) })
+        return swipe
+    }
+
+    /** Empty state matching c2-11: Daybound sky, question heading, and three starter picks (Tết, birthday, trip). */
+    private fun emptyHomeBlock(isLight:Boolean,ink:Int,subInk:Int,changed:()->Unit):LinearLayout {
+        val density=resources.displayMetrics.density
+        val screenH=resources.displayMetrics.heightPixels/density
+        val topDp=minOf(EMPTY_TOP_DP,screenH*0.48f)
+        val today=LocalDate.now()
+        val block=LinearLayout(this).apply {
+            tag="home_empty_block"
+            orientation=LinearLayout.VERTICAL
+            clipChildren=false;clipToPadding=false
+        }
+        block.addView(View(this).apply { importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO },LinearLayout.LayoutParams(-1,(topDp*density).toInt()))
+        block.addView(text(tr("Bạn đang chờ ngày nào?"),28f,ink,bold=true).apply {
+            tag="home_empty_title"
+            letterSpacing=-0.015f
+            setLineSpacing(dp(4).toFloat(),1f)
+            if(Build.VERSION.SDK_INT>=28) isAccessibilityHeading=true
+        },LinearLayout.LayoutParams(-1,-2))
+        block.addView(text(tr("Thêm một ngày, cảnh của ngày đó sẽ hiện ở đây."),14f,ink).apply {
+            tag="home_empty_subtitle"
+            setLineSpacing(dp(4).toFloat(),1f)
+        },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(8) })
+
+        val picksBox=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+        fun openPrefill(key:String) {
+            val prefill=Welcome.event(store.newEvent(),key,today)
+            launchingChild=true
+            startActivity(Intent(this,EventEditorActivity::class.java).putExtra("prefill_event",EventCodec.encode(prefill).toString()))
+        }
+        fun starterRow(
+            rowTag:String,
+            scene:StampArt.Scene,
+            title:String,
+            subtitle:String,
+            daysLeft:Long?,
+            onClick:()->Unit
+        ):LinearLayout = LinearLayout(this).apply {
+            tag=rowTag
+            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
+            minimumHeight=dp(72);setPadding(0,dp(8),0,dp(8))
+            isClickable=true;isFocusable=true
+            contentDescription=if(daysLeft!=null) "$title, $daysLeft ${Lang.unit(CountUnit.DAYS,daysLeft)}" else "$title, $subtitle"
+            val thumb=SceneThumbView(this@MainActivity).apply { bindScene(scene,isLight) }
+            addView(thumb,LinearLayout.LayoutParams(dp(52),dp(52)).apply { marginEnd=dp(16) })
+            val middle=LinearLayout(this@MainActivity).apply { orientation=LinearLayout.VERTICAL }
+            middle.addView(text(title,16f,ink).apply {
+                typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
+                maxLines=2;ellipsize=TextUtils.TruncateAt.END
+            })
+            middle.addView(text(subtitle,14f,subInk).apply {
+                maxLines=1;ellipsize=TextUtils.TruncateAt.END
+            },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(4) })
+            addView(middle,LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(8) })
+            if(daysLeft!=null) {
+                val counter=LinearLayout(this@MainActivity).apply {
+                    orientation=LinearLayout.HORIZONTAL;gravity=Gravity.BOTTOM or Gravity.END;isBaselineAligned=false
+                }
+                counter.addView(text(daysLeft.toString(),28f,ink).apply {
+                    typeface=if(isLight) DawnArt.lightTypeface else DawnArt.thinNumberTypeface
+                    fontFeatureSettings="tnum";letterSpacing=-0.03f;maxLines=1
+                })
+                counter.addView(text(Lang.unit(CountUnit.DAYS,daysLeft),14f,subInk).apply {
+                    maxLines=1;setPadding(dp(4),0,0,dp(4))
+                })
+                addView(counter,LinearLayout.LayoutParams(-2,-2))
+            } else {
+                addView(ImageView(this@MainActivity).apply {
+                    setImageDrawable(ReferenceUi.tintedLineDrawable(this@MainActivity,R.drawable.ic_line_plus,ink))
+                    scaleType=ImageView.ScaleType.FIT_CENTER
+                    importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                },LinearLayout.LayoutParams(dp(22),dp(22)))
+            }
+            setOnClickListener { ReferenceUi.press(this);onClick() }
+        }
+
+        val tetPick=QuickPicks.all.first { it.key=="tet_am" }
+        val tetDate=QuickPicks.nextDate(tetPick,today)
+        val tetDays=java.time.temporal.ChronoUnit.DAYS.between(today,tetDate)
+        var addingTet=false
+        picksBox.addView(starterRow("home_empty_tet_am",StampArt.Scene.TET,tetPick.label,Countdown.shortDate(tetDate),tetDays) {
+            if(addingTet) return@starterRow
+            addingTet=true
+            val saved=store.save(Welcome.event(store.newEvent(),"tet_am",today))
+            CalendarSync.syncSingleEvent(this,saved.id);eventsChanged("Thêm ngày lễ")
+            changed()
+        },LinearLayout.LayoutParams(-1,-2))
+        picksBox.addView(starterRow("home_empty_birthday",StampArt.Scene.BIRTHDAY,tr("Sinh nhật một người"),tr("Bạn chọn ngày"),null) {
+            openPrefill("birthday")
+        },LinearLayout.LayoutParams(-1,-2))
+        picksBox.addView(starterRow("home_empty_trip",StampArt.Scene.SEA,tr("Một chuyến đi"),tr("Bạn chọn ngày"),null) {
+            openPrefill("trip")
+        },LinearLayout.LayoutParams(-1,-2))
+        block.addView(picksBox,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(20) })
+        return block
     }
     private fun v7RowCount(e:Event):Triple<String,String,Boolean> {
         val occ=Countdown.occurrence(e)
@@ -808,254 +1048,10 @@ class MainActivity:Screen() {
             else -> Triple(absDays.toString(),Countdown.dayUnit(e,absDays),false)
         }
     }
-    private fun v7UpcomingRow(e:Event,isLight:Boolean,starXDp:Float,unitColPx:Int,count:Triple<String,String,Boolean>,changed:()->Unit):SwipeEventRow {
-        val starColor=WidgetRenderer.posterAccent(e,isLight)
-        val row=LinearLayout(this).apply {
-            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
-            minimumHeight=dp(56);setPadding(0,dp(8),dp(6),dp(8)) // ends on the same edge as the big number above
-            contentDescription=e.title
-        }
-        row.addView(V7StarGlyphView(this,starColor,starXDp).apply { tag="v7_star_${e.id}" },LinearLayout.LayoutParams(dp(30),dp(36)))
-
-        val middle=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
-        middle.addView(text(e.title,16f,ReferenceUi.TEXT).apply {
-            typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
-            maxLines=2;ellipsize=TextUtils.TruncateAt.END;setLineSpacing(dp(2).toFloat(),1f)
-            if(Build.VERSION.SDK_INT>=29) breakStrategy=android.graphics.text.LineBreaker.BREAK_STRATEGY_HIGH_QUALITY
-        })
-        val sub=Countdown.metaLine(e).let { if(store.sortByName() && Countdown.occurrence(e).past && !count.third) Countdown.passed(it) else it }
-        if(sub.isNotBlank()) {
-            val line=text(sub,12f,muted).apply { maxLines=if(e.lasts>0) 2 else 1;ellipsize=TextUtils.TruncateAt.END }
-            middle.addView(line,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(2) })
-            // The line that tells how the tasks are going opens them, like on the first day; the lower half of the row belongs to it.
-            if(e.checklist.isNotEmpty()) {
-                line.tag="v7_tasks_${e.id}";line.contentDescription="$sub, ${tr("Việc cần làm")}"
-                line.setOnClickListener { if(openRow?.isRevealed==true) openRow?.close() else { ReferenceUi.press(row);showChecklistSheet(e,changed=changed) } }
-                row.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ ->
-                    row.touchDelegate=android.view.TouchDelegate(android.graphics.Rect(middle.left,middle.top+line.top-dp(2),middle.right,row.height),line)
-                }
-            }
-        }
-        row.addView(middle,LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(10) })
-
-        val (numText,unitText,isToday)=count
-        val counter=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL;gravity=Gravity.BOTTOM or Gravity.END;isBaselineAligned=false }
-        counter.addView(text(numText,if(isToday) 14f else 28f,ReferenceUi.TEXT).apply {
-            typeface=if(isToday) Typeface.create("sans-serif-medium",Typeface.NORMAL) else if(isLight) DawnArt.lightTypeface else DawnArt.thinNumberTypeface
-            fontFeatureSettings="tnum";letterSpacing=-0.025f;maxLines=1;gravity=Gravity.END
-            if(!isToday) minWidth=dp(40)
-            else { maxWidth=resources.displayMetrics.widthPixels/3;maxLines=2;ellipsize=TextUtils.TruncateAt.END }
-        },LinearLayout.LayoutParams(-2,-2))
-        if(unitText.isNotBlank()) {
-            counter.addView(text(unitText,12f,muted).apply {
-                maxLines=1;gravity=Gravity.START;setPadding(dp(6),0,0,dp(2))
-            },LinearLayout.LayoutParams(unitColPx,-2))
-        }
-        row.addView(counter,LinearLayout.LayoutParams(-2,-2))
-
-        lateinit var swipe:SwipeEventRow
-        val gone={ ReferenceUi.collapse(swipe,changed) }
-        val actions=listOf(
-            SwipeEventRow.Action(tr("Xóa"),"delete") { confirmDelete(e,false,gone) },
-            SwipeEventRow.Action(tr("Chia sẻ"),"share") { ReferenceUi.hideKeyboard(this);EventShare.show(this,e) },
-            SwipeEventRow.Action(tr("Lưu trữ"),"archive") { store.archive(e,true);CalendarSync.syncSingleEvent(this,e.id);eventsChanged("Lưu trữ");gone() }
-        )
-        swipe=SwipeEventRow(this,row,actions,Color.TRANSPARENT,Color.TRANSPARENT,
-            onOpen={ current -> if(openRow!==current) openRow?.close();openRow=current;ReferenceUi.hideKeyboard(this) },
-            onHold={ if(!it.isRevealed) showStampMenu(it,e,changed) },
-            onTap={ editor(e.id) })
-        return swipe
-    }
-    private fun populateDawnHome(parent:LinearLayout,events:List<Event>,changed:()->Unit) {
-        val hero=events.first()
-        val heroCard=DawnSkyHeroCard(this,hero,compact=false).apply {
-            tag="dawn_hero_card";isClickable=true;isFocusable=true
-            setOnClickListener { ReferenceUi.press(this);editor(hero.id) }
-            setOnLongClickListener { showStampMenu(this,hero,changed);true }
-        }
-        parent.addView(heroCard,LinearLayout.LayoutParams(-1,-2).apply { marginStart=dp(6);marginEnd=dp(6) })
-        val rest=events.drop(1)
-        if(rest.isNotEmpty()) {
-            ReferenceUi.lineSection(parent,tr("SẮP TỚI"),topDp=20f)
-            rest.forEach { e ->
-                parent.addView(dawnUpcomingRow(e,changed),LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
-            }
-        }
-    }
-    private fun dawnUpcomingRow(e:Event,changed:()->Unit):SwipeEventRow {
-        val holder=FrameLayout(this).apply {
-            contentDescription=e.title
-            setPadding(dp(6),0,dp(6),0)
-        }
-        holder.addView(DawnProgressRowView(this,e).apply { tag="dawn_row_${e.id}" },FrameLayout.LayoutParams(-1,-2))
-        lateinit var swipe:SwipeEventRow
-        val gone={ ReferenceUi.collapse(swipe,changed) }
-        val actions=listOf(
-            SwipeEventRow.Action(tr("Xóa"),"delete") { confirmDelete(e,false,gone) },
-            SwipeEventRow.Action(tr("Chia sẻ"),"share") { ReferenceUi.hideKeyboard(this);EventShare.show(this,e) },
-            SwipeEventRow.Action(tr("Lưu trữ"),"archive") { store.archive(e,true);CalendarSync.syncSingleEvent(this,e.id);eventsChanged("Lưu trữ");gone() }
-        )
-        swipe=SwipeEventRow(this,holder,actions,Color.TRANSPARENT,Color.TRANSPARENT,
-            onOpen={ current -> if(openRow!==current) openRow?.close();openRow=current;ReferenceUi.hideKeyboard(this) },
-            onTap={ editor(e.id) })
-        return swipe
-    }
-    private fun populateMagazineHome(parent:LinearLayout,events:List<Event>,onLightPaper:Boolean,changed:()->Unit) {
-        val hero=events.first()
-        val heroCard=MagazineHeroCard(this,hero,compact=false,onLightPaper=onLightPaper).apply {
-            tag="magazine_hero_card";isClickable=true;isFocusable=true
-            setOnClickListener { ReferenceUi.press(this);editor(hero.id) }
-            setOnLongClickListener { showStampMenu(this,hero,changed);true }
-        }
-        parent.addView(heroCard,LinearLayout.LayoutParams(-1,-2).apply { marginStart=dp(6);marginEnd=dp(6) })
-        val rest=events.drop(1)
-        if(rest.isNotEmpty()) {
-            ReferenceUi.lineSection(parent,tr("SẮP TỚI"),topDp=14f)
-            val ruleColor=if(onLightPaper) ReferenceUi.MAGAZINE_RULE else ReferenceUi.SEPARATOR
-            rest.forEach { e ->
-                parent.addView(magazineUpcomingRow(e,onLightPaper,changed),LinearLayout.LayoutParams(-1,-2))
-                parent.addView(View(this).apply { setBackgroundColor(ruleColor) },
-                    LinearLayout.LayoutParams(-1,dp(1).coerceAtLeast(1)).apply { marginStart=dp(6);marginEnd=dp(6) })
-            }
-        }
-    }
-    private fun magazineUpcomingRow(e:Event,onLightPaper:Boolean,changed:()->Unit):SwipeEventRow {
-        val occ=Countdown.occurrence(e)
-        val days=Countdown.countedDays(e)
-        val rawDays=Countdown.daysUntil(occ.date,Countdown.eventClock(e,java.time.Clock.systemDefaultZone()))
-        val absDays=kotlin.math.abs(days)
-        val rowSurface=if(onLightPaper) ReferenceUi.MAGAZINE_PAPER else ReferenceUi.BACKGROUND
-        val ink=if(onLightPaper) ReferenceUi.MAGAZINE_INK else ReferenceUi.TEXT
-        val subInk=if(onLightPaper) ReferenceUi.MAGAZINE_MUTED else muted
-        val baseColor=if(WidgetRenderer.isDawnPalette(e)) DawnArt.ACCENT_SOLID else WidgetRenderer.colors(e).first
-        val numColor=if(onLightPaper) WidgetRenderer.lightAccent(baseColor,ReferenceUi.MAGAZINE_PAPER) else WidgetRenderer.accessibleAccent(baseColor,ReferenceUi.BACKGROUND)
-
-        val row=LinearLayout(this).apply {
-            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
-            setPadding(dp(6),dp(12),dp(6),dp(12));contentDescription=e.title
-        }
-        val numText=when {
-            rawDays==0L -> Countdown.todayWord(e)
-            occ.past && e.after==AfterPolicy.ZERO -> "0"
-            else -> absDays.toString()
-        }
-        val numSp=if(rawDays==0L) 15f else 36f
-        row.addView(text(numText,numSp,numColor).apply {
-            typeface=ReferenceUi.SERIF_BOLD;fontFeatureSettings="tnum";maxLines=1
-        },LinearLayout.LayoutParams(dp(62),-2).apply { marginEnd=dp(10) })
-        row.addView(text(e.title,20f,ink).apply {
-            typeface=ReferenceUi.SERIF_NORMAL;maxLines=2;ellipsize=TextUtils.TruncateAt.END
-            setLineSpacing(dp(2).toFloat(),1f)
-        },LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(10) })
-        val sub=Countdown.metaLine(e)
-        if(sub.isNotBlank()) {
-            row.addView(text(sub,12f,subInk).apply {
-                gravity=Gravity.END;maxLines=2;ellipsize=TextUtils.TruncateAt.END
-            },LinearLayout.LayoutParams(-2,-2))
-        }
-        lateinit var swipe:SwipeEventRow
-        val gone={ ReferenceUi.collapse(swipe,changed) }
-        val actions=listOf(
-            SwipeEventRow.Action(tr("Xóa"),"delete") { confirmDelete(e,false,gone) },
-            SwipeEventRow.Action(tr("Chia sẻ"),"share") { ReferenceUi.hideKeyboard(this);EventShare.show(this,e) },
-            SwipeEventRow.Action(tr("Lưu trữ"),"archive") { store.archive(e,true);CalendarSync.syncSingleEvent(this,e.id);eventsChanged("Lưu trữ");gone() }
-        )
-        swipe=SwipeEventRow(this,row,actions,rowSurface,Color.TRANSPARENT,
-            onOpen={ current -> if(openRow!==current) openRow?.close();openRow=current;ReferenceUi.hideKeyboard(this) },
-            onTap={ editor(e.id) })
-        return swipe
-    }
-    private fun populateDotsHome(parent:LinearLayout,events:List<Event>,isLight:Boolean,changed:()->Unit) {
-        val hero=events.first()
-        val heroCard=DotsHeroCard(this,hero,compact=false).apply {
-            tag="dots_hero_card";isClickable=true;isFocusable=true
-            setOnClickListener { ReferenceUi.press(this);editor(hero.id) }
-            setOnLongClickListener { showStampMenu(this,hero,changed);true }
-        }
-        parent.addView(heroCard,LinearLayout.LayoutParams(-1,-2).apply { marginStart=dp(6);marginEnd=dp(6) })
-        val rest=events.drop(1)
-        if(rest.isNotEmpty()) {
-            ReferenceUi.lineSection(parent,tr("SẮP TỚI"),topDp=20f)
-            val divColor=if(isLight) ReferenceUi.SEPARATOR else Color.rgb(28,28,30)
-            rest.forEach { e ->
-                parent.addView(dotsUpcomingRow(e,isLight,changed),LinearLayout.LayoutParams(-1,-2))
-                parent.addView(View(this).apply { setBackgroundColor(divColor) },
-                    LinearLayout.LayoutParams(-1,dp(1).coerceAtLeast(1)).apply { marginStart=dp(6);marginEnd=dp(6) })
-            }
-        }
-    }
-    private fun dotsUpcomingRow(e:Event,isLight:Boolean,changed:()->Unit):SwipeEventRow {
-        val occ=Countdown.occurrence(e)
-        val days=Countdown.countedDays(e)
-        val rawDays=Countdown.daysUntil(occ.date,Countdown.eventClock(e,java.time.Clock.systemDefaultZone()))
-        val absDays=kotlin.math.abs(days)
-        val remainingDots=if(occ.past || rawDays<=0L) 0 else absDays.toInt()
-        val surface=ReferenceUi.BACKGROUND
-        val contrastBg=if(isLight) ReferenceUi.BACKGROUND else Color.rgb(15,15,17)
-        val baseColor=if(WidgetRenderer.isDawnPalette(e)) DawnArt.ACCENT_SOLID else WidgetRenderer.colors(e).first
-        val evColor=if(isLight) WidgetRenderer.lightAccent(baseColor,contrastBg) else WidgetRenderer.accessibleAccent(baseColor,contrastBg)
-
-        val row=LinearLayout(this).apply {
-            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
-            setPadding(dp(6),dp(11),dp(6),dp(11));contentDescription=e.title
-        }
-        val left=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
-        left.addView(text(e.title,16f,ReferenceUi.TEXT).apply {
-            typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
-            maxLines=2;ellipsize=TextUtils.TruncateAt.END;setLineSpacing(dp(2).toFloat(),1f)
-        })
-        val sub=Countdown.metaLine(e)
-        if(sub.isNotBlank()) {
-            left.addView(text(sub,12f,muted).apply { maxLines=if(e.lasts>0) 2 else 1;ellipsize=TextUtils.TruncateAt.END },
-                LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(2) })
-        }
-        if(remainingDots>0) {
-            left.addView(SmallDotRowView(this,remainingDots,evColor).apply { tag="dots_row_dots_${e.id}" },
-                LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(7) })
-        }
-        row.addView(left,LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(14) })
-
-        val right=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;gravity=Gravity.END;minimumWidth=dp(50) }
-        val numText:String;val unitText:String;val numSp:Float
-        when {
-            rawDays==0L -> { numText=Countdown.todayWord(e);unitText="";numSp=16f }
-            occ.past && e.after==AfterPolicy.ZERO -> { numText="0";unitText=tr("Đã đến hạn");numSp=28f }
-            occ.past -> { numText=absDays.toString();unitText="${Countdown.dayUnit(e,absDays)} ${tr("đã qua")}";numSp=28f }
-            else -> { numText=absDays.toString();unitText=Countdown.dayUnit(e,absDays);numSp=28f }
-        }
-        right.addView(text(numText,numSp,evColor).apply {
-            typeface=ReferenceUi.NUM_TYPEFACE;fontFeatureSettings="tnum";maxLines=1;gravity=Gravity.END
-        })
-        if(unitText.isNotBlank()) {
-            right.addView(text(unitText,12f,muted).apply { maxLines=1;ellipsize=TextUtils.TruncateAt.END;gravity=Gravity.END },
-                LinearLayout.LayoutParams(-2,-2).apply { topMargin=dp(2) })
-        }
-        row.addView(right,LinearLayout.LayoutParams(-2,-2))
-
-        lateinit var swipe:SwipeEventRow
-        val gone={ ReferenceUi.collapse(swipe,changed) }
-        val actions=listOf(
-            SwipeEventRow.Action(tr("Xóa"),"delete") { confirmDelete(e,false,gone) },
-            SwipeEventRow.Action(tr("Chia sẻ"),"share") { ReferenceUi.hideKeyboard(this);EventShare.show(this,e) },
-            SwipeEventRow.Action(tr("Lưu trữ"),"archive") { store.archive(e,true);CalendarSync.syncSingleEvent(this,e.id);eventsChanged("Lưu trữ");gone() }
-        )
-        swipe=SwipeEventRow(this,row,actions,surface,Color.TRANSPARENT,
-            onOpen={ current -> if(openRow!==current) openRow?.close();openRow=current;ReferenceUi.hideKeyboard(this) },
-            onTap={ editor(e.id) })
-        return swipe
-    }
     /** Holding its place at the top until its day has passed. */
     private fun isPinned(e:Event)=e.pinned && !Countdown.occurrence(e).past
     private fun showStampMenu(anchor:View,e:Event,changed:()->Unit) {
-        ReferenceUi.press(anchor);ReferenceUi.hideKeyboard(this)
-        val items=mutableListOf<ReferenceUi.Action>()
-        items.add(ReferenceUi.Action(tr("Việc cần làm"),ReferenceUi.TEXT) { showChecklistSheet(e,changed=changed) })
-        if(!store.sortByName() && !Countdown.occurrence(e).past) items.add(ReferenceUi.Action(tr(if(e.pinned) "Bỏ ghim" else "Ghim lên đầu"),ReferenceUi.TEXT) { store.pin(e.id,!e.pinned);changed() })
-        if(e.location.isNotBlank()) items.add(ReferenceUi.Action(tr("Mở bản đồ"),ReferenceUi.TEXT) { MapsLink.open(this,e.location) })
-        items.add(ReferenceUi.Action(tr("Chia sẻ"),ReferenceUi.TEXT) { EventShare.show(this,e) })
-        items.add(ReferenceUi.Action(tr("Lưu trữ"),ReferenceUi.TEXT) { store.archive(e,true);CalendarSync.syncSingleEvent(this,e.id);eventsChanged("Lưu trữ");changed() })
-        items.add(ReferenceUi.Action(tr("Xóa"),ReferenceUi.RED) { confirmDelete(e,false,changed) })
-        ReferenceUi.menu(this,anchor,items)
+        EventActions.showMenu(this,store,anchor,e,onTasks={ showChecklistSheet(e,changed=changed) },onUpdated=changed)
     }
     private fun showChecklistSheet(event:Event,typing:Boolean=false,changed:()->Unit) {
         var current=event
@@ -1066,7 +1062,7 @@ class MainActivity:Screen() {
         eventsChanged("Việc cần làm")
     }
     private fun openEvents()=Countdown.sorted(store.events().filterNot { it.archived || Countdown.occurrence(it).past })
-    private fun tasksPage()=ReferenceUi.page(this,tr("Việc")) { body ->
+    private fun tasksPage()=ReferenceUi.page(this,tr("Việc"),tabHero()) { body ->
         lateinit var fill:()->Unit
         fill={
             TaskSheet.page(this,body,listOf(store.inbox())+openEvents(),{ event,item,next ->
@@ -1096,64 +1092,9 @@ class MainActivity:Screen() {
     private fun divider(parent:LinearLayout) {
         parent.addView(View(this).apply { setBackgroundColor(ReferenceUi.SEPARATOR) },LinearLayout.LayoutParams(-1,(.5f*resources.displayMetrics.density).toInt().coerceAtLeast(1)).apply { marginStart=dp(16) })
     }
-    private fun upcomingRow(e:Event,changed:()->Unit):SwipeEventRow {
-        val occ=Countdown.occurrence(e)
-        val days=Countdown.countedDays(e)
-        val rawDays=Countdown.daysUntil(occ.date,Countdown.eventClock(e,java.time.Clock.systemDefaultZone()))
-        val absDays=kotlin.math.abs(days)
-        val row=LinearLayout(this).apply {
-            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
-            setPadding(dp(6),dp(10),dp(6),dp(10));contentDescription=e.title
-        }
-        val rowInk=if(ReferenceUi.theme==AppTheme.LIGHT) ReferenceUi.TEXT else Color.rgb(242,242,242)
-        val left=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
-        left.addView(text(e.title,16f,rowInk).apply {
-            typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
-            maxLines=2;ellipsize=TextUtils.TruncateAt.END;setLineSpacing(dp(2).toFloat(),1f)
-            if(Build.VERSION.SDK_INT>=29) breakStrategy=android.graphics.text.LineBreaker.BREAK_STRATEGY_HIGH_QUALITY
-        })
-        val sub=Countdown.metaLine(e)
-        if(sub.isNotBlank()) {
-            left.addView(text(sub,12f,muted).apply { maxLines=if(e.lasts>0) 2 else 1;ellipsize=TextUtils.TruncateAt.END },
-                LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(2) })
-        }
-        val ratio=if(rawDays==0L || (occ.past && e.after==AfterPolicy.ZERO)) 0f else minOf(absDays/60f,1f)
-        left.addView(TimeBarView(this,ratio),LinearLayout.LayoutParams(-1,dp(3)).apply { topMargin=dp(7) })
-        row.addView(left,LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(14) })
-
-        val right=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;gravity=Gravity.END;minimumWidth=dp(54) }
-        val numText:String;val unitText:String;val numSp:Float
-        when {
-            rawDays==0L -> { numText=Countdown.todayWord(e);unitText="";numSp=16f }
-            occ.past && e.after==AfterPolicy.ZERO -> { numText="0";unitText=tr("Đã đến hạn");numSp=28f }
-            occ.past -> { numText=absDays.toString();unitText="${Countdown.dayUnit(e,absDays)} ${tr("đã qua")}";numSp=28f }
-            else -> { numText=absDays.toString();unitText=Countdown.dayUnit(e,absDays);numSp=28f }
-        }
-        right.addView(text(numText,numSp,rowInk).apply {
-            typeface=ReferenceUi.NUM_TYPEFACE;fontFeatureSettings="tnum";maxLines=1;gravity=Gravity.END
-        })
-        if(unitText.isNotBlank()) {
-            right.addView(text(unitText,12f,muted).apply { maxLines=1;ellipsize=TextUtils.TruncateAt.END;gravity=Gravity.END },
-                LinearLayout.LayoutParams(-2,-2).apply { topMargin=dp(2) })
-        }
-        row.addView(right,LinearLayout.LayoutParams(-2,-2))
-
-        lateinit var swipe:SwipeEventRow
-        val gone={ ReferenceUi.collapse(swipe,changed) }
-        val actions=listOf(
-            SwipeEventRow.Action(tr("Xóa"),"delete") { confirmDelete(e,false,gone) },
-            SwipeEventRow.Action(tr("Chia sẻ"),"share") { ReferenceUi.hideKeyboard(this);EventShare.show(this,e) },
-            SwipeEventRow.Action(tr("Lưu trữ"),"archive") { store.archive(e,true);CalendarSync.syncSingleEvent(this,e.id);eventsChanged("Lưu trữ");gone() }
-        )
-        val surface=ReferenceUi.BACKGROUND
-        swipe=SwipeEventRow(this,row,actions,surface,Color.TRANSPARENT,
-            onOpen={ current -> if(openRow!==current) openRow?.close();openRow=current;ReferenceUi.hideKeyboard(this) },
-            onTap={ editor(e.id) })
-        return swipe
-    }
     /** A row of the archive. */
     private fun eventRow(e:Event,changed:()->Unit):SwipeEventRow {
-        val row=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(16),dp(14),dp(15),dp(14));contentDescription=e.title }
+        val row=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(16),dp(12),dp(16),dp(12));contentDescription=e.title }
         val labels=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
         labels.addView(text(e.title,16f).apply {
             typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
@@ -1161,7 +1102,7 @@ class MainActivity:Screen() {
             if(Build.VERSION.SDK_INT>=29) breakStrategy=android.graphics.text.LineBreaker.BREAK_STRATEGY_HIGH_QUALITY
         })
         if(e.showDate) {
-            labels.space(2)
+            labels.space(4)
             val date=Countdown.displayDate(e)
             labels.addView(text((e.time?.let { it.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))+" " } ?: "")+date,12f,muted))
         }
@@ -1178,12 +1119,12 @@ class MainActivity:Screen() {
         if(unitLabel.isNotBlank()) {
             counterBox.addView(text(unitLabel,12f,muted).apply {
                 maxLines=1;ellipsize=TextUtils.TruncateAt.END;gravity=Gravity.END
-            },LinearLayout.LayoutParams(-2,-2).apply { topMargin=dp(2) })
+            },LinearLayout.LayoutParams(-2,-2).apply { topMargin=dp(4) })
         }
-        row.addView(counterBox,LinearLayout.LayoutParams(-2,-2).apply { marginStart=dp(10) })
+        row.addView(counterBox,LinearLayout.LayoutParams(-2,-2).apply { marginStart=dp(8) })
         val dotDrawable=if(WidgetRenderer.isDawnPalette(e)) GradientDrawable().apply { shape=GradientDrawable.OVAL;setColor(DawnArt.ACCENT_SOLID) }
             else { val colors=WidgetRenderer.colors(e);WidgetRenderer.gradientDrawable(colors.first,colors.second,e.gradientStyle,oval=true,mid=e.colorMid) }
-        row.addView(View(this).apply { background=dotDrawable },LinearLayout.LayoutParams(dp(14),dp(14)).apply { marginStart=dp(10);marginEnd=dp(10) })
+        row.addView(View(this).apply { background=dotDrawable },LinearLayout.LayoutParams(dp(14),dp(14)).apply { marginStart=dp(8);marginEnd=dp(8) })
         row.addView(ChevronView(this,ReferenceUi.LINE_CHEVRON),LinearLayout.LayoutParams(dp(10),dp(14)))
         lateinit var swipe:SwipeEventRow
         val gone={ ReferenceUi.collapse(swipe,changed) }
@@ -1192,19 +1133,13 @@ class MainActivity:Screen() {
             SwipeEventRow.Action(tr("Khôi phục"),"restore") { store.archive(e,false);CalendarSync.syncSingleEvent(this,e.id);eventsChanged("Khôi phục");gone() }
         )
         swipe=SwipeEventRow(this,row,actions,Color.TRANSPARENT,Color.TRANSPARENT,
-            onOpen={ current -> if(openRow!==current) openRow?.close();openRow=current;ReferenceUi.hideKeyboard(this) },onTap={ editor(e.id) })
+            onOpen={ current -> if(openRow!==current) openRow?.close();openRow=current;ReferenceUi.hideKeyboard(this) },onTap={ openDay(e.id) })
         return swipe
     }
     private fun confirmDelete(e:Event,archived:Boolean,changed:()->Unit) {
-        ReferenceUi.sheet(this,tr("Xóa “%s”?",e.title)) { body,close ->
-            ReferenceUi.note(body,tr("Không thể hoàn tác việc xóa. Bạn có thể lưu trữ sự kiện để giữ lại dữ liệu."))
-            val group=ReferenceUi.group(body)
-            ReferenceUi.row(group,tr("Xóa"),icon="×",color=Color.rgb(255,69,58)) { store.delete(e.id);CalendarSync.syncSingleEvent(this,e.id,deleted=true);eventsChanged("Xóa");close();changed() }
-            if(!archived) ReferenceUi.row(group,tr("Lưu trữ thay thế"),icon="▤",color=accent) { store.archive(e,true);CalendarSync.syncSingleEvent(this,e.id);eventsChanged("Lưu trữ");close();changed() }
-            ReferenceUi.row(ReferenceUi.group(body),tr("Hủy"),color=ReferenceUi.TEXT) { close() }
-        }
+        EventActions.confirmDelete(this,store,e,archived,changed)
     }
-    private fun eventsChanged(reason:String) { WidgetEngine.refreshSoon(this,reason);ReminderScheduler.reschedule(this) }
+    private fun eventsChanged(reason:String) = EventActions.notifyChanged(this,reason)
     private fun themedSheet(surface:String,title:String,applyOnBack:Boolean=true,onClosed:()->Unit={},build:(LinearLayout,()->Unit,(String,Boolean,()->Unit)->Unit)->Unit):Dialog {
         ReferenceUi.hideKeyboard(this);openRow?.close()
         var dialog:Dialog?=null
@@ -1228,7 +1163,7 @@ class MainActivity:Screen() {
     private fun showMonth() {
         themedSheet("month",tr("Theo tháng")) { body,_,_ ->
             MonthSheet.fill(this,body,{ store.events().filterNot { store.isArchived(it) }+store.inbox() },
-                { editor(it.id) },{ event -> (store.find(event.id) ?: event).let { showChecklistSheet(it) {} } },
+                { openDay(it.id) },{ event -> (store.find(event.id) ?: event).let { showChecklistSheet(it) {} } },
                 { day -> startActivity(Intent(this,EventEditorActivity::class.java).putExtra("prefill_event",EventCodec.encode(store.newEvent().copy(date=day)).toString())) })
         }
     }
@@ -1239,9 +1174,9 @@ class MainActivity:Screen() {
             fun render() {
                 openRow?.close(false);openRow=null;body.removeAllViews()
                 val events=store.events().filter { store.isArchived(it) }
-                val sorted=if(store.sortByName()) events.sortedBy { it.title.lowercase(java.util.Locale.ROOT) } else Countdown.sorted(events)
+                val sorted=Countdown.sorted(events)
                 if(sorted.isNotEmpty()) {
-                    val group=ReferenceUi.group(body)
+                    val group=ReferenceUi.lineGroup(body)
                     sorted.forEachIndexed { i,e -> group.addView(eventRow(e) { render();showHome() },LinearLayout.LayoutParams(-1,-2));if(i<sorted.lastIndex) divider(group) }
                 }
                 ReferenceUi.lineNote(body,if(sorted.isEmpty()) tr("Chưa cất sự kiện nào. Ở trang chủ, vuốt một sự kiện sang trái rồi chọn Lưu trữ: sự kiện được giữ lại và ẩn khỏi widget.")
@@ -1250,47 +1185,6 @@ class MainActivity:Screen() {
             render()
         }
     }
-    /** Q-223: what a new event starts with. The same rows, in the same order, opening the same sheets as in the editor. */
-    private fun showDefaults()=ReferenceUi.sheet(this,tr("Mặc định cho sự kiện mới")) { body,_ ->
-        fun render() {
-            body.removeAllViews()
-            val now=store.defaults()
-            fun set(next:Event) { store.setDefaults(next);render() }
-            val alerts=ReferenceUi.lineGroup(body)
-            val shells=Shells()
-            val before=lineAfter(alerts,shells) {
-                ReferenceUi.lineToggle(alerts,tr("Thông báo"),now.notify,R.drawable.ic_line_bell) { on -> store.setDefaults(store.defaults().copy(notify=on));it(on) }
-                ReferenceUi.lineRow(alerts,tr("Nhắc trước"),Sheets.remindersName(now),R.drawable.ic_line_clock) { Sheets.reminders(this,null,now.reminders,now.remindAt) { chosen,at -> set(store.defaults().copy(reminders=chosen,remindAt=at)) } }
-            }
-            before.tag="defaults_reminders";shells.set(before,now.notify);shells.settle(false)
-            val counting=ReferenceUi.lineGroup(body).apply { (layoutParams as LinearLayout.LayoutParams).topMargin=dp(18) }
-            ReferenceUi.lineRow(counting,tr("Cách đếm"),Sheets.countingName(now),R.drawable.ic_line_wstyle) {
-                Sheets.counting(this,now.copy(title="",date=LocalDate.now().plusDays(44)),Event(0,"",LocalDate.now())) { made -> set(store.defaults().copy(display=made.display,units=made.units,showDate=made.showDate,dateStyle=made.dateStyle)) }
-            }.tag="defaults_counting"
-            lateinit var after:LineRow
-            after=ReferenceUi.lineSelectorRow(counting,tr("Sau ngày đó"),now.after.label,R.drawable.ic_line_flag) { afterMenu(after,now.after) { set(store.defaults().copy(after=it)) } }.apply { tag="defaults_after" }
-            ReferenceUi.lineRow(counting,tr("Lời nhắn ngày đến"),tr(now.todayMessage),R.drawable.ic_line_msg) { Sheets.message(this,now.todayMessage) { set(store.defaults().copy(todayMessage=it.ifBlank { "Hôm nay" })) } }.tag="defaults_message"
-            ReferenceUi.lineRow(counting,tr("Bỏ qua ngày"),Sheets.skippingName(now.excludedWeekdays,now.excludedDates),R.drawable.ic_line_cal) {
-                Sheets.skipping(this,null,now.excludedWeekdays,now.excludedDates) { days,dates -> set(store.defaults().copy(excludedWeekdays=days,excludedDates=dates)) }
-            }.tag="defaults_skip"
-            ReferenceUi.note(body,tr("Chỉ áp dụng cho sự kiện tạo từ nay."))
-            body.addView(ReferenceUi.button(this,tr("Đặt lại mặc định"),false) {
-                ReferenceUi.confirm(this,tr("Đặt lại mặc định?"),tr("Sự kiện đang có được giữ nguyên."),tr("Đặt lại"),false) { set(Event(0,tr("Mặc định"),LocalDate.now().plusDays(14))) }
-            }.apply { tag="defaults_reset" },LinearLayout.LayoutParams(-1,dp(48)))
-        }
-        render()
-    }
-    /** Builds a switch and the row that only means something while it is on; the row folds with it. */
-    private fun lineAfter(group:LinearLayout,shells:Shells,build:((Boolean)->Unit)->LineRow):LineRow {
-        lateinit var row:LineRow
-        row=build { on -> shells.set(row,on);shells.settle(true) }
-        shells.wrap(row);return row
-    }
-    private fun afterMenu(anchor:View,current:AfterPolicy,onPick:(AfterPolicy)->Unit)=ReferenceUi.choiceMenu(this,anchor,AfterPolicy.entries.map { policy ->
-        ReferenceUi.ChoiceMenuItem(policy.label,policy==current,"after_opt_${policy.name}") {
-            if(policy==AfterPolicy.DELETE) ReferenceUi.confirm(this,tr("Tự xoá sự kiện?"),tr("Các sự kiện mới dùng mặc định này sẽ tự xóa sau khi đến hạn. Không thể hoàn tác."),tr("Tự xoá")) { onPick(policy) } else onPick(policy)
-        }
-    })
     private fun requestCalendarImport() {
         ReferenceUi.hideKeyboard(this)
         if(checkSelfPermission(Manifest.permission.READ_CALENDAR)==PackageManager.PERMISSION_GRANTED) importCalendar()
@@ -1348,8 +1242,8 @@ class MainActivity:Screen() {
                 if(candidates.isEmpty()) ReferenceUi.note(body,if(sources.isEmpty()) tr("Không tìm thấy lịch có thể đọc trên thiết bị.") else tr("Không có mốc mới trong khoảng ngày này. Hãy chọn lịch hoặc thay đổi ngày."))
                 else {
                     val all=candidates.all { it.key in importSelection }
-                    ReferenceUi.lineSection(body,tr("Sự kiện trong lịch"),topDp=22f,trailing=text(if(all) tr("Bỏ chọn tất cả") else tr("Chọn tất cả"),14f,accent).apply {
-                        tag="import_all";gravity=Gravity.CENTER;minHeight=dp(44);setPadding(dp(10),0,dp(10),0);isFocusable=true
+                    ReferenceUi.lineSection(body,tr("Sự kiện trong lịch"),topDp=20f,trailing=text(if(all) tr("Bỏ chọn tất cả") else tr("Chọn tất cả"),14f,accent).apply {
+                        tag="import_all";gravity=Gravity.CENTER;minHeight=dp(44);setPadding(dp(8),0,dp(8),0);isFocusable=true
                         setOnClickListener {
                             ReferenceUi.press(this)
                             if(all) importSelection.clear() else importSelection.addAll(candidates.map { it.key });render()
@@ -1378,7 +1272,7 @@ class MainActivity:Screen() {
         val detail="${if(tasks) WidgetEngine.sizeLabel(size) else WidgetRenderer.plan(events,size.width,size.height,config,this).style.label} · ${if(config.ids.isEmpty()) tr("Tất cả") else tr("%s sự kiện",config.ids.size)}"
         val row=LinearLayout(this).apply {
             orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
-            setPadding(dp(14),dp(12),dp(15),dp(12))
+            setPadding(dp(12),dp(12),dp(16),dp(12))
             tag="widget_item_$id";contentDescription="$title, $detail"
             isClickable=true;isFocusable=true
             setOnClickListener {
@@ -1390,7 +1284,7 @@ class MainActivity:Screen() {
         val thumbHost=FrameLayout(this).apply {
             if(config.seeThrough()) {
                 setPadding(dp(4),dp(4),dp(4),dp(4))
-                background=ReferenceUi.wallpaper(context,10f)
+                background=ReferenceUi.wallpaper(context,ReferenceUi.R_THUMB)
             }
         }
         val thumb=ImageView(this).apply {
@@ -1406,13 +1300,13 @@ class MainActivity:Screen() {
             }
         }
         thumbHost.addView(thumb,FrameLayout.LayoutParams(-1,-1,Gravity.CENTER))
-        row.addView(thumbHost,LinearLayout.LayoutParams(dp(76),dp(58)).apply { marginEnd=dp(14) })
+        row.addView(thumbHost,LinearLayout.LayoutParams(dp(76),dp(58)).apply { marginEnd=dp(12) })
         val labels=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
         labels.addView(text(title,16f).apply { typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL);maxLines=1;ellipsize=TextUtils.TruncateAt.END })
-        labels.space(3)
+        labels.space(4)
         labels.addView(text(detail,12f,muted).apply { maxLines=1;ellipsize=TextUtils.TruncateAt.END })
         row.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
-        row.addView(ChevronView(this,ReferenceUi.LINE_CHEVRON),LinearLayout.LayoutParams(dp(10),dp(14)).apply { marginStart=dp(10) })
+        row.addView(ChevronView(this,ReferenceUi.LINE_CHEVRON),LinearLayout.LayoutParams(dp(10),dp(14)).apply { marginStart=dp(8) })
         return row
     }
     private fun pinWidget() {
@@ -1428,7 +1322,7 @@ class MainActivity:Screen() {
         themedSheet("explore",tr("Khám phá tính năng")) { body,close,_ ->
             val next=Countdown.sorted(store.events().filter { !store.isArchived(it) }).firstOrNull() ?: Event(0,tr("Sự kiện mới"),LocalDate.now().plusDays(30))
             lateinit var group:LinearLayout
-            fun section(title:String) { ReferenceUi.lineSection(body,title,topDp=if(body.childCount==0) 4f else 22f);group=ReferenceUi.lineGroup(body) }
+            fun section(title:String) { ReferenceUi.lineSection(body,title,topDp=if(body.childCount==0) 4f else 20f);group=ReferenceUi.lineGroup(body) }
             fun row(key:String,title:String,detail:String,icon:Int,on:Boolean?=null,action:()->Unit) =
                 ReferenceUi.lineRow(group,title,if(on==null) "" else tr(if(on) "Đang bật" else "Đang tắt"),icon,onClick=action).apply { subtitle=detail;tag="explore_$key" }
             fun form(row:String) { launchingChild=true;startActivity(Intent(this,EventEditorActivity::class.java).putExtra("show_row",row)) }
@@ -1475,12 +1369,12 @@ class MainActivity:Screen() {
         themedSheet("widget_guide",tr("Cách thêm widget")) { body,_,_ -> WidgetGuide.fill(this,body) { pinWidget() } }
     }
     /** Q-162, Q-177: how widgets look, with a live sample on top. */
-    private fun widgetsPage()=ReferenceUi.page(this,"Widget") { body ->
+    private fun widgetsPage()=ReferenceUi.page(this,"Widget",tabHero()) { body ->
             val sample=android.widget.ImageView(this).apply { tag="widget_style_sample";scaleType=android.widget.ImageView.ScaleType.FIT_CENTER;contentDescription=tr("Xem trước") }
             val stage=FrameLayout(this).apply {
                 // Stands in for a wallpaper, so glass has something to show.
-                background=ReferenceUi.wallpaper(context,22f)
-                setPadding(dp(18),dp(18),dp(18),dp(18));addView(sample,FrameLayout.LayoutParams(-1,-1))
+                background=ReferenceUi.wallpaper(context,ReferenceUi.R_CARD)
+                setPadding(dp(16),dp(16),dp(16),dp(16));addView(sample,FrameLayout.LayoutParams(-1,-1))
             }
             body.addView(stage,LinearLayout.LayoutParams(-1,dp(186)))
             val shown=store.events().filter { Countdown.visible(it) }.let { Countdown.sorted(it).take(4) }.ifEmpty { listOf(Event(0,tr("Sự kiện mới"),LocalDate.now().plusDays(14))) }
@@ -1517,7 +1411,7 @@ class MainActivity:Screen() {
 
             val widgets=WidgetEngine.active(this)
             if(widgets.isNotEmpty()) {
-                ReferenceUi.lineSection(body,tr("Widget đang dùng"),topDp=22f)
+                ReferenceUi.lineSection(body,tr("Widget đang dùng"),topDp=20f)
                 val yours=ReferenceUi.lineGroup(body)
                 val visibleEvents=store.events().filter { Countdown.visible(it) }
                 fun add(from:Int,to:Int) = (from until minOf(to,widgets.size)).forEach { index ->
@@ -1528,7 +1422,7 @@ class MainActivity:Screen() {
                 val first=if(pageScroll[TabBar.WIDGETS]>0) widgets.size else 3
                 add(0,first);if(widgets.size>first) yours.postDelayed({ if(!isDestroyed) add(first,widgets.size) },320L)
             }
-            val tools=ReferenceUi.lineGroup(body).apply { (layoutParams as LinearLayout.LayoutParams).topMargin=dp(18) }
+            val tools=ReferenceUi.lineGroup(body).apply { (layoutParams as LinearLayout.LayoutParams).topMargin=dp(16) }
             ReferenceUi.lineRow(tools,tr("Cách thêm widget"),"",R.drawable.ic_line_help) { help() }.tag="widgets_guide"
             Folds().add("advanced",ReferenceUi.lineRow(tools,tr("Nâng cao"),"",R.drawable.ic_line_sliders).apply { tag="settings_advanced" }) { advancedOptions(it,::refresh) }
             if(widgets.isNotEmpty()) ReferenceUi.lineRow(tools,tr("Làm mới tất cả"),"",R.drawable.ic_line_repeat,chevron=false) {
@@ -1555,43 +1449,88 @@ class MainActivity:Screen() {
         // Only for those who have a Legacy widget.
         val legacy=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;tag="widget_style_legacy";visibility=if(usesLegacy()) View.VISIBLE else View.GONE }
         body.addView(legacy,LinearLayout.LayoutParams(-1,-2))
-        ReferenceUi.lineSection(legacy,tr("Thẻ Legacy"),topDp=22f)
+        ReferenceUi.lineSection(legacy,tr("Thẻ Legacy"),topDp=20f)
         val card=ReferenceUi.lineGroup(legacy)
-        card.addView(View(this),0,dp(10))
+        card.addView(View(this),0,dp(8))
         ReferenceUi.segments(card,listOf(tr("Tự động"),tr("Sáng"),tr("Tối")),store.legacyCard()) { mode ->
             store.setLegacyCard(mode);WidgetEngine.refreshSoon(this,"Đổi nền Legacy");changed()
         }.tag="advanced_card"
     }
-    /** Q-178, Q-179: seven doors in four loose groups, like the settings of Countdown; the look is ours. Q-185: each opens in place. */
-    private fun settingsPage()=ReferenceUi.page(this,tr("Cài đặt")) { body ->
-            body.foreground=IconThread(body)
+    /** Q-254 / c2-8: the settings stand straight on the page — light switcher, one glass switch, then the doors,
+     * grouped by empty space (12 dp, 20 dp) instead of boxes. Q-185: each door still opens in place. */
+    private fun settingsPage()=ReferenceUi.page(this,tr("Cài đặt"),tabHero()) { body ->
+            body.setPadding(dp(4),body.paddingTop,dp(4),body.paddingBottom)
             val folds=Folds { settingsDoor=it };settingsFolds=folds
-            fun row(title:String,icon:Int)=LineRow(this,title,"",icon).apply { iconView.setColorFilter(ReferenceUi.TEXT);titleView.typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL) }
-            fun door(group:LinearLayout,title:String,icon:Int,tag:String,fill:(LinearLayout)->Unit):LineRow {
-                val row=row(title,icon).apply { this.tag=tag }
-                group.addView(row,LinearLayout.LayoutParams(-1,-2));folds.add(tag,row,keep=tag=="settings_look",fill=fill);return row
+            fun row(title:String,icon:Int,value:String="")=LineRow(this,title,value,icon).apply {
+                iconView.setColorFilter(ReferenceUi.TEXT);titleView.typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
             }
-            fun group()=ReferenceUi.lineGroup(body).apply { if(body.childCount>1) (layoutParams as LinearLayout.LayoutParams).topMargin=dp(18) }
+            fun door(title:String,icon:Int,tag:String,value:String="",top:Float=0f,fill:(LinearLayout)->Unit):LineRow {
+                val r=row(title,icon,value).apply { this.tag=tag }
+                body.addView(r,LinearLayout.LayoutParams(-1,-2).apply { if(top>0f) topMargin=dp(top.toInt()) })
+                folds.add(tag,r,fill=fill);return r
+            }
             Updates.waiting(this)?.let { version ->
-                group().addView(row(tr("Có bản %s",version),R.drawable.ic_line_down).apply {
+                body.addView(row(tr("Có bản %s",version),R.drawable.ic_line_down).apply {
                     tag="settings_new_version";subtitle=tr("Mở trang tải. Cài đè, dữ liệu giữ nguyên")
                     setOnClickListener { ReferenceUi.press(this);runCatching { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(Updates.PAGE))) } }
                 },LinearLayout.LayoutParams(-1,-2))
             }
-            val looks=group()
-            door(looks,tr("Giao diện"),R.drawable.ic_line_palette,"settings_look",::lookOptions).apply {
-                addView(SkyStampView(this@MainActivity,ReferenceUi.appTheme),indexOfChild(chevronView),LinearLayout.LayoutParams(dp(24),dp(30)).apply { marginStart=dp(8) })
-            }
-            val days=group()
-            door(days,tr("Nhắc nhở"),R.drawable.ic_line_bell,"settings_reminders",::reminderOptions)
-            door(days,tr("Đồng bộ lịch"),R.drawable.ic_line_repeat,"settings_calendar_sync",::syncOptions)
-            door(days,tr("Thời tiết"),R.drawable.ic_line_cloud,"settings_weather",::weatherOptions)
-            door(group(),tr("Dữ liệu"),R.drawable.ic_line_down,"settings_import_backup",::backupOptions)
-            door(group(),tr("Cài đặt chung"),R.drawable.ic_line_sliders,"settings_general",::generalOptions)
-            // The one row that is a page: it leads out of the settings, to everything else.
-            group().addView(row(tr("Khám phá tính năng"),R.drawable.ic_line_star).apply {
-                tag="settings_explore";setOnClickListener { ReferenceUi.press(this);explore() }
+            // 2. The light: three pills. The rain background is no longer a choice (CAT-GIAM #4); a saved one still reads.
+            body.addView(text(tr("Ánh sáng"),ReferenceUi.TEXT_BODY,ReferenceUi.LINE_MUTED).apply {
+                tag="settings_light_label";setPadding(dp(16),0,dp(16),dp(8))
             },LinearLayout.LayoutParams(-1,-2))
+            val lights=listOf(AppTheme.SYSTEM,AppTheme.DAWN,AppTheme.LIGHT)
+            val shown=when(val current=store.appTheme()) {
+                AppTheme.RAIN,AppTheme.OLED,AppTheme.GRAY,AppTheme.GLASS -> AppTheme.DAWN
+                else -> current
+            }
+            ReferenceUi.segments(body,listOf(tr("Tự động"),AppTheme.DAWN.label,AppTheme.LIGHT.label),lights.indexOf(shown).coerceAtLeast(0),
+                side=16f,bottom=12f,radius=ReferenceUi.ROUND,boxRadius=ReferenceUi.ROUND,tags=lights.map { "app_bg_${it.name}" }) { i ->
+                val option=lights[i]
+                if(store.appTheme()!=option) {
+                    if(Weather.config.theme) Weather.save(this,Weather.config.copy(theme=false)) // picking a background keeps it
+                    store.setAppTheme(option)
+                    WidgetEngine.refreshSoon(this,"Đổi nền app")
+                    ReferenceUi.recreate(this)
+                }
+            }
+            // 3. One switch for the glass of the app and of every widget (CAT-GIAM #38, 40-42; merges #32, 39).
+            ReferenceUi.lineToggle(body,tr("Kính lỏng"),if(LiquidGlass.supported) store.liquidGlass()>0 else store.widgetGlass()>0,divider=false) { on ->
+                setAppGlass(on)
+            }.apply { tag="settings_liquid" }
+            // 4. First group: what changes often.
+            lateinit var remindersRow:LineRow
+            remindersRow=door(tr("Nhắc nhở"),R.drawable.ic_line_bell,"settings_reminders",morningValue(),top=12f) { inside ->
+                remindersRow.value=morningValue();reminderOptions(inside) { remindersRow.value=morningValue() }
+            }
+            lateinit var syncRow:LineRow
+            syncRow=door(tr("Đồng bộ lịch"),R.drawable.ic_line_repeat,"settings_calendar_sync",if(store.syncEnabled()) tr("Đang bật") else tr("Tắt")) { inside ->
+                syncRow.value=if(store.syncEnabled()) tr("Đang bật") else tr("Tắt");syncOptions(inside) { syncRow.value=if(store.syncEnabled()) tr("Đang bật") else tr("Tắt") }
+            }
+            lateinit var weatherRow:LineRow
+            weatherRow=door(tr("Thời tiết"),R.drawable.ic_line_cloud,"settings_weather",weatherValue()) { inside ->
+                weatherRow.value=weatherValue();weatherOptions(inside)
+            }
+            // 5. Second group: things set once and forgotten.
+            lateinit var dataRow:LineRow
+            dataRow=door(tr("Dữ liệu"),R.drawable.ic_line_down,"settings_import_backup",if(CloudBackup.on(this)) tr("Tự sao lưu") else "",top=20f) { inside ->
+                dataRow.value=if(CloudBackup.on(this)) tr("Tự sao lưu") else "";backupOptions(inside) { dataRow.value=if(CloudBackup.on(this)) tr("Tự sao lưu") else "" }
+            }
+            // Language names stay in their own language, so either can be found; the menu opens from the row itself.
+            val languages=listOf("auto","vi","en");val languageNames=listOf(tr("Theo hệ thống"),"Tiếng Việt","English")
+            val language=languages.indexOf(store.language()).coerceAtLeast(0)
+            lateinit var langRow:LineRow
+            langRow=row(tr("Ngôn ngữ"),R.drawable.ic_line_globe,languageNames[language]).apply {
+                tag="settings_language"
+                setOnClickListener { ReferenceUi.press(this);choiceLanguage(langRow,languages,languageNames,language) }
+            }
+            body.addView(langRow,LinearLayout.LayoutParams(-1,-2))
+            // 6. Third group: the way out, and the way in.
+            body.addView(row(tr("Khám phá"),R.drawable.ic_line_star).apply {
+                tag="settings_explore";setOnClickListener { ReferenceUi.press(this);explore() }
+            },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(20) })
+            val versionName=packageManager.getPackageInfo(packageName,0).versionName.orEmpty()
+            door(tr("Giới thiệu"),R.drawable.ic_line_help,"settings_about",versionName) { inside -> aboutOptions(inside) }
             if(store.syncMissingNotice()) {
                 store.setSyncMissingNotice(false)
                 window.decorView.post {
@@ -1600,199 +1539,61 @@ class MainActivity:Screen() {
                     }
                 }
             }
-
-            // 6. Chân trang phiên bản + Bản quyền và giấy phép (Q-48, Q-50)
-            val versionName=packageManager.getPackageInfo(packageName,0).versionName.orEmpty()
-            val prefix="Daybound $versionName · "
-            val licenseLabel=tr("Bản quyền và giấy phép")
-            val footText=android.text.SpannableString(prefix+licenseLabel).apply {
-                setSpan(android.text.style.UnderlineSpan(),prefix.length,length,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            }
-            val footer=TextView(this).apply {
-                tag="settings_footer_license"
-                text=footText;textSize=12f;setTextColor(ReferenceUi.LINE_MUTED);includeFontPadding=false
-                gravity=Gravity.CENTER;minHeight=dp(48);isClickable=true;isFocusable=true
-                background=ReferenceUi.rowBackground()
-                setPadding(dp(12),dp(10),dp(12),dp(10))
-                setOnClickListener {
-                    ReferenceUi.press(this)
-                    ReferenceUi.showMessage(this@MainActivity,tr("Bản quyền và giấy phép"),LICENSE_NOTE)
-                }
-            }
-            body.addView(footer,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(18) })
             if(settingsDoor.isNotEmpty()) folds.show(settingsDoor,false)
             if(!DeviceTier.low) folds.warm(body)
     }
-    /** The open door of the settings page, and how far each page was scrolled: both stay when the pages are made again. */
-    private var settingsDoor=""
-    private val pageScroll=IntArray(4)
-    private fun noteScroll() { for(i in listOf(TabBar.WIDGETS,TabBar.SETTINGS)) window.decorView.findViewWithTag<View>("tab_page_$i")?.let { pageScroll[i]=it.findViewWithTag<View>("sheet_scroll").scrollY } }
-    private var settingsFolds:Folds?=null
-    /** Q-179: how the app looks. The backgrounds are postage stamps; the chosen one carries a tick. */
-    private fun lookOptions(body:LinearLayout) {
-        val byWeather=Weather.theme()!=null
-        val currentTheme=store.appTheme()
-        ReferenceUi.lineSection(body,tr("Bầu trời"),topDp=4f)
-        val stamps=LinearLayout(this).apply { tag="settings_app_bg";setPadding(dp(16),dp(6),dp(16),dp(4)) }
-        ReferenceUi.lineGroup(body).addView(stamps,LinearLayout.LayoutParams(-1,-2))
-        for(option in listOf(AppTheme.DAWN,AppTheme.LIGHT,AppTheme.RAIN,AppTheme.SYSTEM)) {
-            val on=!byWeather && currentTheme==option
-            val cell=LinearLayout(this).apply {
-                orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_HORIZONTAL;tag="app_bg_${option.name}"
-                isSelected=on;isClickable=true;isFocusable=true;contentDescription=option.label
-                setOnClickListener {
-                    if(on) return@setOnClickListener
-                    ReferenceUi.press(this)
-                    if(byWeather) Weather.save(this@MainActivity,Weather.config.copy(theme=false))
-                    store.setAppTheme(option)
-                    WidgetEngine.refreshSoon(this@MainActivity,"Đổi nền app")
-                    ReferenceUi.recreate(this@MainActivity)
-                }
+    /** The day whose scene stands behind the three tabs: the home's first, pinned first, and not yet passed. */
+    private fun tabHero():Event?=Countdown.sorted(store.events().filterNot { it.archived || Countdown.occurrence(it).past })
+        .let { list -> list.firstOrNull(::isPinned) ?: list.firstOrNull() }
+    /** One switch for the glass: the app and every widget on the home screen move together at the same step. */
+    private fun setAppGlass(on:Boolean) {
+        val step=if(store.liquidGlassStep()>0) store.liquidGlassStep() else 75
+        if(on) {
+            if(LiquidGlass.supported) { store.setLiquidGlassStep(step);store.setLiquidGlass(true);LiquidGlass.update(store.liquidGlass()) }
+            store.chooseWidgetGlass(true,step)
+        } else {
+            store.setLiquidGlass(false);LiquidGlass.update(0)
+            store.chooseWidgetGlass(false)
+        }
+        store.setWidgetGlass(WidgetEngine.active(this).map { it.second })
+        WidgetEngine.refreshSoon(this,"Đổi kính")
+    }
+    private fun morningValue()=if(store.morningSummary()) tr("Sáng %s",store.morningTime()) else tr("Tắt")
+    private fun weatherValue()=if(!Weather.config.on) tr("Tắt") else if(Weather.config.device) tr("Vị trí máy") else tr(Weather.config.city)
+    private fun choiceLanguage(anchor:View,languages:List<String>,names:List<String>,current:Int) {
+        ReferenceUi.choiceMenu(this,anchor,languages.indices.map { index ->
+            ReferenceUi.ChoiceMenuItem(title=names[index],selected=index==current,tag="lang_${languages[index]}") {
+                store.setLanguage(languages[index]);Lang.load(this)
+                WidgetEngine.refreshSoon(this,"Đổi ngôn ngữ");ReminderScheduler.reschedule(this);ReferenceUi.recreate(this)
             }
-            if(option!=AppTheme.DAWN) stamps.addView(View(this),LinearLayout.LayoutParams(0,1,1f)) // the outer stamps end where the rows do
-            cell.addView(SkyStampView(this,option,on),LinearLayout.LayoutParams(dp(56),dp(68)))
-            cell.addView(text(if(option==AppTheme.SYSTEM) tr("Tự động") else option.label,12f,if(on) ReferenceUi.TEXT else ReferenceUi.LINE_MUTED,bold=on).apply {
-                gravity=Gravity.CENTER;maxLines=1;setAutoSizeTextTypeUniformWithConfiguration(8,12,1,android.util.TypedValue.COMPLEX_UNIT_SP)
-            },LinearLayout.LayoutParams(-1,dp(20)).apply { topMargin=dp(6) }) // shrinks to its stamp: one line in every language, with large system text too
-            stamps.clipChildren=false;stamps.addView(cell,LinearLayout.LayoutParams(dp(56),-2))
-        }
-        if(byWeather) ReferenceUi.lineNote(body,tr("Đang đổi theo thời tiết. Chọn một nền để giữ nguyên."))
-
-        // Q-131: the first dot is the theme's own accent ("Mặc định"); the old Bình minh gradient slot maps to it.
-        val accents=ReferenceUi.ACCENTS
-        fun accentName()=if(ReferenceUi.selectedAccent==ReferenceUi.DAWN_ACCENT_INDEX) tr(if(ReferenceUi.theme==AppTheme.LIGHT) "Mực xanh" else if(ReferenceUi.rain) "Xanh mưa" else "Kem") else accents[ReferenceUi.selectedAccent].first
-        val accentLabel=text(accentName(),12f,ReferenceUi.TEXT).apply { tag="settings_accent_name" }
-        ReferenceUi.lineSection(body,tr("Màu nhấn"),topDp=22f,trailing=accentLabel)
-        val dots=LinearLayout(this).apply { tag="settings_accent";setPadding(dp(12),dp(2),dp(12),dp(2)) }
-        ReferenceUi.lineGroup(body).addView(dots,LinearLayout.LayoutParams(-1,-2))
-        for(index in listOf(ReferenceUi.DAWN_ACCENT_INDEX)+accents.indices.filter { it!=ReferenceUi.DAWN_ACCENT_INDEX }) {
-            val isDefault=index==ReferenceUi.DAWN_ACCENT_INDEX
-            dots.addView(AccentDotView(this,if(isDefault) ReferenceUi.DEFAULT_ACCENT else accents[index].second,false).apply {
-                tag="accent_dot_$index";contentDescription=if(isDefault) tr("Mặc định") else accents[index].first
-                isSelected=index==ReferenceUi.selectedAccent
-                setOnClickListener {
-                    if(isSelected) return@setOnClickListener
-                    ReferenceUi.press(this)
-                    if(isDefault) store.clearAccent() else store.setAccentIndex(index)
-                    ReferenceUi.applyTheme(this@MainActivity)
-                    for(i in 0 until dots.childCount) dots.getChildAt(i).apply { isSelected=this===it;invalidate() }
-                    accentLabel.text=accentName()
-                    WidgetEngine.refreshSoon(this@MainActivity,"Đổi màu nhấn")
-                    showHome()
-                }
-            },LinearLayout.LayoutParams(0,dp(48),1f))
-        }
-
-        val group=ReferenceUi.lineGroup(body).apply { (layoutParams as LinearLayout.LayoutParams).topMargin=dp(6) }
-        lateinit var homeStyleRow:LineRow
-        if(LiquidGlass.supported) glassRow(group,tr("Kính lỏng"),"settings_liquid",{ store.liquidGlass()>0 },
-            { tr(LiquidGlass.STEPS.first { it.first==store.liquidGlassStep() }.second) },
-            { store.setLiquidGlass(false);LiquidGlass.update(0) }) { changed ->
-            LiquidGlass.STEPS.map { (step,name) ->
-                ReferenceUi.ChoiceMenuItem(tr(name),store.liquidGlass()>0 && step==store.liquidGlassStep(),"liquid_step_$step",previewView=LiquidGlass.SampleView(this,step)) {
-                    store.setLiquidGlassStep(step);store.setLiquidGlass(true);LiquidGlass.update(step);changed()
-                }
-            }
-        }
-
-        fun switchSimpleHome(style:HomeStyle) {
-            val changedStyle=store.homeStyle()!=style
-            store.setHomeStyle(style)
-            val accentBefore=store.accentIndex()
-            store.restoreAccentAfterDawn()
-            if(accentBefore!=store.accentIndex()) ReferenceUi.recreate(this)
-            else if(changedStyle) {
-                homeStyleRow.value=style.label
-                showHome()
-            }
-        }
-        fun selectHomeStyle(style:HomeStyle) {
-            when(style) {
-                HomeStyle.DAWN -> {
-                    store.applyDawnSet()
-                    WidgetEngine.refreshSoon(this,"Áp bộ Bình minh")
-                    if(AppAppearance.selected(this)==0) {
-                        Toast.makeText(this,tr("Đã áp Bộ Bình minh."),Toast.LENGTH_SHORT).show()
-                        ReferenceUi.recreate(this)
-                    } else {
-                        ReferenceUi.confirm(
-                            this,
-                            tr("Đổi biểu tượng sang Nhật thực?"),
-                            tr("Đã áp Bộ Bình minh. Bạn có muốn đổi biểu tượng ứng dụng sang Nhật thực không?"),
-                            tr("Đổi biểu tượng"),
-                            destructive=false
-                        ) {
-                            AppAppearance.choose(0)
-                            Toast.makeText(this,tr("Biểu tượng mới hiện khi bạn ra màn hình chính."),Toast.LENGTH_SHORT).show()
-                        }.setOnDismissListener {
-                            if(!isDestroyed && !isFinishing) ReferenceUi.recreate(this)
-                        }
-                    }
-                }
-                HomeStyle.MAGAZINE -> {
-                    val changed=store.homeStyle()!=HomeStyle.MAGAZINE || store.appTheme()!=AppTheme.LIGHT
-                    store.setHomeStyle(HomeStyle.MAGAZINE)
-                    store.setAppTheme(AppTheme.LIGHT)
-                    store.restoreAccentAfterDawn()
-                    if(changed) { WidgetEngine.refreshSoon(this,"Đổi nền app");ReferenceUi.recreate(this) }
-                }
-                else -> switchSimpleHome(style)
-            }
-        }
-        homeStyleRow=ReferenceUi.lineSelectorRow(group,tr("Kiểu trang chủ"),store.homeStyle().label,R.drawable.ic_line_layout) {
-            val activeHome=store.homeStyle()
-            val homeItems=listOf(
-                Triple(HomeStyle.V7,"home_style_v7",MiniV7PreviewView(this)),
-                Triple(HomeStyle.CALENDAR,"home_style_calendar",MiniCalendarPreviewView(this)),
-                Triple(HomeStyle.DAWN,"home_style_dawn",MiniDawnPreviewView(this)),
-                Triple(HomeStyle.MAGAZINE,"home_style_magazine",MiniMagazinePreviewView(this)),
-                Triple(HomeStyle.DOTS,"home_style_dots",MiniDotsPreviewView(this))
-            )
-            ReferenceUi.choiceMenu(this,homeStyleRow,homeItems.map { (style,itemTag,preview) ->
-                ReferenceUi.ChoiceMenuItem(
-                    title=style.label,
-                    selected=activeHome==style,
-                    tag=itemTag,
-                    previewView=preview
-                ) { selectHomeStyle(style) }
-            })
-        }.apply { tag="settings_home_style" }
-
+        })
+    }
+    /** The about fold: the icon, the weekly question to GitHub, and the licenses (Q-48, Q-50). */
+    private fun aboutOptions(body:LinearLayout) {
+        val group=ReferenceUi.lineGroup(body)
         val icon=AppAppearance.selected(this)
         val iconTile=AppAppearance.tile(this,icon)
         lateinit var iconRow:LineRow
         fun nameIcon(index:Int) { iconRow.contentDescription=tr("Biểu tượng ứng dụng")+", "+AppAppearance.labels[index] }
-        iconRow=ReferenceUi.lineSelectorRow(group,tr("Biểu tượng"),icon=R.drawable.ic_line_appicon) {
+        iconRow=ReferenceUi.lineSelectorRow(group,tr("Biểu tượng ứng dụng"),icon=R.drawable.ic_line_appicon) {
             AppAppearance.showIcons(this,iconRow) { index -> iconTile.art=AppAppearance.art(index);nameIcon(index) }
         }.apply {
             tag="settings_app_icon"
             addView(iconTile,indexOfChild(selectorView),LinearLayout.LayoutParams(dp(24),dp(24)).apply { marginStart=dp(8) })
         }
         nameIcon(icon)
-    }
-    /** Q-178: things set once and forgotten. */
-    private fun generalOptions(body:LinearLayout) {
-        val group=ReferenceUi.lineGroup(body)
-        // Language names stay in their own language, so either can be found.
-        val languages=listOf("auto","vi","en");val languageNames=listOf(tr("Theo hệ thống"),"Tiếng Việt","English")
-        val language=languages.indexOf(store.language()).coerceAtLeast(0)
-        lateinit var langRow:LineRow
-        langRow=ReferenceUi.lineSelectorRow(group,tr("Ngôn ngữ"),languageNames[language],R.drawable.ic_line_globe) {
-            ReferenceUi.choiceMenu(this,langRow,languages.indices.map { index ->
-                ReferenceUi.ChoiceMenuItem(title=languageNames[index],selected=index==language,tag="lang_${languages[index]}") {
-                    store.setLanguage(languages[index]);Lang.load(this)
-                    WidgetEngine.refreshSoon(this,"Đổi ngôn ngữ");ReminderScheduler.reschedule(this);ReferenceUi.recreate(this)
-                }
-            })
-        }.apply { tag="settings_language" }
-
-        ReferenceUi.lineRow(group,tr("Mặc định cho sự kiện mới"),"",R.drawable.ic_line_star) { showDefaults() }.tag="settings_defaults"
-
         if(Updates.ours(this)) ReferenceUi.lineToggle(group,tr("Báo khi có bản mới"),Updates.on(this),R.drawable.ic_line_down,tr("Hỏi GitHub mỗi tuần một lần")) {
             Updates.set(this,it);if(it) Updates.refresh(this) { if(!isDestroyed && !isFinishing) showHome() }
         }.tag="settings_updates"
-
+        ReferenceUi.lineRow(group,tr("Bản quyền và giấy phép"),"",R.drawable.ic_line_doc) {
+            ReferenceUi.showMessage(this,tr("Bản quyền và giấy phép"),LICENSE_NOTE)
+        }.tag="settings_footer_license"
     }
+    /** The open door of the settings page, and how far each page was scrolled: both stay when the pages are made again. */
+    private var settingsDoor=""
+    private val pageScroll=IntArray(4)
+    private fun noteScroll() { for(i in listOf(TabBar.WIDGETS,TabBar.SETTINGS)) window.decorView.findViewWithTag<View>("tab_page_$i")?.let { pageScroll[i]=it.findViewWithTag<View>("sheet_scroll").scrollY } }
+    private var settingsFolds:Folds?=null
     /** Q-223: one control for a line; "Tắt" is simply the first of the levels. */
     private fun glassRow(parent:LinearLayout,title:String,key:String,on:()->Boolean,step:()->String,off:()->Unit,choices:(()->Unit)->List<ReferenceUi.ChoiceMenuItem>):LineRow {
         lateinit var row:LineRow
@@ -1813,7 +1614,7 @@ class MainActivity:Screen() {
             WidgetEngine.refreshSoon(this,"Thời tiết")
             ReminderScheduler.reschedule(this)
             if(!reload && followWeather()) return
-            settingsFolds?.again("settings_look") // it says when the weather picks the background
+            settingsFolds?.again()
             if(reload) {
                 fill()
                 Weather.refresh(this,force=true) { ok ->
@@ -1835,9 +1636,10 @@ class MainActivity:Screen() {
         weatherLocated={ useDevice() }
         val first=ReferenceUi.lineGroup(body)
         ReferenceUi.lineToggle(first,tr("Dùng thời tiết"),Weather.config.on,R.drawable.ic_line_cloud,tr("Tuỳ chọn, cần mạng")) { on ->
-            apply(Weather.config.copy(on=on),on)
+            // CAT-GIAM #14-17: on means the chip on widgets and the weather inside the morning summary; no switches of their own.
+            apply(Weather.config.copy(on=on,widgets=true,morning=store.morningSummary()),on)
             if(!on) fill()
-            else if(Weather.config.morning) askNotifications()
+            else askNotifications()
         }.tag="weather_on"
         body.addView(box,LinearLayout.LayoutParams(-1,-2))
         fill={
@@ -1846,42 +1648,17 @@ class MainActivity:Screen() {
             if(c.on) {
                 val where=ReferenceUi.lineGroup(box)
                 lateinit var source:LineRow
-                source=ReferenceUi.lineSelectorRow(where,tr("Vị trí"),if(c.device) tr("Vị trí máy") else tr("Thành phố"),R.drawable.ic_line_pin) {
+                // CAT-GIAM #12-13: the place and the city are one row; the phone's place stands first.
+                source=ReferenceUi.lineSelectorRow(where,tr("Vị trí"),if(c.device) tr("Vị trí máy") else tr(c.city),R.drawable.ic_line_pin) {
                     ReferenceUi.choiceMenu(this,source,listOf(
-                        ReferenceUi.ChoiceMenuItem(tr("Thành phố"),!c.device) {
-                            val city=Weather.CITIES.find { it.name==c.city } ?: Weather.CITIES.first()
-                            if(c.device) apply(Weather.config.copy(device=false,city=city.name,lat=city.lat,lon=city.lon),true)
-                        },
-                        ReferenceUi.ChoiceMenuItem(tr("Vị trí máy"),c.device) {
+                        ReferenceUi.ChoiceMenuItem(tr("Vị trí máy"),c.device,"weather_device") {
                             if(Weather.allowed(this)) useDevice() else askPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION),83)
-                        }))
+                        })+Weather.CITIES.map { target ->
+                        ReferenceUi.ChoiceMenuItem(tr(target.name),!c.device && target.name==c.city,"weather_city_${target.name}") {
+                            if(target.name!=c.city || c.device) apply(Weather.config.copy(device=false,city=target.name,lat=target.lat,lon=target.lon),true)
+                        }
+                    })
                 }.apply { tag="weather_source" }
-                if(!c.device) {
-                    lateinit var city:LineRow
-                    city=ReferenceUi.lineSelectorRow(where,tr("Thành phố"),tr(c.city),R.drawable.ic_line_globe) {
-                        ReferenceUi.choiceMenu(this,city,Weather.CITIES.map { target ->
-                            ReferenceUi.ChoiceMenuItem(tr(target.name),target.name==c.city) {
-                                if(target.name!=c.city) apply(Weather.config.copy(city=target.name,lat=target.lat,lon=target.lon),true)
-                            }
-                        })
-                    }.apply { tag="weather_city" }
-                }
-                val use=ReferenceUi.lineGroup(box)
-                ReferenceUi.lineToggle(use,tr("Hiện trên widget"),c.widgets,R.drawable.ic_line_widgets,tr("Thời tiết ngày diễn ra, nếu trong 7 ngày tới")) {
-                    apply(Weather.config.copy(widgets=it))
-                }.tag="weather_widgets"
-                ReferenceUi.lineToggle(use,tr("Nền theo thời tiết"),c.theme,R.drawable.ic_line_sun,tr("Mưa → Mưa, ban ngày → Ngày, tối → Đêm")) {
-                    apply(Weather.config.copy(theme=it))
-                }.tag="weather_theme"
-                lateinit var hour:LineRow
-                val hourBox=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;visibility=if(c.morning) View.VISIBLE else View.GONE;addView(View(this@MainActivity),0,0) } // not first, so the row gets its divider
-                ReferenceUi.lineToggle(use,tr("Báo thời tiết mỗi sáng"),c.morning,R.drawable.ic_line_bell,tr("Gộp vào tóm tắt buổi sáng, im lặng")) { on ->
-                    apply(Weather.config.copy(morning=on))
-                    hourBox.visibility=if(on) View.VISIBLE else View.GONE
-                    if(on) askNotifications()
-                }.tag="weather_morning"
-                use.addView(hourBox,LinearLayout.LayoutParams(-1,-2))
-                hour=morningTimeRow(hourBox)
                 val now=Weather.line()?.second
                 val at=Weather.forecast?.let { java.time.Instant.ofEpochMilli(it.fetched).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm dd/MM",Lang.locale)) }
                 ReferenceUi.lineSection(box,tr("Nguồn dữ liệu"),tr("Cập nhật 2 lần mỗi ngày, mỗi lần khoảng 3 KB và lưu sẵn 10 ngày để dùng khi mất mạng. App chỉ gửi vị trí làm tròn khoảng 11 km."))
@@ -1891,23 +1668,20 @@ class MainActivity:Screen() {
         }
         fill()
     }
-    private fun morningTimeRow(parent:LinearLayout):LineRow {
-        lateinit var row:LineRow
-        row=ReferenceUi.lineRow(parent,tr("Giờ báo"),store.morningTime().toString(),R.drawable.ic_line_clock) {
-            ReferenceUi.time(this,tr("Giờ báo"),store.morningTime()) { store.setMorningTime(it);row.value=it.toString();ReminderScheduler.reschedule(this) }
-        }.apply { tag="morning_time" }
-        return row
-    }
     private fun askNotifications() {
         if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
             askPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),84)
     }
-    private fun reminderOptions(body:LinearLayout) {
+    private fun reminderOptions(body:LinearLayout,onChanged:()->Unit={}) {
         val group=ReferenceUi.lineGroup(body)
         lateinit var morning:LineRow
-        fun morningName()=if(store.morningSummary()) store.morningTime().toString() else tr("Tắt")
-        morning=ReferenceUi.lineSelectorRow(group,tr("Tóm tắt buổi sáng"),morningName(),R.drawable.ic_line_sun) {
-            fun set(on:Boolean) { store.setMorningSummary(on);morning.value=morningName();ReminderScheduler.reschedule(this) }
+        morning=ReferenceUi.lineSelectorRow(group,tr("Tóm tắt buổi sáng"),morningValue(),R.drawable.ic_line_sun) {
+            fun set(on:Boolean) {
+                store.setMorningSummary(on)
+                // With the weather on the morning card carries it too (CAT-GIAM #16-17: no switch of its own).
+                if(Weather.config.on) Weather.save(this@MainActivity,Weather.config.copy(morning=on))
+                morning.value=morningValue();onChanged();ReminderScheduler.reschedule(this)
+            }
             fun pickTime()=ReferenceUi.time(this,tr("Tóm tắt buổi sáng"),store.morningTime()) { store.setMorningTime(it);set(true) }
             ReferenceUi.choiceMenu(this,morning,listOf(ReferenceUi.ChoiceMenuItem(tr("Tắt"),!store.morningSummary(),"morning_off") { set(false) },
                 ReferenceUi.ChoiceMenuItem(tr("Lúc %s",store.morningTime()),store.morningSummary(),"morning_on") { set(true) },
@@ -1924,16 +1698,25 @@ class MainActivity:Screen() {
             }
             ReminderScheduler.reschedule(this)
         }
+        // CAT-GIAM #21: what the old defaults sheet kept, now one row: empty means no reminder, picked means a reminder.
+        lateinit var defaultsRow:LineRow
+        defaultsRow=ReferenceUi.lineRow(group,tr("Nhắc trước mặc định"),Sheets.remindersName(store.defaults()),R.drawable.ic_line_clock) {
+            val now=store.defaults()
+            Sheets.reminders(this,null,now.reminders,now.remindAt) { chosen,at ->
+                store.setDefaults(store.defaults().copy(notify=chosen.isNotEmpty(),reminders=chosen,remindAt=at))
+                defaultsRow.value=Sheets.remindersName(store.defaults())
+            }
+        }.apply { tag="defaults_reminders" }
         ReferenceUi.lineRow(group,tr("Thông báo của máy"),"",R.drawable.ic_line_bell) {
             startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,packageName))
         }
     }
-    private fun backupOptions(body:LinearLayout) {
+    private fun backupOptions(body:LinearLayout,onChanged:()->Unit={}) {
         val group=ReferenceUi.lineGroup(body)
         val last=CloudBackup.last(this)
         ReferenceUi.lineToggle(group,tr("Tự sao lưu"),CloudBackup.on(this),R.drawable.ic_line_cloud,
             if(last>0L) tr("Vào tài khoản Google của máy. Gần nhất: %s",java.text.SimpleDateFormat("HH:mm dd/MM",Lang.locale).format(java.util.Date(last))) else tr("Vào tài khoản Google của máy, cần có khoá màn hình")) {
-            CloudBackup.set(this,it)
+            CloudBackup.set(this,it);onChanged()
         }.tag="cloud_backup"
         lateinit var bring:LineRow
         bring=ReferenceUi.lineRow(group,tr("Nhập…"),"",R.drawable.ic_line_down,chevron=false) {
@@ -1949,6 +1732,8 @@ class MainActivity:Screen() {
         ReferenceUi.lineRow(group,tr("Xuất…"),"",R.drawable.ic_line_up,chevron=false) {
             startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply { type="application/json";addCategory(Intent.CATEGORY_OPENABLE);putExtra(Intent.EXTRA_TITLE,"NgayDen-${LocalDate.now()}.json") },61)
         }.apply { tag="backup_export";subtitle=tr("Mọi sự kiện và ảnh") }
+        // CAT-GIAM #29-30: the leave days and their cutoff live inside this sheet.
+        ReferenceUi.lineRow(group,tr("Ngày phép"),"",R.drawable.ic_line_sun) { showLeaveSheet {} }.tag="settings_leave"
     }
     private val LICENSE_NOTE get()=tr("© 2026 dohoang2004. Bảo lưu mọi quyền. Bạn được tải và dùng app miễn phí. Không được sao chép, sửa đổi hay phát hành lại app hoặc mã nguồn khi chưa được phép.")+
         "\n\n"+tr("App dùng thư viện ZXing để tạo và đọc mã QR, © ZXing authors, và kotlinx-datetime, © JetBrains, theo Giấy phép Apache 2.0:")+"\nhttps://www.apache.org/licenses/LICENSE-2.0"+
@@ -1966,7 +1751,7 @@ class MainActivity:Screen() {
                 val summary=LeaveTracker.summarize(cfg)
                 body.addView(text(LeaveTracker.summaryLine(cfg),14f,ReferenceUi.TEXT,bold=true).apply {
                     tag="leave_summary_line"
-                    setPadding(dp(4),dp(2),dp(4),dp(12))
+                    setPadding(dp(4),dp(4),dp(4),dp(12))
                 },LinearLayout.LayoutParams(-1,-2))
 
                 val settingsGroup=ReferenceUi.lineGroup(body)
@@ -2003,18 +1788,18 @@ class MainActivity:Screen() {
                     divider(listGroup)
                     val rowContent=LinearLayout(this).apply {
                         orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
-                        setPadding(dp(16),dp(11),dp(12),dp(11));minimumHeight=dp(52)
+                        setPadding(dp(16),dp(12),dp(12),dp(12));minimumHeight=dp(52)
                     }
                     val dateLabel=Countdown.shortDateWithYear(entry.date)+(if(entry.half) " · ${tr("nửa ngày")}" else "")
                     rowContent.addView(text(dateLabel,ReferenceUi.TEXT_ROW,ReferenceUi.TEXT),LinearLayout.LayoutParams(0,-2,1f))
                     val halfBtn=Button(this).apply {
                         tag="leave_half_${entry.date}";text="½";isAllCaps=false;textSize=14f
                         minWidth=0;minimumWidth=0;minHeight=0;minimumHeight=0
-                        setPadding(dp(12),dp(5),dp(12),dp(5))
+                        setPadding(dp(12),dp(4),dp(12),dp(4))
                         setTextColor(if(entry.half) ReferenceUi.ON_ACCENT else ReferenceUi.MUTED)
                         typeface=Typeface.create("sans-serif",if(entry.half) Typeface.BOLD else Typeface.NORMAL)
                         background=GradientDrawable().apply {
-                            cornerRadius=dp(12).toFloat()
+                            cornerRadius=ReferenceUi.dp(this@MainActivity,ReferenceUi.ROUND).toFloat()
                             if(entry.half) setColor(accent)
                             else { setColor(Color.TRANSPARENT);setStroke(dp(1),ReferenceUi.SEPARATOR) }
                         }
@@ -2041,7 +1826,7 @@ class MainActivity:Screen() {
                     listGroup.addView(swipe,LinearLayout.LayoutParams(-1,-2))
                 }
 
-                body.space(14)
+                body.space(12)
                 val remindGroup=ReferenceUi.lineGroup(body)
                 ReferenceUi.lineRow(remindGroup,tr("Nhắc trước hạn chốt"),"",R.drawable.ic_line_bell,chevron=false,titleColor=accent) {
                     val reminder=LeaveTracker.cutoffReminderEvent(store.leaveConfig())
@@ -2060,7 +1845,7 @@ class MainActivity:Screen() {
         }
     }
 
-    private fun syncOptions(body:LinearLayout) {
+    private fun syncOptions(body:LinearLayout,onChanged:()->Unit={}) {
         var permissionDenied=false
         var rendering=false
         lateinit var render:()->Unit
@@ -2122,6 +1907,7 @@ class MainActivity:Screen() {
         }
         render=draw@{
             rendering=true
+            onChanged()
             body.removeAllViews()
             val hasPerm=CalendarSync.hasPermissions(this)
             val enabled=store.syncEnabled()
@@ -2141,28 +1927,36 @@ class MainActivity:Screen() {
                     }
                 } else {
                     var answered=false
-                    val confirm=ReferenceUi.sheet(this,tr("Xoá các sự kiện Daybound đã thêm vào lịch?")) { cBody,closeConfirm ->
-                        val g=ReferenceUi.group(cBody)
-                        ReferenceUi.row(g,tr("Giữ lại"),color=accent) {
-                            answered=true
-                            store.setSyncEnabled(false)
-                            unregisterCalendarObserver()
-                            closeConfirm()
-                            render()
-                        }.apply { tag="sync_off_keep" }
-                        ReferenceUi.row(g,tr("Xoá"),color=ReferenceUi.RED) {
-                            answered=true
-                            store.setSyncEnabled(false)
-                            unregisterCalendarObserver()
-                            closeConfirm()
-                            render()
-                            CalendarSync.deleteSyncedEvents(this) {
-                                store.setSyncCalendarId(0L);store.setSyncCalendarName("")
-                                if(!isDestroyed && !isFinishing) { render() }
-                            }
-                        }.apply { tag="sync_off_delete" }
+                    val confirm=ReferenceUi.confirm(
+                        this,
+                        tr("Xoá các sự kiện Daybound đã thêm vào lịch?"),
+                        "",
+                        tr("Xoá"),
+                        onCancel={ if(!answered && !isDestroyed && !isFinishing) render() }
+                    ) {
+                        answered=true
+                        store.setSyncEnabled(false)
+                        unregisterCalendarObserver()
+                        render()
+                        CalendarSync.deleteSyncedEvents(this) {
+                            store.setSyncCalendarId(0L);store.setSyncCalendarName("")
+                            if(!isDestroyed && !isFinishing) { render() }
+                        }
                     }
-                    confirm.setOnDismissListener { if(!answered && !isDestroyed && !isFinishing) render() }
+                    confirm.window?.decorView?.apply {
+                        findViewWithTag<Button>("sheet_cancel")?.apply {
+                            tag="sync_off_keep";text=tr("Giữ lại")
+                            setOnClickListener {
+                                ReferenceUi.press(this)
+                                answered=true
+                                store.setSyncEnabled(false)
+                                unregisterCalendarObserver()
+                                confirm.dismiss()
+                                render()
+                            }
+                        }
+                        findViewWithTag<Button>("sheet_done")?.tag="sync_off_delete"
+                    }
                 }
             }.apply { tag="sync_toggle_enabled" }
 
@@ -2263,226 +2057,4 @@ class MainActivity:Screen() {
         }
     }
     private fun error(e:Throwable) { ReferenceUi.showMessage(this,tr("Chưa thực hiện được"),e.localizedMessage ?: tr("Vui lòng thử lại.")) }
-}
-
-private class MiniV7PreviewView(context:Context):View(context) {
-    private val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-    private val textPaint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        color=Color.WHITE;typeface=DawnArt.thinNumberTypeface;textAlign=android.graphics.Paint.Align.RIGHT
-    }
-    init { importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_NO }
-    override fun onDraw(canvas:android.graphics.Canvas) {
-        val w=width.toFloat();val h=height.toFloat();if(w<=0f || h<=0f) return
-        val d=resources.displayMetrics.density
-        val isLight=ReferenceUi.theme==AppTheme.LIGHT
-        paint.shader=null;paint.style=android.graphics.Paint.Style.FILL
-        paint.color=if(isLight) 0xFFF4F0E8.toInt() else ReferenceUi.BACKGROUND
-        canvas.drawRect(0f,0f,w,h,paint)
-        if(isLight) {
-            paint.shader=android.graphics.LinearGradient(0f,0f,0f,h*0.45f,0xFFC6DCF8.toInt(),0xFFF4F0E8.toInt(),android.graphics.Shader.TileMode.CLAMP)
-            canvas.drawRect(0f,0f,w,h*0.45f,paint)
-            paint.shader=null
-        }
-        val padH=6f*d;val padT=7f*d
-        val cardW=(w-padH*2).coerceAtLeast(1f);val cardH=44f*d
-        canvas.save();canvas.translate(padH,padT)
-        canvas.clipPath(DawnArt.stampPerforatedPath(cardW,cardH,1.4f*d,5.5f*d))
-        paint.color=DawnArt.PAPER_CREAM
-        canvas.drawRect(0f,0f,cardW,cardH,paint)
-        val ip=3f*d
-        val artW=(cardW-ip*2).coerceAtLeast(1f);val artH=(cardH-ip*2).coerceAtLeast(1f)
-        canvas.save();canvas.translate(ip,ip)
-        if(isLight) {
-            paint.shader=android.graphics.LinearGradient(0f,0f,0f,artH,intArrayOf(0xFF2B47C4.toInt(),0xFF9AAEFC.toInt(),0xFFFFB08A.toInt()),null,android.graphics.Shader.TileMode.CLAMP)
-            canvas.drawRect(0f,0f,artW,artH,paint);paint.shader=null
-        } else {
-            DawnArt.drawStamp(canvas,artW,artH,lowTier=true,readabilityScrim=false,mini=true)
-        }
-        textPaint.textSize=22f*d
-        canvas.drawText("5",artW-4f*d,artH-6f*d,textPaint)
-        canvas.restore()
-        canvas.restore()
-
-        val lineX=padH+6f*d;val lineTop=padT+cardH+8f*d;val lineBot=(h-8f*d).coerceAtLeast(lineTop+4f*d)
-        paint.style=android.graphics.Paint.Style.STROKE;paint.strokeWidth=1f*d
-        paint.shader=android.graphics.LinearGradient(lineX,lineTop,lineX,lineBot,intArrayOf(0xFF3D5BFF.toInt(),0xFFFF7A5C.toInt(),0xFFFFC9A8.toInt()),null,android.graphics.Shader.TileMode.CLAMP)
-        canvas.drawLine(lineX,lineTop,lineX,lineBot,paint)
-        paint.shader=null;paint.style=android.graphics.Paint.Style.FILL
-        val starColors=intArrayOf(0xFFFF375F.toInt(),0xFF30D158.toInt(),0xFFFF9F0A.toInt())
-        var y=lineTop+4f*d
-        for(c in starColors) {
-            if(y+3f*d>h-4f*d) break
-            paint.color=c
-            DawnArt.drawFourPointStar(canvas,lineX,y,2.6f*d,paint)
-            paint.color=if(isLight) 0x441B1A22 else 0x44FFFFFF
-            canvas.drawRoundRect(lineX+7f*d,y-1.5f*d,w-padH,y+1.5f*d,1f*d,1f*d,paint)
-            y+=11f*d
-        }
-    }
-}
-
-private class MiniCalendarPreviewView(context:Context):View(context) {
-    private val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-    private val textPaint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        color=ReferenceUi.SHEET_RED;typeface=ReferenceUi.NUM_TYPEFACE
-    }
-    private val clip=android.graphics.Path()
-    init { importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_NO }
-    override fun onDraw(canvas:android.graphics.Canvas) {
-        val w=width.toFloat();val h=height.toFloat();if(w<=0f || h<=0f) return
-        val d=resources.displayMetrics.density
-        val padH=7f*d;val padT=8f*d
-        val cardW=w-padH*2;val cardH=52f*d;val r=4f*d
-        canvas.save()
-        clip.reset();clip.addRoundRect(padH,padT,padH+cardW,padT+cardH,r,r,android.graphics.Path.Direction.CW)
-        canvas.clipPath(clip)
-        paint.style=android.graphics.Paint.Style.FILL;paint.color=ReferenceUi.SHEET_PAPER
-        canvas.drawRect(padH,padT,padH+cardW,padT+cardH,paint)
-        paint.color=ReferenceUi.SHEET_RED
-        canvas.drawRect(padH,padT,padH+cardW,padT+3f*d,paint)
-        textPaint.textSize=30f*d
-        canvas.drawText("5",padH+5f*d,padT+7f*d-textPaint.ascent(),textPaint)
-        canvas.restore()
-        paint.color=Color.rgb(58,58,60)
-        var y=padT+cardH+9f*d
-        for(frac in floatArrayOf(0.30f,0.45f,0.60f,0.80f)) {
-            if(y+2f*d>h) break
-            canvas.drawRect(padH,y,padH+cardW*frac,y+2f*d,paint)
-            y+=11f*d
-        }
-    }
-}
-
-private class MiniDawnPreviewView(context:Context):View(context) {
-    private val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-    private val textPaint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        color=Color.rgb(255,244,234);typeface=ReferenceUi.NUM_TYPEFACE
-    }
-    init { importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_NO }
-    override fun onDraw(canvas:android.graphics.Canvas) {
-        val w=width.toFloat();val h=height.toFloat();if(w<=0f || h<=0f) return
-        val d=resources.displayMetrics.density
-        paint.shader=null;paint.style=android.graphics.Paint.Style.FILL
-        paint.color=Color.rgb(7,8,14)
-        canvas.drawRect(0f,0f,w,h,paint)
-        val topY=h*0.38f
-        paint.shader=android.graphics.LinearGradient(
-            0f,h,0f,topY,
-            intArrayOf(Color.rgb(255,106,61),Color.rgb(47,107,255),Color.argb(0,47,107,255)),
-            floatArrayOf(0f,0.70f,1f),
-            android.graphics.Shader.TileMode.CLAMP
-        )
-        canvas.drawRect(0f,topY,w,h,paint)
-        paint.shader=null
-        paint.color=Color.rgb(255,233,214)
-        canvas.drawRect(0f,topY,w,topY+d,paint)
-        textPaint.textSize=28f*d
-        canvas.drawText("5",7f*d,48f*d-textPaint.ascent(),textPaint)
-    }
-}
-
-private class MiniMagazinePreviewView(context:Context):View(context) {
-    private val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-    private val serifBold=Typeface.create(Typeface.SERIF,Typeface.BOLD)
-    private val serifNorm=Typeface.create(Typeface.SERIF,Typeface.NORMAL)
-    private val textPaint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-    init { importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_NO }
-    override fun onDraw(canvas:android.graphics.Canvas) {
-        val w=width.toFloat();val h=height.toFloat();if(w<=0f || h<=0f) return
-        val d=resources.displayMetrics.density
-        val pad=7f*d
-        paint.style=android.graphics.Paint.Style.FILL;paint.color=Color.rgb(0xF4,0xF1,0xEA)
-        canvas.drawRect(0f,0f,w,h,paint)
-        textPaint.typeface=serifBold;textPaint.color=Color.rgb(0x11,0x11,0x13);textPaint.textSize=8f*d
-        canvas.drawText(tr("Sự kiện"),pad,pad+7f*d,textPaint)
-        paint.color=Color.rgb(0x11,0x11,0x13)
-        val ruleY=pad+10.5f*d
-        canvas.drawRect(pad,ruleY,w-pad,ruleY+1.5f*d,paint)
-        textPaint.typeface=serifBold;textPaint.color=ReferenceUi.SHEET_RED;textPaint.textSize=30f*d
-        val numBase=ruleY+26f*d
-        canvas.drawText("5",pad,numBase,textPaint)
-        paint.color=Color.rgb(0x11,0x11,0x13)
-        val midY=numBase+6f*d
-        canvas.drawRect(pad,midY,w-pad,midY+0.8f*d,paint)
-        val rowNums=listOf("9" to Color.rgb(0xC2,0x18,0x5B),"10" to Color.rgb(0x1B,0x7F,0x3A),"12" to Color.rgb(0xB3,0x5A,0x00))
-        var y=midY+10f*d
-        for((num,col) in rowNums) {
-            if(y+3f*d>h) break
-            textPaint.typeface=serifNorm;textPaint.color=col;textPaint.textSize=8.5f*d
-            canvas.drawText(num,pad,y,textPaint)
-            paint.color=Color.rgb(0xD9,0xD4,0xC7)
-            canvas.drawRect(pad+14f*d,y-3.5f*d,w-pad,y-2f*d,paint)
-            canvas.drawRect(pad,y+3.5f*d,w-pad,y+4.2f*d,paint)
-            y+=12f*d
-        }
-    }
-}
-
-private class MiniDotsPreviewView(context:Context):View(context) {
-    private val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style=android.graphics.Paint.Style.FILL }
-    init { importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_NO }
-    override fun onDraw(canvas:android.graphics.Canvas) {
-        val w=width.toFloat();val h=height.toFloat();if(w<=0f || h<=0f) return
-        val d=resources.displayMetrics.density
-        paint.color=Color.rgb(13,13,15)
-        canvas.drawRect(0f,0f,w,h,paint)
-        val pad=7f*d
-        val cols=6;val rows=3
-        val innerW=(w-pad*2).coerceAtLeast(1f)
-        val step=innerW/cols
-        val r=(step*0.32f).coerceAtLeast(1.5f*d)
-        var top=10f*d
-        for(row in 0 until rows) {
-            for(col in 0 until cols) {
-                val idx=row*cols+col
-                paint.color=if(idx>=14) Color.rgb(0xFF,0x69,0x61) else Color.rgb(0x3A,0x3A,0x3C)
-                canvas.drawCircle(pad+col*step+step/2f,top+row*(step+1.5f*d)+r,r,paint)
-            }
-        }
-        top+=rows*(step+1.5f*d)+12f*d
-        val stripRows=listOf(
-            6 to Color.rgb(0xFF,0x6B,0x81),
-            8 to Color.rgb(0x30,0xD1,0x58),
-            10 to Color.rgb(0xFF,0x9F,0x0A),
-            12 to Color.rgb(0x40,0xC8,0xE0)
-        )
-        val sr=1.3f*d;val sStep=3.8f*d
-        for((cnt,col) in stripRows) {
-            if(top+sr*2>h-4f*d) break
-            paint.color=col
-            for(i in 0 until cnt) {
-                val cx=pad+i*sStep+sr
-                if(cx+sr>w-pad) break
-                canvas.drawCircle(cx,top,sr,paint)
-            }
-            top+=10f*d
-        }
-    }
-}
-
-private class AccentDotView(context:Context,private val dotColor:Int,private val isDawnGradient:Boolean):Button(context) {
-    private val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-    init {
-        background=null;stateListAnimator=null;setPadding(0,0,0,0)
-        minWidth=0;minimumWidth=0;minHeight=0;minimumHeight=0;isAllCaps=false
-    }
-    override fun onDraw(canvas:android.graphics.Canvas) {
-        val cx=width/2f;val cy=height/2f;val d=resources.displayMetrics.density
-        val r=minOf(18f*d,minOf(cx,cy)-4f*d)
-        if(r<=0f) return
-        paint.style=android.graphics.Paint.Style.FILL
-        if(isDawnGradient) {
-            paint.shader=android.graphics.LinearGradient(cx-r,cy-r,cx+r,cy+r,DawnArt.ACCENT_GRADIENT,null,android.graphics.Shader.TileMode.CLAMP)
-            paint.color=Color.WHITE
-        } else {
-            paint.shader=null;paint.color=dotColor
-        }
-        canvas.drawCircle(cx,cy,r,paint)
-        paint.shader=null
-        if(isSelected) {
-            paint.style=android.graphics.Paint.Style.STROKE
-            paint.strokeWidth=2f*d;paint.color=if(ReferenceUi.theme==AppTheme.LIGHT) ReferenceUi.TEXT else Color.rgb(242,242,242)
-            canvas.drawCircle(cx,cy,r+3f*d,paint)
-        }
-    }
 }

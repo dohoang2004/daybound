@@ -147,7 +147,8 @@ internal object LiquidGlass {
             view.translationX=x;view.translationY=y
             view.scaleX=1f+grow/view.width.coerceAtLeast(1)+stretch*(alongX*1.5f-.5f)*minOf(1f,view.height/view.width.coerceAtLeast(1).toFloat())
             view.scaleY=1f+grow/view.height.coerceAtLeast(1)+stretch*(1f-alongX*1.5f)
-            view.invalidate()
+            // Live backdrop panes animate purely via hardware transform properties; invalidating 67x/tap would rebuild RenderEffect and re-record pages every frame.
+            if(!pane.liveBackdrop) view.invalidate()
         }
         private companion object { const val PULL=16f }
     }
@@ -206,6 +207,7 @@ internal object LiquidGlass {
         private val box=RectF()
         private val backdrop=if(supported) Backdrop(owner,this,corners,behind) else null
         val glass get()=backdrop!=null
+        val liveBackdrop=backdrop!=null && behind!=null
         /** Cards lie flat on the page; popups cast a shadow. */
         var shadow=0f
         var feels=false
@@ -354,7 +356,7 @@ internal object LiquidGlass {
             sky=null;source=null;sourceShader=null;node?.discardDisplayList();effectLevel=-1
         }
         override fun onPreDraw():Boolean {
-            if(level==0) return true
+            if(level==0 || !owner.isShown) return true
             still?.let { page ->
                 owner.getLocationOnScreen(here)
                 if(here[0]!=x || here[1]!=y) { x=here[0];y=here[1];dest.set(page);dest.offset(-x,-y);owner.invalidate() }
@@ -410,23 +412,32 @@ internal object LiquidGlass {
         }
         private fun drawBehind(canvas:Canvas,level:Int,tint:Int):Boolean {
             val node=node!!;val view=behind!!
-            if(view.width<=0 || owner.width<=0) return false
-            if(node.setPosition(0,0,owner.width,owner.height) || effectLevel!=level || effectPress!=pane.press) {
-                effectLevel=level;effectPress=pane.press
+            if(view.width<=0 || owner.width<=0 || owner.height<=0) return false
+            // Quarter-res blur + lens pass: frosted glass has no sub-4px detail, cutting GPU blur + AGSL cost ~16x.
+            val scale=0.25f
+            val nw=(owner.width*scale).toInt().coerceAtLeast(1)
+            val nh=(owner.height*scale).toInt().coerceAtLeast(1)
+            if(node.setPosition(0,0,nw,nh) || effectLevel!=level) {
+                effectLevel=level
                 // Words scroll under the search field: they melt into colour at every step, so its own text stays readable.
-                val frost=maxOf(look(level).frost,9f)*d
+                val frost=maxOf(look(level).frost,9f)*d*scale
                 val soft=RenderEffect.createBlurEffect(frost,frost,Shader.TileMode.CLAMP)
                 node.setRenderEffect(if(Build.VERSION.SDK_INT>=33) {
-                    aim(lens!!,owner.width.toFloat(),owner.height.toFloat(),radius,d,look(level),tint,pane.press,pane.touchX,pane.touchY)
+                    aim(lens!!,nw.toFloat(),nh.toFloat(),radius*scale,d*scale,look(level),tint)
                     RenderEffect.createChainEffect(RenderEffect.createRuntimeShaderEffect(lens!!,"content"),soft)
                 } else soft)
             }
             val recording=node.beginRecording()
             recording.drawColor(ReferenceUi.BACKGROUND)
+            recording.scale(scale,scale)
             recording.translate(-x.toFloat(),-y.toFloat())
+            recording.clipRect(x.toFloat(),y.toFloat(),(x+owner.width).toFloat(),(y+owner.height).toFloat())
             view.draw(recording)
             node.endRecording()
+            canvas.save()
+            canvas.scale(owner.width/nw.toFloat(),owner.height/nh.toFloat())
             canvas.drawRenderNode(node)
+            canvas.restore()
             return true
         }
     }

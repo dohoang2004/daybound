@@ -38,9 +38,9 @@ object LookBack {
     fun fill(activity:Activity,body:LinearLayout,days:List<Day>) {
         fun dp(n:Int)=ReferenceUi.dp(activity,n.toFloat())
         if(days.isEmpty()) {
-            body.addView(Outline(activity),LinearLayout.LayoutParams(dp(112),-2).apply { gravity=Gravity.CENTER_HORIZONTAL;topMargin=dp(48) })
+            body.addView(Outline(activity),LinearLayout.LayoutParams(dp(112),-2).apply { gravity=Gravity.CENTER_HORIZONTAL;topMargin=dp(32) })
             body.addView(ReferenceUi.text(activity,tr("Ngày đầu tiên bạn chờ tới sẽ thành con tem đầu tiên ở đây."),14f,ReferenceUi.LINE_MUTED).apply {
-                tag="lookback_empty";gravity=Gravity.CENTER;setLineSpacing(dp(2).toFloat(),1f);setPadding(dp(40),dp(20),dp(40),0)
+                tag="lookback_empty";gravity=Gravity.CENTER;setLineSpacing(dp(2).toFloat(),1f);setPadding(dp(32),dp(20),dp(32),0)
                 if(android.os.Build.VERSION.SDK_INT>=29) breakStrategy=android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED
             },LinearLayout.LayoutParams(-1,-2))
             return
@@ -48,20 +48,20 @@ object LookBack {
         // Pictures are read once and go with the page.
         val shelf=java.util.concurrent.ConcurrentHashMap<Int,StampArt.Print>()
         days.groupBy { it.date.year }.toList().forEachIndexed { i,(year,found) ->
-            ReferenceUi.lineSection(body,tr("Năm %s",year.toString()),topDp=if(i==0) 4f else 28f)
-            val head=LinearLayout(activity).apply { gravity=Gravity.BOTTOM;setPadding(dp(6),0,dp(6),0) }
+            ReferenceUi.lineSection(body,tr("Năm %s",year.toString()),topDp=if(i==0) 4f else 32f)
+            val head=LinearLayout(activity).apply { gravity=Gravity.BOTTOM;setPadding(dp(4),0,dp(4),0) }
             head.addView(ReferenceUi.text(activity,found.size.toString(),64f,ReferenceUi.TEXT).apply {
                 tag="lookback_count_$year";typeface=if(ReferenceUi.theme==AppTheme.LIGHT) DawnArt.lightTypeface else DawnArt.thinNumberTypeface;letterSpacing=-.025f;fontFeatureSettings="tnum";maxLines=1
             })
-            head.addView(ReferenceUi.text(activity,tr("ngày đã tới",found.size),16f,ReferenceUi.TEXT).apply { maxLines=1 },LinearLayout.LayoutParams(-2,-2).apply { marginStart=dp(8);bottomMargin=dp(10) })
+            head.addView(ReferenceUi.text(activity,tr("ngày đã tới",found.size),16f,ReferenceUi.TEXT).apply { maxLines=1 },LinearLayout.LayoutParams(-2,-2).apply { marginStart=dp(8);bottomMargin=dp(8) })
             body.addView(head,LinearLayout.LayoutParams(-1,-2))
             found.chunked(2).forEachIndexed { at,two ->
                 val row=LinearLayout(activity)
-                repeat(2) { k -> row.addView(two.getOrNull(k)?.let { cell(activity,it,shelf) } ?: android.widget.Space(activity),LinearLayout.LayoutParams(0,-2,1f).apply { if(k>0) marginStart=dp(14) }) }
-                body.addView(row,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(if(at==0) 16 else 14) })
+                repeat(2) { k -> row.addView(two.getOrNull(k)?.let { cell(activity,it,shelf) } ?: android.widget.Space(activity),LinearLayout.LayoutParams(0,-2,1f).apply { if(k>0) marginStart=dp(12) }) }
+                body.addView(row,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(if(at==0) 16 else 12) })
             }
         }
-        ReferenceUi.lineNote(body,tr("Số trên tem là số ngày bạn đã chờ.")).apply { gravity=Gravity.CENTER;setPadding(0,dp(18),0,0) }
+        ReferenceUi.lineNote(body,tr("Số trên tem là số ngày bạn đã chờ.")).apply { gravity=Gravity.CENTER;setPadding(0,dp(16),0,0) }
     }
     private fun cell(activity:Activity,day:Day,shelf:MutableMap<Int,StampArt.Print>)=Stamp(activity,day,shelf).apply {
         tag="lookback_day";isFocusable=true

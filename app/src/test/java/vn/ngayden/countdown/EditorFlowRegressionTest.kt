@@ -28,7 +28,6 @@ class EditorFlowRegressionTest {
     private fun views(root:View):List<View> = listOf(root)+if(root is ViewGroup) (0 until root.childCount).flatMap { views(root.getChildAt(it)) } else emptyList()
     private fun click(root:View,label:String) = views(root).first {
         (it is Button && it.text.toString().startsWith(label)) ||
-            (it is ReferenceRow && it.text.toString().startsWith(label)) ||
             (it is LineRow && it.title.startsWith(label))
     }.performClick()
     private fun dialog():Dialog { shadowOf(Looper.getMainLooper()).idle();return ShadowDialog.getLatestDialog() }

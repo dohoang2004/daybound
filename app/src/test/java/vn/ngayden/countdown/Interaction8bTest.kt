@@ -63,7 +63,7 @@ class Interaction8bTest {
             settle()
             val settings=openTab(controller.get())
             fun page(tag:String):View = openFold(settings,tag)
-            click(page("settings_general"),"settings_language")
+            click(settings,"settings_language")
             ReferenceUi.lastMenu?.dismiss();settle()
             views(controller.get().window.decorView).filterIsInstance<Button>().first { it.text.toString()=="Widget" }.performClick();settle()
             click(openTab(controller.get()),"settings_widget_bg")
@@ -71,15 +71,10 @@ class Interaction8bTest {
             timed("select") { check(choice.performClick()) }
             settle()
             timed("liquid_glass") { LiquidGlass.update(75) }
-            val look=page("settings_look")
-            click(look,"settings_home_style")
-            ReferenceUi.lastMenu?.dismiss()
-            click(look,"settings_app_icon")
+            val about=page("settings_about")
+            click(about,"settings_app_icon")
             ReferenceUi.lastMenu?.dismiss()
             settle()
-            val row=look.findViewWithTag<View>("accent_dot_1")
-            timed("select-accent") { row.performClick() }
-            check(EventStore(app).accentIndex()==1)
         }
         Robolectric.buildActivity(EventEditorActivity::class.java).use { controller ->
             timed("editor") { controller.setup() }
@@ -112,7 +107,6 @@ class Interaction8bTest {
         app.getSharedPreferences("ngayden_v1",0).edit().clear().apply()
         val store=EventStore(app)
         store.setLanguage("vi")
-        store.setHomeStyle(HomeStyle.V7)
         for((theme,name) in listOf(AppTheme.DAWN to "dem",AppTheme.LIGHT to "ngay")) {
             store.setAppTheme(theme)
             Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
@@ -127,7 +121,7 @@ class Interaction8bTest {
                 val gear=views(home).filterIsInstance<Button>().first { it.text.toString()==tr("Cài đặt") }
                 fun y(view:View)=IntArray(2).also { view.getLocationInWindow(it) }[1]
                 check(y(views(home).first { it.tag=="home_search_open" })>=210)
-                check(y(home.findViewWithTag("v7_poster"))<210)
+                check(y(home.findViewWithTag("home_scene"))<210)
                 val search=home.findViewWithTag<View>("home_search_glass")
                 check(search.clipToOutline && search.background!=null)
                 capture(home,"trang-chu-$name")
@@ -161,7 +155,7 @@ class Interaction8bTest {
                 check(android.graphics.Color.alpha(sample(false)) in 1..254)
                 check(sample(true)==ReferenceUi.ACCENT)
                 toggle.isChecked=false
-                for(item in listOf("look","reminders","calendar_sync","general")) {
+                for(item in listOf("reminders","calendar_sync","weather","import_backup","about")) {
                     openFold(settings,"settings_$item")
                     capture(window.decorView,"$item-$name")
                 }

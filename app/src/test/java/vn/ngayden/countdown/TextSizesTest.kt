@@ -37,14 +37,14 @@ class TextSizesTest {
 
     @Test fun every_text_is_one_of_six_sizes() {
         val store=EventStore(RuntimeEnvironment.getApplication())
-        store.save(Event(0,"Tết",date=LocalDate.now().plusDays(45)))
+        val first=store.save(Event(0,"Tết",date=LocalDate.now().plusDays(45),notes="Chuẩn bị quà tết",location="Hà Nội",checklist=listOf(CheckItem("Dọn nhà"),StudyPlan.dated("Mua hoa",LocalDate.now().plusDays(2)))))
         store.save(Event(0,"Sinh nhật mẹ",date=LocalDate.now().plusDays(9)))
         val app=RuntimeEnvironment.getApplication();val shadow=shadowOf(AppWidgetManager.getInstance(app))
         val id=shadow.createWidget(Widget2x2::class.java,R.layout.widget_countdown)
         shadow.putWidgetInfo(id,AppWidgetProviderInfo().apply { provider=ComponentName(app,Widget2x2::class.java) })
         for(theme in listOf(AppTheme.DAWN,AppTheme.LIGHT)) {
             store.setAppTheme(theme)
-            for(type in listOf(MainActivity::class.java,EventEditorActivity::class.java,WidgetConfigureActivity::class.java)) Robolectric.buildActivity(type,Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id)).setup().use { c ->
+            for(type in listOf(MainActivity::class.java,DayActivity::class.java,EventEditorActivity::class.java,WidgetConfigureActivity::class.java)) Robolectric.buildActivity(type,Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id).putExtra("event_id",first.id)).setup().use { c ->
                 val texts=all(c.get().window.decorView).filterIsInstance<TextView>()
                 assertTrue("$type ${texts.size}",texts.size>5)
                 assertEquals("$theme",emptyList<String>(),off(c.get()))

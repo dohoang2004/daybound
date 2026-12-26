@@ -85,12 +85,12 @@ class TabBarTest {
             val main=controller.get();settle();tap(main,"Việc")
             val page=openTab(main)
             assertEquals(3,views(page).count { (it.tag as? String)?.matches(Regex("task_\\d+"))==true })
-            assertEquals(listOf("1/2","0/2"),views(page).filterIsInstance<LineRow>().map { it.value.toString() }.filter { it.isNotEmpty() })
-            page.findViewWithTag<View>("task_0").performClick();settle()
+            assertEquals("Each day heads its own tasks",listOf("Gom số liệu","Đặt phòng","Gói đồ"),(0..2).map { page.findViewWithTag<android.widget.TextView>("task_$it").text.toString().substringBefore('\n') })
+            page.findViewWithTag<View>("task_1").performClick();settle()
             fun done()=store.events().first { it.id==trip.id }.checklist.map { it.done }
             assertEquals(listOf(true,false),done())
-            page.findViewWithTag<View>("task_0").performClick();settle();assertEquals("A second tap takes it back",listOf(false,false),done())
-            page.findViewWithTag<View>("task_0").performClick();settle()
+            page.findViewWithTag<View>("task_1").performClick();settle();assertEquals("A second tap takes it back",listOf(false,false),done())
+            page.findViewWithTag<View>("task_1").performClick();settle()
             tap(main,"Widget");tap(main,"Việc")
             assertEquals("What is done leaves the page",2,views(openTab(main)).count { (it.tag as? String)?.matches(Regex("task_\\d+"))==true })
             // The plus button follows the page: here it takes a task at once, without asking for an event.

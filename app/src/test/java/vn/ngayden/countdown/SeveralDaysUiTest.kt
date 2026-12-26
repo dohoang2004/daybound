@@ -97,12 +97,16 @@ class SeveralDaysUiTest {
         assertEquals(4,store.find(saved.id)!!.lasts)
     }
     @Test fun theHomePageSaysHowManyDaysAreLeft() {
-        val store=EventStore(context);store.events().forEach { store.delete(it.id) };store.setHomeStyle(HomeStyle.V7);val today=LocalDate.now()
-        store.save(Event(0,"Đà Lạt",today.minusDays(1),lasts=4,startDate=today.minusDays(9)))
+        val store=EventStore(context);store.events().forEach { store.delete(it.id) };val today=LocalDate.now()
+        val ev=store.save(Event(0,"Đà Lạt",today.minusDays(1),lasts=4,startDate=today.minusDays(9)))
         Robolectric.buildActivity(MainActivity::class.java).setup().use {
             settle();val root=it.get().window.decorView
-            assertEquals("3",root.findViewWithTag<TextView>("v7_hero_number").text.toString());assertEquals("Ngày thứ 2\ntới ${Countdown.shortDate(today.plusDays(3))}",root.findViewWithTag<TextView>("v7_hero_date").text.toString())
-            assertTrue(root.findViewWithTag<TextView>("v7_hero_waited").text.startsWith("Đã qua "))
+            assertEquals("3",root.findViewWithTag<TextView>("home_hero_number").text.toString())
+            assertTrue(root.findViewWithTag<TextView>("home_hero_subtitle").text.toString().contains("Ngày thứ 2, tới ${Countdown.shortDate(today.plusDays(3))}"))
+        }
+        Robolectric.buildActivity(DayActivity::class.java,DayActivity.intent(context,ev.id)).setup().use {
+            settle();val text=it.get().window.decorView.findViewWithTag<TextView>("day_thread_today_text").text.toString()
+            assertTrue("Expected waited % on day page, got '$text'",text.startsWith("Hôm nay · đã qua "))
         }
     }
 }

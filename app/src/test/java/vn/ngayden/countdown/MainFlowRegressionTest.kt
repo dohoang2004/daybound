@@ -53,7 +53,6 @@ class MainFlowRegressionTest {
     private fun latest():Dialog { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400));return ShadowDialog.getLatestDialog() }
     private fun button(root:View,label:String):View=views(root).first {
         (it is Button && it.text.toString().substringBefore('\n')==label) ||
-            (it is ReferenceRow && it.text.toString().substringBefore('\n')==label) ||
             (it is LineRow && it.title==label)
     }
     private fun registerCalendar():TestCalendarProvider {
@@ -76,7 +75,7 @@ class MainFlowRegressionTest {
     }
 
     @Test fun swipeTracksFingerAndCancellationRestoresForeground() {
-        EventStore(context).apply { setAppTheme(AppTheme.DAWN);setHomeStyle(HomeStyle.CALENDAR);save(Event(0,"Vuốt sự kiện",LocalDate.now().plusDays(20))) }
+        EventStore(context).apply { setAppTheme(AppTheme.DAWN);save(Event(0,"Vuốt sự kiện",LocalDate.now().plusDays(20))) }
         Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
             val root=controller.get().window.decorView
             layout(root)
@@ -133,86 +132,6 @@ class MainFlowRegressionTest {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
             assertFalse(rows[1].isRevealed)
             assertNull("Closing a revealed row must not open the editor",shadowOf(activity).nextStartedActivity)
-        }
-    }
-
-    @Test fun calendarSheetHomeShowsHeroCardTapLongPressAndHidesWhenEmpty() {
-        val store=EventStore(context).apply { setAppTheme(AppTheme.DAWN);setHomeStyle(HomeStyle.CALENDAR) }
-        store.events().forEach { store.delete(it.id) }
-        val nearest=store.save(Event(0,"Credit card payment due",LocalDate.now().plusDays(5),repeat=RepeatUnit.MONTHS))
-        store.save(Event(0,"Giáng sinh",LocalDate.now().plusDays(9)))
-        Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
-            val activity=controller.get();val root=activity.window.decorView;layout(root)
-            val hero=views(root).firstOrNull { it.tag=="calendar_hero_card" }
-            assertNotNull("Nearest event must render as calendar sheet hero",hero)
-            assertEquals(1,views(root).filterIsInstance<SwipeEventRow>().size)
-            hero!!.performClick()
-            val started=shadowOf(activity).nextStartedActivity
-            assertNotNull(started)
-            assertEquals(nearest.id,started.getLongExtra("event_id",0))
-            assertTrue(hero.performLongClick())
-            val menu=ReferenceUi.lastMenu
-            assertNotNull(menu)
-            val menuTexts=views(menu!!.contentView).filterIsInstance<TextView>().map { it.text.toString() }
-            assertTrue(tr("Chia sẻ") in menuTexts);assertTrue(tr("Lưu trữ") in menuTexts);assertTrue(tr("Xóa") in menuTexts)
-            menu.dismiss()
-        }
-        store.events().forEach { store.delete(it.id) }
-        Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
-            val root=controller.get().window.decorView;layout(root)
-            assertNull("Empty home must not render hero card",views(root).firstOrNull { it.tag=="calendar_hero_card" })
-        }
-    }
-
-    @Test fun magazineHomeAndEditorPreviewRenderSerifHeroAndSwipeRows() {
-        val store=EventStore(context).apply { setHomeStyle(HomeStyle.MAGAZINE);setAppTheme(AppTheme.LIGHT) }
-        store.events().forEach { store.delete(it.id) }
-        val nearest=store.save(Event(0,"Hạn thẻ tín dụng",LocalDate.now().plusDays(5),repeat=RepeatUnit.MONTHS))
-        store.save(Event(0,"Giáng sinh",LocalDate.now().plusDays(9),palette=2))
-        Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
-            val activity=controller.get();val root=activity.window.decorView;layout(root)
-            val hero=views(root).firstOrNull { it.tag=="magazine_hero_card" } as? MagazineHeroCard
-            assertNotNull("Magazine home must render magazine_hero_card",hero)
-            val num=views(hero!!).first { it.tag=="magazine_hero_number" } as TextView
-            assertEquals("5",num.text.toString())
-            assertEquals(ReferenceUi.SHEET_RED,num.currentTextColor)
-            assertEquals(1,views(root).filterIsInstance<SwipeEventRow>().size)
-            hero.performClick()
-            assertEquals(nearest.id,shadowOf(activity).nextStartedActivity.getLongExtra("event_id",0))
-            assertTrue(hero.performLongClick())
-            assertNotNull(ReferenceUi.lastMenu)
-            ReferenceUi.lastMenu?.dismiss()
-        }
-        val intent=Intent(context,EventEditorActivity::class.java).putExtra("event_id",nearest.id)
-        Robolectric.buildActivity(EventEditorActivity::class.java,intent).setup().use { controller ->
-            val root=controller.get().window.decorView;layout(root)
-            assertNotNull("Editor preview in Magazine mode must render editor_preview_card",views(root).firstOrNull { it.tag=="editor_preview_card" })
-        }
-    }
-
-    @Test fun dotsHomeAndEditorPreviewRenderDotGridAndSmallDotRows() {
-        val store=EventStore(context).apply { setHomeStyle(HomeStyle.DOTS);setAppTheme(AppTheme.DAWN) }
-        store.events().forEach { store.delete(it.id) }
-        val nearest=store.save(Event(0,"Hạn thẻ tín dụng",LocalDate.now().plusDays(5),repeat=RepeatUnit.MONTHS))
-        val upcoming=store.save(Event(0,"Tết Đinh Mùi",LocalDate.now().plusDays(75),palette=4))
-        Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
-            val activity=controller.get();val root=activity.window.decorView;layout(root)
-            val hero=views(root).firstOrNull { it.tag=="dots_hero_card" } as? DotsHeroCard
-            assertNotNull("Dots home must render dots_hero_card",hero)
-            val num=views(hero!!).first { it.tag=="dots_hero_number" } as TextView
-            assertEquals("5",num.text.toString())
-            assertNotNull("Upcoming row must render SmallDotRowView",views(root).firstOrNull { it.tag=="dots_row_dots_${upcoming.id}" })
-            assertEquals(1,views(root).filterIsInstance<SwipeEventRow>().size)
-            hero.performClick()
-            assertEquals(nearest.id,shadowOf(activity).nextStartedActivity.getLongExtra("event_id",0))
-            assertTrue(hero.performLongClick())
-            assertNotNull(ReferenceUi.lastMenu)
-            ReferenceUi.lastMenu?.dismiss()
-        }
-        val intent=Intent(context,EventEditorActivity::class.java).putExtra("event_id",nearest.id)
-        Robolectric.buildActivity(EventEditorActivity::class.java,intent).setup().use { controller ->
-            val root=controller.get().window.decorView;layout(root)
-            assertNotNull("Editor preview in Dots mode must render editor_preview_card",views(root).firstOrNull { it.tag=="editor_preview_card" })
         }
     }
 

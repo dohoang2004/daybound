@@ -66,87 +66,9 @@ class HomeV7Test {
         DeviceTier.override=null
     }
 
-    @Test fun rendersV7HomeInNightAndDayForVietnameseAndEnglishWithoutClippedText() {
-        val store=EventStore(context)
-        store.events().forEach { store.delete(it.id) }
-        val today=LocalDate.now()
-        store.save(Event(0,"Hạn thẻ tín dụng",today.plusDays(3),palette=WidgetRenderer.DAWN_PALETTE_INDEX,startDate=today.minusDays(27)))
-        store.save(Event(0,"Giáng sinh",today.plusDays(6),palette=0))
-        store.save(Event(0,"Du lịch Đà Lạt",today.plusDays(15),palette=2))
-        store.save(Event(0,"Tết Nguyên Đán",today.plusDays(52),palette=4))
-
-        val modes=listOf(AppTheme.DAWN to "night",AppTheme.LIGHT to "day")
-        for((theme,modeName) in modes) {
-            for(lang in listOf("vi","en")) {
-                store.setAppTheme(theme)
-                store.setHomeStyle(HomeStyle.V7)
-                store.setLanguage(lang)
-                Lang.load(context)
-
-                Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
-                    val activity=controller.get()
-                    val decor=activity.window.decorView as ViewGroup
-                    val bmp=capture(activity,"v7-home-$modeName-$lang.png")
-                    val all=views(decor)
-
-                    val poster=all.filterIsInstance<V7PosterView>().single()
-                    assertEquals("v7_poster",poster.tag)
-                    assertEquals(bmp.width,poster.width)
-                    assertEquals(1320,poster.height)
-                    assertFalse(all.any { it is V7StampHeroCard || it.tag=="v7_stamp_card" || it.tag=="dawn_postmark" })
-                    assertFalse(all.filterIsInstance<TextView>().any { it.text.toString()==Countdown.todayHeaderDate() })
-                    val numView=all.firstOrNull { it.tag=="v7_hero_number" } as? TextView
-                    assertNotNull("$modeName/$lang missing v7_hero_number",numView)
-                    assertEquals("$modeName/$lang hero days","3",numView!!.text.toString())
-
-                    assertTrue(numView.textSize>=120f*activity.resources.displayMetrics.density)
-                    assertTrue(rectInRoot(decor,numView).right<bmp.width)
-                    assertTrue(rectInRoot(decor,numView).bottom<=rectInRoot(decor,all.first { it.tag=="v7_hero_title" }).top)
-
-                    val upcoming=all.firstOrNull { it.tag=="v7_upcoming_list" }
-                    assertNotNull("$modeName/$lang missing v7_upcoming_list",upcoming)
-                    assertEquals("$modeName/$lang expected 3 swipe rows",3,all.filterIsInstance<SwipeEventRow>().size)
-
-                    val headers=all.filter { it.tag=="v7_group_header" }.filterIsInstance<TextView>().map { it.text.toString() }
-                    assertEquals("$modeName/$lang expected 3 time groups",listOf(tr("TUẦN NÀY"),tr("THÁNG NÀY"),tr("XA HƠN")),headers)
-
-                    val search=all.firstOrNull { it.tag=="home_search_input" } as? EditText
-                    assertNotNull("$modeName/$lang missing search input",search)
-                    val addBtn=all.filterIsInstance<Button>().firstOrNull { it.text.toString()==tr("＋  Thêm sự kiện") }
-                    assertNotNull("$modeName/$lang missing add button",addBtn)
-                    assertTrue("$modeName/$lang search docked near bottom",rectInRoot(decor,search!!).top>2200)
-                    assertTrue("$modeName/$lang add button docked near bottom",rectInRoot(decor,addBtn!!).top>2200)
-
-                    // Verify no visible TextView is ellipsized / clipped.
-                    all.filterIsInstance<TextView>()
-                        .filter { it.visibility==View.VISIBLE && it !is Button && it !is EditText && it.text.isNotBlank() }
-                        .forEach { tv ->
-                            val layout=tv.layout
-                            if(layout!=null && layout.lineCount>0) {
-                                val clipped=layout.getEllipsisCount(layout.lineCount-1)
-                                assertEquals("$modeName/$lang text clipped: '${tv.text}'",0,clipped)
-                            }
-                        }
-
-                    val bounds=rectInRoot(decor,poster)
-                    val top=bmp.getPixel(bounds.centerX(),bounds.top+6)
-                    if(theme==AppTheme.LIGHT) {
-                        assertTrue(Color.blue(top)>Color.red(top)+100)
-                        assertTrue(Color.luminance(bmp.getPixel(210,bounds.top+900))>.85f)
-                    } else {
-                        assertTrue(Color.luminance(top)<.1f)
-                        assertEquals(0xFF09090C.toInt(),bmp.getPixel(102,bounds.top+588))
-                    }
-                    bmp.recycle()
-                }
-            }
-        }
-    }
-
-    @Test fun v7PreservesTapLongPressSwipeSearchEmptyStateAndEditorPreview() {
+    @Test fun sceneHomePreservesTapLongPressSwipeSearchEmptyStateAndEditorPreview() {
         val store=EventStore(context)
         store.setAppTheme(AppTheme.DAWN)
-        store.setHomeStyle(HomeStyle.V7)
         store.events().forEach { store.delete(it.id) }
         val today=LocalDate.now()
         val nearest=store.save(Event(0,"Hạn thẻ tín dụng",today.plusDays(4),palette=WidgetRenderer.DAWN_PALETTE_INDEX))
@@ -159,13 +81,20 @@ class HomeV7Test {
             decor.layout(0,0,1080,2556)
             val all=views(decor)
 
-            // 1. Tap poster opens EventEditorActivity for nearest event.
-            val hero=all.first { it.tag=="v7_poster" }
+            // 1. Tap hero opens DayActivity for nearest event, and tapping Edit opens EventEditorActivity.
+            val hero=all.first { it.tag=="home_hero_card" }
             hero.performClick()
             val started=shadowOf(activity).nextStartedActivity
             assertNotNull(started)
-            assertEquals(EventEditorActivity::class.java.name,started.component?.className)
+            assertEquals(DayActivity::class.java.name,started.component?.className)
             assertEquals(nearest.id,started.getLongExtra("event_id",0))
+            Robolectric.buildActivity(DayActivity::class.java,started).setup().use { dayController ->
+                dayController.get().window.decorView.findViewWithTag<View>("day_edit").performClick()
+                val editIntent=shadowOf(dayController.get()).nextStartedActivity
+                assertNotNull(editIntent)
+                assertEquals(EventEditorActivity::class.java.name,editIntent.component?.className)
+                assertEquals(nearest.id,editIntent.getLongExtra("event_id",0))
+            }
 
             // 2. Long-press hero opens action menu (Chia sẻ / Lưu trữ / Xóa).
             assertTrue(hero.performLongClick())
@@ -193,16 +122,16 @@ class HomeV7Test {
             assertTrue(store.events().first { it.id==second.id }.archived)
         }
 
-        // 5. Editor top preview renders 2×2 widget preview card cleanly when HomeStyle.V7 is active.
+        // 5. Editor top preview renders 2×2 widget preview card cleanly.
         val editorIntent=Intent(context,EventEditorActivity::class.java).putExtra("event_id",nearest.id)
         Robolectric.buildActivity(EventEditorActivity::class.java,editorIntent).setup().use { controller ->
             val root=controller.get().window.decorView
             root.measure(View.MeasureSpec.makeMeasureSpec(1080,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(2556,View.MeasureSpec.EXACTLY))
             root.layout(0,0,1080,2556)
-            assertNotNull("Editor preview in V7 mode must render editor_preview_card",views(root).firstOrNull { it.tag=="editor_preview_card" })
+            assertNotNull("Editor preview must render editor_preview_card",views(root).firstOrNull { it.tag=="editor_preview_card" })
         }
 
-        // 6. Empty state omits postmark in both Night and Day.
+        // 6. Empty state shows Daybound sky and starter block in both Night and Day.
         store.events().forEach { store.delete(it.id) }
         for(theme in listOf(AppTheme.DAWN,AppTheme.LIGHT)) {
             store.setAppTheme(theme)
@@ -210,31 +139,10 @@ class HomeV7Test {
                 val root=controller.get().window.decorView
                 root.measure(View.MeasureSpec.makeMeasureSpec(1080,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(2556,View.MeasureSpec.EXACTLY))
                 root.layout(0,0,1080,2556)
-                assertNull("Empty V7 ($theme) must omit postmark",views(root).firstOrNull { it.tag=="dawn_postmark" })
-                assertNull("Empty V7 ($theme) must not show hero card",views(root).firstOrNull { it.tag=="v7_hero_card" })
+                assertNull("Empty ($theme) must omit postmark",views(root).firstOrNull { it.tag=="dawn_postmark" })
+                assertNull("Empty ($theme) must not show hero card",views(root).firstOrNull { it.tag=="home_hero_card" })
+                assertNotNull("Empty ($theme) must show starter block",views(root).firstOrNull { it.tag=="home_empty_block" })
             }
-        }
-    }
-
-    @Test fun v7IsDefaultForFreshUsersAndFirstInSettingsPicker() {
-        val store=EventStore(context)
-        assertEquals(HomeStyle.V7,store.homeStyle())
-        // After MainActivity initializes appTheme(), fresh users stay on HomeStyle.V7.
-        Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
-            val activity=controller.get()
-            assertEquals(HomeStyle.V7,store.homeStyle())
-            assertNotNull(views(activity.window.decorView).firstOrNull { it.tag=="v7_hero_card" })
-
-            views(activity.window.decorView).filterIsInstance<Button>().first { it.text.toString()==tr("Cài đặt") }.performClick()
-            settle()
-            val settings=openTab(activity)
-            views(openFold(settings,"settings_look")).first { it.tag=="settings_home_style" }.performClick()
-            settle()
-            val menu=ReferenceUi.lastMenu!!
-            val v7Tile=views(menu.contentView).first { it.tag=="home_style_v7" }
-            assertTrue("V7 tile should be selected on fresh install",v7Tile.isSelected)
-            assertEquals("V7 tile must be first in Settings picker",v7Tile,(v7Tile.parent as ViewGroup).getChildAt(0))
-            menu.dismiss()
         }
     }
 
@@ -283,41 +191,15 @@ class HomeV7Test {
         }
     }
 
-    @Test fun dayPosterFitsTodayWithoutUnit() {
-        val store=EventStore(context)
-        store.events().forEach { store.delete(it.id) }
-        val today=LocalDate.now()
-        store.save(Event(0,"Ngày quan trọng",today,palette=WidgetRenderer.DAWN_PALETTE_INDEX))
-        store.setAppTheme(AppTheme.LIGHT)
-        store.setHomeStyle(HomeStyle.V7)
-
-        Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
-            val activity=controller.get()
-            val decor=activity.window.decorView as ViewGroup
-            val bmp=capture(activity,"v7-home-day-today.png")
-            try {
-                val all=views(decor)
-                val numView=all.first { it.tag=="v7_hero_number" } as TextView
-                val unitView=all.first { it.tag=="v7_hero_unit" } as TextView
-                assertEquals(tr("Hôm nay"),numView.text.toString())
-                assertEquals(View.GONE,unitView.visibility)
-                assertNull(numView.background)
-                assertTrue(numView.paint.measureText(numView.text.toString())<=numView.width)
-            } finally {
-                bmp.recycle()
-            }
-        }
-    }
-
     @Test fun posterCountsHoursAcrossMidnightAndRecognizesElapsedTimeToday() {
         val now=java.time.LocalDateTime.of(2026,12,18,16,0)
         val clock=java.time.Clock.fixed(now.toInstant(java.time.ZoneOffset.UTC),java.time.ZoneOffset.UTC)
         for(offset in listOf(17L,3L,-1L)) {
             val target=now.plusHours(offset)
             val event=Event(1,"A",target.toLocalDate(),time=target.toLocalTime())
-            val labels=views(v7PosterCount(context,event,false,clock)).filterIsInstance<TextView>()
-            assertEquals(if(offset<0) tr("Đã qua") else offset.toString(),labels.first { it.tag=="v7_hero_number" }.text.toString())
-            assertEquals(if(offset<0) "" else tr("giờ"),labels.first { it.tag=="v7_hero_unit" }.text.toString())
+            val (num,sub)=MainActivity.homeHeroDisplay(event,clock)
+            assertEquals(if(offset<0) tr("Đã qua") else offset.toString(),num)
+            if(offset>0) assertTrue("Expected hour unit in '$sub'",sub.startsWith("${tr("giờ")} "))
         }
     }
 
@@ -327,15 +209,14 @@ class HomeV7Test {
         for(minutes in listOf(1L,7L,35L,59L)) {
             val target=now.plusMinutes(minutes)
             val event=Event(1,"A",target.toLocalDate(),time=target.toLocalTime())
-            val all=views(v7PosterCount(context,event,true,clock)).filterIsInstance<TextView>()
-            assertEquals(minutes.toString(),all.single { it.tag=="v7_hero_number" }.text.toString())
-            assertEquals(Lang.unit(CountUnit.MINUTES,minutes),all.single { it.tag=="v7_hero_unit" }.text.toString())
+            val (num,sub)=MainActivity.homeHeroDisplay(event,clock)
+            assertEquals(minutes.toString(),num)
+            assertTrue("Expected minute unit in '$sub'",sub.startsWith("${Lang.unit(CountUnit.MINUTES,minutes)} "))
         }
     }
 
     @Test fun thirtyEventsReusePosterAndRowsWhileScrollingFilteringAndOpeningSettings() {
         val store=EventStore(context)
-        store.setHomeStyle(HomeStyle.V7)
         repeat(30) { store.save(Event(0,"Match $it",LocalDate.now().plusDays(it+1L))) }
         val start=System.nanoTime()
         Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
@@ -349,19 +230,19 @@ class HomeV7Test {
             val cached=requireNotNull(poster.artwork)
             repeat(10) { scroll.scrollTo(0,it*300);settle() }
             search.setText("zzz");settle();search.setText("");settle()
-            assertEquals("The hero returns after a pasted search with no match",1,views(root).count { it.tag=="v7_hero_card" })
+            assertEquals("The hero returns after a pasted search with no match",1,views(root).count { it.tag=="home_hero_card" })
             search.setText("Match 2");settle()
             assertTrue(views(root).contains(row))
             // 2, 20..29: all of them are rows near the top, none is blown up into the hero.
             assertEquals(11,views(root).filterIsInstance<SwipeEventRow>().size)
-            assertFalse(views(root).any { it.tag=="v7_hero_card" })
+            assertFalse(views(root).any { it.tag=="home_hero_card" })
             search.setText("Match 0");settle()
             assertEquals("The nearest event is a result too",1,views(root).filterIsInstance<SwipeEventRow>().size)
             search.setText("No matching title");settle()
-            assertFalse(views(root).any { it.tag=="v7_hero_card" })
+            assertFalse(views(root).any { it.tag=="home_hero_card" })
             assertNotNull(views(root).single { it.tag=="home_no_match" })
             search.setText("");settle()
-            assertEquals(1,views(root).count { it.tag=="v7_hero_card" })
+            assertEquals(1,views(root).count { it.tag=="home_hero_card" })
             assertSame(row,views(root).filterIsInstance<SwipeEventRow>().last())
             views(root).filterIsInstance<Button>().first { it.text.toString()==tr("Cài đặt") }.performClick()
             settle()
@@ -445,9 +326,9 @@ class HomeV7Test {
         val store=EventStore(context)
         store.events().forEach { store.delete(it.id) }
         val today=LocalDate.now()
+        // A generic DAY event falls back to V7PosterView on home.
         val ev=store.save(Event(0,"Hạn thẻ tín dụng",today.plusDays(5),palette=WidgetRenderer.DAWN_PALETTE_INDEX))
         store.setAppTheme(AppTheme.DAWN)
-        store.setHomeStyle(HomeStyle.V7)
 
         Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
             val activity=controller.get()

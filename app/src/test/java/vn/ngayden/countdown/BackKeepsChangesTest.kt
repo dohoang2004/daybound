@@ -46,7 +46,6 @@ class BackKeepsChangesTest {
     }
     private fun click(root:View,label:String) = views(root).first {
         (it is Button && it.text.toString().startsWith(label)) ||
-            (it is ReferenceRow && it.text.toString().startsWith(label)) ||
             (it is LineRow && it.title.startsWith(label)) ||
             (it is CircleAction && it.text==label)
     }.performClick()
@@ -290,19 +289,15 @@ class BackKeepsChangesTest {
             val activity=controller.get()
             click(activity.window.decorView,tr("Cài đặt"))
             shadowOf(Looper.getMainLooper()).idle()
-            click(openTab(activity),tr("Cài đặt chung"))
-            shadowOf(Looper.getMainLooper()).idle()
-            views(openTab(activity)).first { it.tag=="settings_defaults" }.performClick();settle()
-            val defaults=ShadowDialog.getLatestDialog().window!!.decorView
-            views(defaults).filterIsInstance<android.widget.Switch>().first { it.text.toString()=="Thông báo" }.performClick();settle()
-            defaults.findViewWithTag<View>("defaults_reminders").performClick()
-            shadowOf(Looper.getMainLooper()).idle()
+            // CAT-GIAM #21: the old defaults sheet lives on as the "Nhắc trước mặc định" row of the reminders fold.
+            val fold=openFold(openTab(activity),"settings_reminders")
+            fold.findViewWithTag<View>("defaults_reminders").performClick();settle()
             val reminders=ShadowDialog.getLatestDialog()
             views(reminders.window!!.decorView).filterIsInstance<android.widget.TextView>().first { it.text.toString()=="1 ngày" }.performClick()
             pressBack(reminders);settle()
             assertFalse(reminders.isShowing)
             assertEquals(listOf(86400L),EventStore(context).defaults().reminders)
-            assertEquals("9:00 · 1 ngày",(defaults.findViewWithTag<View>("defaults_reminders") as LineRow).value)
+            assertEquals("9:00 · 1 ngày",(fold.findViewWithTag<View>("defaults_reminders") as LineRow).value)
         }
     }
 }

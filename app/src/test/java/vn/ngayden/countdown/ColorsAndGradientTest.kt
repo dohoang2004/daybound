@@ -36,8 +36,8 @@ import kotlin.random.Random
 class ColorsAndGradientTest {
     private val context:Context get()=RuntimeEnvironment.getApplication()
     private fun views(root:View):List<View> = listOf(root)+if(root is ViewGroup) (0 until root.childCount).flatMap { views(root.getChildAt(it)) } else emptyList()
-    private fun rowText(view:View)=when(view) { is Button -> view.text.toString();is ReferenceRow -> view.text.toString();else -> "" }
-    private fun button(root:View,prefix:String)=views(root).first { (it is Button || it is ReferenceRow) && rowText(it).startsWith(prefix) }
+    private fun rowText(view:View)=when(view) { is Button -> view.text.toString();is LineRow -> if(view.value.isBlank()) view.title else "${view.title}\n${view.value}";else -> "" }
+    private fun button(root:View,prefix:String)=views(root).first { (it is Button || it is LineRow) && rowText(it).startsWith(prefix) }
     private fun settle() { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(350)) }
     private fun hueDiff(a:Float,b:Float):Float { val d=abs(a-b)%360f;return if(d>180f) 360f-d else d }
     private fun hsvOf(color:Int)=FloatArray(3).also { Color.colorToHSV(color,it) }

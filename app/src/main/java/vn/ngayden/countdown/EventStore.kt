@@ -167,34 +167,6 @@ class EventStore(context:Context) {
         prefs.getString("widget_defaults",null)?.let { EventCodec.widget(JSONObject(it)) }
     }.getOrNull()?.copy(theme=defaultWidgetTheme(),glass=legacyGlassLevel(),liquid=widgetGlass()) ?: WidgetConfig(theme=defaultWidgetTheme(),glass=legacyGlassLevel(),liquid=widgetGlass())
     fun setDefaultWidgetConfig(config:WidgetConfig) { prefs.edit().putString("widget_defaults",EventCodec.widget(config).toString()).apply() }
-    /** One-tap Dawn bundle: applies every Dawn display option for app, new event defaults, new widgets, and share style. */
-    fun applyDawnSet() {
-        setHomeStyle(HomeStyle.DAWN)
-        setAppTheme(AppTheme.DAWN)
-        if(accentIndex()!=ReferenceUi.DAWN_ACCENT_INDEX) {
-            val edit=prefs.edit()
-            if(hasAccent()) edit.putInt("accent_before_dawn",accentIndex()) else edit.remove("accent_before_dawn")
-            edit.apply()
-        }
-        setAccentIndex(ReferenceUi.DAWN_ACCENT_INDEX)
-        setDefaultWidgetTheme(WidgetTheme.DAWN)
-        setShareStyle(ShareStyle.DAWN)
-        setDefaultWidgetConfig(WidgetConfig(
-            theme=WidgetTheme.DAWN,
-            glass=glassLevel(),
-            glassStyle=GlassStyle.GRAIN,
-            glassSheen=GlassSheen.RIM,
-            progressBar=ProgressStyle.CONSTELLATION,
-            border=WidgetBorder.NONE,
-            numberFont=NumberFont.STAMP
-        ))
-        setDefaults(defaults().copy(
-            palette=WidgetRenderer.DAWN_PALETTE_INDEX,
-            colorStart=null,colorEnd=null,colorMid=null,
-            gradientStyle=GradientStyle.STAMP,
-            photoFrame=PhotoFrame.ROUNDED
-        ))
-    }
     fun appTheme():AppTheme {
         val saved=prefs.getString("app_theme",null)
         // Q-140: the old rain switch became the "Mưa" theme; whoever had it on moves there once.
@@ -221,12 +193,6 @@ class EventStore(context:Context) {
     fun morningTime():LocalTime=runCatching { LocalTime.parse(prefs.getString("morning_time",null)) }.getOrDefault(LocalTime.of(7,0))
     fun setMorningTime(time:LocalTime) { prefs.edit().putString("morning_time",time.toString()).apply() }
     fun setAppTheme(theme:AppTheme) { prefs.edit().putString("app_theme",theme.name).apply() }
-    // Q-133: every user moves to the V7 home once (0.2.0); a style picked after that sticks.
-    fun homeStyle():HomeStyle {
-        if(!prefs.getBoolean("home_v7_moved",false)) prefs.edit().putString("home_style",HomeStyle.V7.name).putBoolean("home_v7_moved",true).apply()
-        return HomeStyle.entries.find { it.name==prefs.getString("home_style",null) } ?: HomeStyle.V7
-    }
-    fun setHomeStyle(style:HomeStyle) { prefs.edit().putString("home_style",style.name).putBoolean("home_v7_moved",true).apply() }
     /** "vi" or "en"; Vietnamese until the user picks English. */
     /** Q-213: a new phone follows the system. One that had the app before the choice was saved keeps the Vietnamese it was showing. */
     fun language():String=prefs.getString("language",null) ?: if(Welcome.on && !prefs.contains("events")) "auto" else "vi"
@@ -235,12 +201,6 @@ class EventStore(context:Context) {
     fun hasAccent()=prefs.contains("app_accent")
     fun clearAccent() { prefs.edit().remove("app_accent").apply() }
     fun setAccentIndex(index:Int) { prefs.edit().putInt("app_accent",index).apply() }
-    /** Leaving the Dawn home: the Dawn gradient accent only exists there, so bring back the accent used before it. */
-    fun restoreAccentAfterDawn() {
-        if(accentIndex()==ReferenceUi.DAWN_ACCENT_INDEX) {
-            if(prefs.contains("accent_before_dawn")) setAccentIndex(prefs.getInt("accent_before_dawn",0)) else clearAccent()
-        }
-    }
     fun glassLevel()=prefs.getInt("glass_level",55).coerceIn(0,100)
     fun setGlassLevel(level:Int) { prefs.edit().putInt("glass_level",level.coerceIn(0,100)).apply() }
     /** The shared level older widgets used (0.5.1 briefly stored a separate one). */
@@ -342,11 +302,11 @@ class EventStore(context:Context) {
         inbox().let { own -> val more=EventCodec.decodeChecklist(root.optJSONArray("tasks"))-own.checklist.toSet();if(more.isNotEmpty()) save(own.copy(checklist=StudyPlan.sorted(own.checklist+more,own.date))) }
         return added.size
     }
-    fun sortByName()=prefs.getBoolean("sort_by_name",false)
+    /** CAT-GIAM #27: the home and the archive always count by date; the old key is read and skipped, never written again. */
+    fun sortByName()=false
     /** The next days of the year under a short home (Q-231). */
     fun soonHidden()=prefs.getBoolean("home_soon_hidden",false)
     fun hideSoon() { prefs.edit().putBoolean("home_soon_hidden",true).apply() }
-    fun setSortByName(value:Boolean) { prefs.edit().putBoolean("sort_by_name",value).apply() }
     fun preciseReminders()=prefs.getBoolean("precise_reminders",false)
     fun setPreciseReminders(value:Boolean) { prefs.edit().putBoolean("precise_reminders",value).apply() }
     fun editorMoreExpanded()=prefs.getBoolean("editor_more_expanded",false)
@@ -358,7 +318,7 @@ class EventStore(context:Context) {
     private fun newPalette():Int {
         val chosen=defaults().palette
         // A default picked by hand wins; the Dawn stamp only counts while its own home is on.
-        if(chosen!=0 && (chosen!=WidgetRenderer.DAWN_PALETTE_INDEX || homeStyle()==HomeStyle.DAWN)) return chosen
+        if(chosen!=0 && chosen!=WidgetRenderer.DAWN_PALETTE_INDEX) return chosen
         val used=events().filter { it.colorStart==null && !isArchived(it) }.groupingBy { it.palette }.eachCount()
         return (0..4).minBy { used[it] ?: 0 }
     }

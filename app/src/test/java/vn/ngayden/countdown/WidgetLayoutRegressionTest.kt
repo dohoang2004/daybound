@@ -1142,7 +1142,7 @@ class WidgetLayoutRegressionTest {
 
         // 3. Editor preview: centered 2×2 widget preview card (184 dp square, 1:1 ratio, clipped outline, 10 dp elevation).
         fun views(root:View):List<View> = listOf(root)+if(root is ViewGroup) (0 until root.childCount).flatMap { views(root.getChildAt(it)) } else emptyList()
-        EventStore(context).apply { setAppTheme(AppTheme.DAWN);setHomeStyle(HomeStyle.CALENDAR) }
+        EventStore(context).apply { setAppTheme(AppTheme.DAWN) }
         Robolectric.buildActivity(EventEditorActivity::class.java).setup().use { controller ->
             val root=controller.get().window.decorView
             val density=context.resources.displayMetrics.density
@@ -1484,25 +1484,33 @@ class WidgetLayoutRegressionTest {
                 views(controller.get().window.decorView).firstOrNull { it.tag=="widget_settings" })
         }
 
-        // A1b: MainActivity forwards appWidgetId from ngayden://widget/<id>/event/<eid> to EventEditorActivity.
+        // A1b: MainActivity forwards appWidgetId from ngayden://widget/<id>/event/<eid> through DayActivity to EventEditorActivity.
         val tapEvent=Intent(context,MainActivity::class.java)
             .setData(android.net.Uri.parse("ngayden://widget/77/event/${first.id}"))
             .putExtra("event_id",first.id)
         Robolectric.buildActivity(MainActivity::class.java,tapEvent).setup().use { controller ->
             val opened=shadowOf(controller.get()).nextStartedActivity
             assertNotNull(opened)
-            assertEquals(EventEditorActivity::class.java.name,opened.component?.className)
+            assertEquals(DayActivity::class.java.name,opened.component?.className)
             assertEquals(first.id,opened.getLongExtra("event_id",0L))
             assertEquals(77,opened.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,AppWidgetManager.INVALID_APPWIDGET_ID))
+            Robolectric.buildActivity(DayActivity::class.java,opened).setup().use { dayController ->
+                dayController.get().window.decorView.findViewWithTag<View>("day_edit").performClick()
+                val editIntent=shadowOf(dayController.get()).nextStartedActivity
+                assertNotNull(editIntent)
+                assertEquals(EventEditorActivity::class.java.name,editIntent.component?.className)
+                assertEquals(first.id,editIntent.getLongExtra("event_id",0L))
+                assertEquals(77,editIntent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,AppWidgetManager.INVALID_APPWIDGET_ID))
+            }
         }
 
         // A3: MainActivity opened via ngayden://widget/<id>/events shows "Cài đặt widget này" row at top.
         val tapOverflow=Intent(context,MainActivity::class.java)
             .setData(android.net.Uri.parse("ngayden://widget/88/events"))
         Robolectric.buildActivity(MainActivity::class.java,tapOverflow).setup().use { controller ->
-            val banner=views(controller.get().window.decorView).filterIsInstance<ReferenceRow>().firstOrNull { it.tag=="widget_settings_banner" }
+            val banner=views(controller.get().window.decorView).filterIsInstance<LineRow>().firstOrNull { it.tag=="widget_settings_banner" }
             assertNotNull("Expected widget_settings_banner row for /events deep link",banner)
-            assertEquals("Cài đặt widget này",banner!!.text.toString())
+            assertEquals("Cài đặt widget này",banner!!.title)
             banner.performClick()
             val opened=shadowOf(controller.get()).nextStartedActivity
             assertNotNull(opened)

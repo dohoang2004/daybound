@@ -71,7 +71,7 @@ object Welcome {
         val top=minOf(under,maxOf(high*.2f,high-words-heroH-side))
         val column=LinearLayout(activity).apply { orientation=LinearLayout.VERTICAL;setPadding(dp(20f),dp(top),dp(20f),dp(8f)) }
         column.addView(ReferenceUi.text(activity,tr("Bạn đang chờ ngày nào?"),minOf(32f,(wide-40f)*.081f),ReferenceUi.TEXT,bold=true).apply { if(Build.VERSION.SDK_INT>=28) isAccessibilityHeading=true })
-        column.addView(ReferenceUi.text(activity,tr("Chọn một ngày, đổi lúc nào cũng được."),16f,ReferenceUi.MUTED),LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(6f) })
+        column.addView(ReferenceUi.text(activity,tr("Chọn một ngày, đổi lúc nào cũng được."),16f,ReferenceUi.MUTED),LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(4f) })
         val tet=event(store.newEvent(),"tet_am",today);val days=ChronoUnit.DAYS.between(today,QuickPicks.nextDate(QuickPicks.all.first { it.key=="tet_am" },today))
         val hero=ImageView(activity).apply {
             scaleType=ImageView.ScaleType.FIT_XY;isClickable=true;isFocusable=true
@@ -87,16 +87,16 @@ object Welcome {
             row.addView(LinearLayout(activity).apply {
                 orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_HORIZONTAL;tag="welcome_$key";contentDescription=name;isClickable=true;isFocusable=true
                 addView(Stamp(activity,icon,inks[i]).apply { importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO },LinearLayout.LayoutParams(dp(side),dp(side)))
-                addView(ReferenceUi.text(activity,name,14f,ReferenceUi.TEXT).apply { gravity=Gravity.CENTER;maxLines=2;importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(7f) })
+                addView(ReferenceUi.text(activity,name,14f,ReferenceUi.TEXT).apply { gravity=Gravity.CENTER;maxLines=2;importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(8f) })
                 setOnClickListener { ReferenceUi.press(it);pick(key) }
             },LinearLayout.LayoutParams(0,-2,1f))
         }
-        column.addView(row,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(18f);marginStart=-dp(4f);marginEnd=-dp(4f) })
+        column.addView(row,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(16f);marginStart=-dp(4f);marginEnd=-dp(4f) })
         val scroll=ScrollView(activity).apply { isVerticalScrollBarEnabled=false;overScrollMode=View.OVER_SCROLL_NEVER
             addView(FrameLayout(activity).apply { addView(V7PosterView(activity,light).apply { translationY=-dp(under-top).toFloat() },FrameLayout.LayoutParams(-1,-2));addView(column,FrameLayout.LayoutParams(-1,-2)) },FrameLayout.LayoutParams(-1,-2)) }
         fun button(label:String,name:String,main:Boolean,act:()->Unit)=ReferenceUi.button(activity,label,main) { act() }.apply { tag=name }
-        val bar=LinearLayout(activity).apply { orientation=LinearLayout.HORIZONTAL;setPadding(dp(20f),dp(12f),dp(20f),dp(18f))
-            addView(button(tr("Để sau"),"welcome_later",false) { leave {} },LinearLayout.LayoutParams(0,dp(48f),1f).apply { marginEnd=dp(10f) })
+        val bar=LinearLayout(activity).apply { orientation=LinearLayout.HORIZONTAL;setPadding(dp(20f),dp(12f),dp(20f),dp(16f))
+            addView(button(tr("Để sau"),"welcome_later",false) { leave {} },LinearLayout.LayoutParams(0,dp(48f),1f).apply { marginEnd=dp(8f) })
             addView(button(tr("Ngày khác"),"welcome_other",true) { leave { form(null) } },LinearLayout.LayoutParams(0,dp(48f),1f)) }
         page.addView(LinearLayout(activity).apply { orientation=LinearLayout.VERTICAL;addView(scroll,LinearLayout.LayoutParams(-1,0,1f));addView(bar,LinearLayout.LayoutParams(-1,-2)) },FrameLayout.LayoutParams(-1,-1))
         if(Build.VERSION.SDK_INT>=30) page.setOnApplyWindowInsetsListener { _,insets -> val edge=insets.getInsets(WindowInsets.Type.systemBars());bar.setPadding(dp(20f)+edge.left,dp(12f),dp(20f)+edge.right,dp(12f)+edge.bottom);insets }

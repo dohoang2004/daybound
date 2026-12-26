@@ -24,7 +24,7 @@ internal object HomeSoon {
 
     /** The button after the tap: filled, with a tick. */
     fun done(face:ImageView) {
-        face.background=ReferenceUi.shape(face.context,ReferenceUi.ACCENT,17f)
+        face.background=ReferenceUi.shape(face.context,ReferenceUi.ACCENT,ReferenceUi.ROUND)
         face.setImageDrawable(ReferenceUi.tintedLineDrawable(face.context,R.drawable.ic_line_tick,ReferenceUi.ON_ACCENT))
     }
 
@@ -35,7 +35,7 @@ internal object HomeSoon {
             tag=name;contentDescription=label;isClickable=true;isFocusable=true
             val face=ImageView(context).apply {
                 setImageDrawable(ReferenceUi.tintedLineDrawable(context,icon,tint));scaleType=ImageView.ScaleType.CENTER_INSIDE;importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                if(side>30f) { background=ReferenceUi.shape(context,ReferenceUi.QUIET,side/2);dp(8f).let { setPadding(it,it,it,it) } }
+                if(side>30f) { background=ReferenceUi.shape(context,ReferenceUi.QUIET,ReferenceUi.ROUND);dp(8f).let { setPadding(it,it,it,it) } }
             }
             addView(face,FrameLayout.LayoutParams(dp(side),dp(side),Gravity.CENTER))
             setOnClickListener { ReferenceUi.press(this);on(face) }
@@ -47,20 +47,20 @@ internal object HomeSoon {
         }
         picks.forEachIndexed { i,(pick,day) ->
             val left=ChronoUnit.DAYS.between(today,day)
-            if(i>0) addView(View(context).apply { setBackgroundColor(ReferenceUi.LINE_DIVIDER) },LinearLayout.LayoutParams(-1,1).apply { marginStart=dp(inset);marginEnd=dp(6f) })
+            if(i>0) addView(View(context).apply { setBackgroundColor(ReferenceUi.LINE_DIVIDER) },LinearLayout.LayoutParams(-1,1).apply { marginStart=dp(inset);marginEnd=dp(4f) })
             addView(LinearLayout(context).apply {
-                tag="home_soon_${pick.key}";gravity=Gravity.CENTER_VERTICAL;minimumHeight=dp(60f);setPadding(dp(inset),dp(6f),0,dp(6f));isClickable=true;isFocusable=true
+                tag="home_soon_${pick.key}";gravity=Gravity.CENTER_VERTICAL;minimumHeight=dp(60f);setPadding(dp(inset),dp(4f),0,dp(4f));isClickable=true;isFocusable=true
                 contentDescription="${pick.label}, $left ${Lang.unit(CountUnit.DAYS,left)}"
                 val sub=Countdown.shortDate(day)+(if(pick.lunar) " · "+Lunar.shortLabel(day) else "")
                 addView(LinearLayout(context).apply {
                     orientation=LinearLayout.VERTICAL
                     addView(ReferenceUi.text(context,pick.label,16f,ReferenceUi.TEXT).apply { typeface=android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL);maxLines=2 })
-                    addView(ReferenceUi.text(context,sub,12f,ReferenceUi.MUTED),LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(2f) })
-                },LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(10f) })
+                    addView(ReferenceUi.text(context,sub,12f,ReferenceUi.MUTED),LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(4f) })
+                },LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(8f) })
                 addView(ReferenceUi.text(context,left.toString(),28f,ReferenceUi.TEXT).apply {
                     typeface=if(ReferenceUi.theme==AppTheme.LIGHT) DawnArt.lightTypeface else DawnArt.thinNumberTypeface;fontFeatureSettings="tnum";letterSpacing=-.025f;maxLines=1
                 })
-                addView(ReferenceUi.text(context,Lang.unit(CountUnit.DAYS,left),12f,ReferenceUi.MUTED).apply { maxLines=1;setPadding(dp(6f),dp(8f),dp(4f),0) })
+                addView(ReferenceUi.text(context,Lang.unit(CountUnit.DAYS,left),12f,ReferenceUi.MUTED).apply { maxLines=1;setPadding(dp(4f),dp(8f),dp(4f),0) })
                 addView(round(R.drawable.ic_line_plus,ReferenceUi.TEXT,tr("Thêm %s",pick.label),34f,"home_soon_add_${pick.key}") { add(pick,it) },LinearLayout.LayoutParams(dp(48f),dp(48f)))
                 setOnClickListener { ReferenceUi.press(this);open(pick) }
             },LinearLayout.LayoutParams(-1,-2))

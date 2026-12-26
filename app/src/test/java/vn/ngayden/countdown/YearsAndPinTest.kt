@@ -55,9 +55,9 @@ class YearsAndPinTest {
         assertEquals(day.year-60,store.events().single { it.id==saved.id }.since)
     }
     @Test fun onePinnedEventLeadsTheHomePageUntilItsDayIsOver() {
-        val store=EventStore(context);store.events().forEach { store.delete(it.id) };store.setHomeStyle(HomeStyle.V7)
+        val store=EventStore(context);store.events().forEach { store.delete(it.id) }
         store.save(Event(0,"Gần nhất",LocalDate.now().plusDays(3)));val far=store.save(Event(0,"Đám cưới",LocalDate.now().plusDays(90)));val old=store.save(Event(0,"Hôm qua",LocalDate.now().minusDays(1),pinned=true))
-        fun hero():String=Robolectric.buildActivity(MainActivity::class.java).setup().use { settle();it.get().window.decorView.findViewWithTag<TextView>("v7_hero_title").text.toString() }
+        fun hero():String=Robolectric.buildActivity(MainActivity::class.java).setup().use { settle();it.get().window.decorView.findViewWithTag<TextView>("home_hero_title").text.toString() }
         assertEquals("A day that is over gives its place back","Gần nhất",hero());store.pin(far.id,true);assertEquals("Đám cưới",hero())
         assertEquals(listOf(far.id),store.events().filter { it.pinned }.map { it.id });assertFalse(store.events().single { it.id==old.id }.pinned)
         store.pin(far.id,false);assertEquals("Gần nhất",hero())

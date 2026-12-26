@@ -47,7 +47,7 @@ class WidgetConfigureActivity:Screen() {
     private fun build() {
         shells.stop();shells=Shells()
         val body=sheetPage(tr("Cài đặt widget"),{ if(changed()) askToSave { save() } else finish() },{ save() },tr("Lưu"),savePill=true,fadeHeaderOnScroll=true)
-        body.setPadding(dp(20),dp(12),dp(20),dp(30))
+        body.setPadding(dp(20),dp(12),dp(20),dp(32))
         val events=(if(forTasks) listOf(store.inbox()) else emptyList())+store.events().filter { Countdown.visible(it) }
         eventSignature=store.events().toString();selected.retainAll(events.map { it.id }.toSet())
         val size=hostSize();currentSize=size
@@ -63,8 +63,8 @@ class WidgetConfigureActivity:Screen() {
             }
         }.apply { setPadding(dp(12),dp(8),dp(12),dp(8)) }
         previewHost.addView(image,FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));body.addView(previewHost,LinearLayout.LayoutParams(-1,-2))
-        val sizeText=text(WidgetEngine.sizeLabel(size),ReferenceUi.TEXT_SUBTITLE,muted).apply { gravity=Gravity.CENTER;tag="widget_config_size";setPadding(0,dp(8),0,dp(2)) };body.addView(sizeText)
-        val count=text("",ReferenceUi.TEXT_SUBTITLE,muted).apply { gravity=Gravity.CENTER;setPadding(0,dp(2),0,dp(22)) };body.addView(count)
+        val sizeText=text(WidgetEngine.sizeLabel(size),ReferenceUi.TEXT_SUBTITLE,muted).apply { gravity=Gravity.CENTER;tag="widget_config_size";setPadding(0,dp(8),0,dp(4)) };body.addView(sizeText)
+        val count=text("",ReferenceUi.TEXT_SUBTITLE,muted).apply { gravity=Gravity.CENTER;setPadding(0,dp(4),0,dp(20)) };body.addView(count)
         fun group(top:Int=16)=ReferenceUi.lineGroup(body).apply { (layoutParams as LinearLayout.LayoutParams).topMargin=dp(top) }
         // The dividers of a block that shows and hides as one piece.
         fun lead(block:LinearLayout) = block.addView(View(this).apply { setBackgroundColor(ReferenceUi.LINE_DIVIDER) },0,LinearLayout.LayoutParams(-1,1).apply { marginStart=dp(54) })
@@ -122,7 +122,7 @@ class WidgetConfigureActivity:Screen() {
             shells.set(view,show)
             if(!show && doors.open.isNotEmpty() && keys[view]==doors.open) doors.show("",false)
         }
-        val wall=ReferenceUi.wallpaper(this,22f).apply { alpha=0 };previewHost.background=wall
+        val wall=ReferenceUi.wallpaper(this,ReferenceUi.R_CARD).apply { alpha=0 };previewHost.background=wall
         var walled:Boolean?=null
         fun showWall(on:Boolean) {
             if(walled==on) return

@@ -31,7 +31,6 @@ enum class WidgetStyle(val vi:String) {
     AUTO("Tự động"), SINGLE("Một thẻ"), LIST("Danh sách"), GRID("Lưới"), HERO("Nổi bật"), PAIR("Chia đôi"),
     RING("Vòng tiến độ"), MINIMAL("Tối giản");val label get()=tr(vi)
 }
-enum class HomeStyle(val vi:String) { CALENDAR("Tờ lịch"),DAWN("Bình minh"),MAGAZINE("Tạp chí"),DOTS("Hạt ngày"),V7("Daybound");val label get()=tr(vi) }
 enum class AppTheme(val vi:String) {
     // Keep legacy names and ordinals for preferences written before the two-theme picker.
     @Deprecated("Migrated to DAWN") OLED("Đen OLED"),

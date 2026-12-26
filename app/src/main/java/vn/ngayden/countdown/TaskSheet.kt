@@ -99,7 +99,7 @@ internal object TaskSheet {
             val names=LinearLayout(activity).apply { orientation=LinearLayout.VERTICAL }
             names.addView(ReferenceUi.text(activity,event.title.ifBlank { tr("Sự kiện") },20f).apply { typeface=MEDIUM;maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END })
             val meta=ReferenceUi.text(activity,"",14f,ReferenceUi.LINE_MUTED)
-            names.addView(meta,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(5f) })
+            names.addView(meta,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(4f) })
             head.addView(names,LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(12f) })
             val total=ReferenceUi.text(activity,"",32f).apply { tag="tasks_done";typeface=thin();fontFeatureSettings="tnum";letterSpacing=-.02f }
             head.addView(total)
@@ -160,13 +160,13 @@ internal object TaskSheet {
             val input=EditText(activity).apply {
                 tag="sheet_add";background=null;ReferenceUi.caret(this);hint=tr(if(own) "Ví dụ: gọi khách 19:00" else "Ví dụ: đặt vé 26/12 8h");textSize=16f;setTextColor(ReferenceUi.TEXT);setHintTextColor(ReferenceUi.MUTED)
                 inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES;setSingleLine();imeOptions=EditorInfo.IME_ACTION_DONE
-                filters=arrayOf(InputFilter.LengthFilter(Event.MAX_CHECKLIST_ITEM_LENGTH));setPadding(dp(18f),0,dp(18f),0)
+                filters=arrayOf(InputFilter.LengthFilter(Event.MAX_CHECKLIST_ITEM_LENGTH));setPadding(dp(16f),0,dp(16f),0)
             }
             // Q-201: stays empty unless you have something to add; Enter in the line above already makes the task.
             val remark=EditText(activity).apply {
                 tag="sheet_add_note";background=null;ReferenceUi.caret(this);hint=tr("Ghi chú (có thể bỏ trống)");textSize=14f;setTextColor(ReferenceUi.TEXT);setHintTextColor(ReferenceUi.MUTED);visibility=View.GONE
                 inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES;setSingleLine();imeOptions=EditorInfo.IME_ACTION_DONE
-                filters=arrayOf(InputFilter.LengthFilter(Event.MAX_TASK_NOTE_LENGTH));setPadding(dp(18f),0,dp(18f),dp(8f))
+                filters=arrayOf(InputFilter.LengthFilter(Event.MAX_TASK_NOTE_LENGTH));setPadding(dp(16f),0,dp(16f),dp(8f))
             }
             // What the sentence says, unless one of the two buttons says otherwise.
             var pickedDay:LocalDate?=null;var pickedTime:LocalTime?=null;var pickedEvery:RepeatUnit?=null
@@ -175,8 +175,8 @@ internal object TaskSheet {
             fun day(said:Read?):LocalDate? = (pickedDay ?: said?.day)?.let { if(own) it else minOf(it,end) }
                 ?: if(every(said)!=RepeatUnit.NONE) first(event,time(said)) else if(time(said)==null && items.any { StudyPlan.due(it,end)==null }) null else day(event,time(said))
             fun pill(name:String)=ReferenceUi.text(activity,"",14f).apply {
-                tag=name;gravity=Gravity.CENTER;maxLines=1;minWidth=dp(64f);dp(if(resources.configuration.fontScale>1.1f) 9f else 14f).let { setPadding(it,0,it,0) };isFocusable=true;fontFeatureSettings="tnum"
-                background=ReferenceUi.shape(activity,if(light) Color.WHITE else ReferenceUi.CONTROL,18f).apply { setStroke(dp(1f),ReferenceUi.SEPARATOR) }
+                tag=name;gravity=Gravity.CENTER;maxLines=1;minWidth=dp(64f);dp(if(resources.configuration.fontScale>1.1f) 8f else 12f).let { setPadding(it,0,it,0) };isFocusable=true;fontFeatureSettings="tnum"
+                background=ReferenceUi.shape(activity,if(light) Color.WHITE else ReferenceUi.CONTROL,ReferenceUi.ROUND).apply { setStroke(dp(1f),ReferenceUi.SEPARATOR) }
             }
             val dayPill=pill("sheet_add_day");val timePill=pill("sheet_add_time");val everyPill=pill("sheet_add_every")
             fun said() {
@@ -216,7 +216,7 @@ internal object TaskSheet {
             for(field in listOf(input,remark)) field.setOnEditorActionListener { _,_,key -> if(key?.action==android.view.KeyEvent.ACTION_UP) Unit /* a real keyboard reports Enter twice */ else if(input.text.isBlank()) field.clearFocus().also { ReferenceUi.hideKeyboard(activity) } else submit();true } // the keyboard stays up for the next one
             val bar=LinearLayout(activity).apply { gravity=Gravity.BOTTOM }
             val card=LinearLayout(activity).apply {
-                orientation=LinearLayout.VERTICAL;background=ReferenceUi.shape(activity,if(light) Color.WHITE else ReferenceUi.CONTROL,24f).apply { setStroke(dp(1f),ReferenceUi.SEPARATOR) }
+                orientation=LinearLayout.VERTICAL;background=ReferenceUi.shape(activity,if(light) Color.WHITE else ReferenceUi.CONTROL,ReferenceUi.R_CARD).apply { setStroke(dp(1f),ReferenceUi.SEPARATOR) }
             }
             card.addView(input,LinearLayout.LayoutParams(-1,dp(48f)));card.addView(remark,LinearLayout.LayoutParams(-1,dp(36f)))
             bar.addView(card,LinearLayout.LayoutParams(0,-2,1f))
@@ -226,7 +226,7 @@ internal object TaskSheet {
                     if(input.text.isNotBlank()) submit()
                     else { input.requestFocus();activity.getSystemService(InputMethodManager::class.java).showSoftInput(input,InputMethodManager.SHOW_IMPLICIT) }
                 }
-            },LinearLayout.LayoutParams(dp(48f),dp(48f)).apply { marginStart=dp(10f) })
+            },LinearLayout.LayoutParams(dp(48f),dp(48f)).apply { marginStart=dp(8f) })
             // Pinned under the list, where the home screen has its search. The two buttons are there while you write.
             val place=LinearLayout.LayoutParams(-1,-2).apply { setMargins(dp(16f),dp(8f),dp(16f),dp(12f)) }
             val pills=LinearLayout(activity).apply { tag="sheet_add_when";visibility=View.GONE }
@@ -252,12 +252,13 @@ internal object TaskSheet {
     }
 
     /** One task on its thread: the tick, what it is, and the days that are left; on the day itself the hours, if it has a time. */
-    private fun row(context:Context,thread:TaskThread,item:CheckItem,day:LocalDate?,from:String,tag:String,onDays:()->Unit,offers:()->List<ReferenceUi.Action>,onTick:(Boolean)->Unit):View {
+    private fun row(context:Context,thread:TaskThread?,item:CheckItem,day:LocalDate?,from:String,tag:String,onDays:()->Unit,offers:()->List<ReferenceUi.Action>,onTick:(Boolean)->Unit):View {
         fun dp(v:Float)=ReferenceUi.dp(context,v)
         fun sp(v:Float)=android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,v,context.resources.displayMetrics).toInt()
         val name=StudyPlan.stripPrefix(item.text);val left=day?.let { ChronoUnit.DAYS.between(LocalDate.now(),it) }
         val time=StudyPlan.time(item);val minutes=if(left==0L && time!=null) ChronoUnit.MINUTES.between(LocalTime.now().withSecond(0).withNano(0),time) else null
-        val detail=listOfNotNull(from.ifEmpty { null },day?.let { Countdown.shortDate(it) },time?.format(StudyPlan.CLOCK),item.every.takeIf { it!=RepeatUnit.NONE }?.let { StudyPlan.everyName(it).lowercase() }).joinToString(" · ")
+        val detail=listOfNotNull(from.ifEmpty { null },day?.takeIf { thread!=null || left!=0L }?.let { Countdown.shortDate(it) },time?.format(StudyPlan.CLOCK),item.every.takeIf { it!=RepeatUnit.NONE }?.let { StudyPlan.everyName(it).lowercase() }).joinToString(" · ").let { if(thread==null) it.replaceFirstChar(Char::uppercase) else it }
+        val small=if(thread==null) 14f else 12f // on the page the rows stand alone, without a thread (c2-6)
         val row=LinearLayout(context).apply { gravity=Gravity.CENTER_VERTICAL;minimumHeight=dp(60f) }
         val days=LinearLayout(context).apply {
             this.tag="pick_days";gravity=Gravity.CENTER_VERTICAL or Gravity.END;minimumWidth=dp(76f);isFocusable=true
@@ -272,14 +273,16 @@ internal object TaskSheet {
                 else -> {
                     val unit=if(minutes==null) CountUnit.DAYS else if(minutes>=60L) CountUnit.HOURS else CountUnit.MINUTES
                     val count=if(minutes==null) left else if(minutes>=60L) minutes/60 else minutes
-                    addView(ReferenceUi.text(context,count.toString(),28f).apply { typeface=thin();fontFeatureSettings="tnum";letterSpacing=-.025f })
-                    addView(ReferenceUi.text(context,Lang.unit(unit,count),12f,ReferenceUi.LINE_MUTED),LinearLayout.LayoutParams(-2,-2).apply { marginStart=dp(6f);topMargin=dp(7f) })
+                    addView(LinearLayout(context).apply { // number and unit stand on one line
+                        addView(ReferenceUi.text(context,count.toString(),28f).apply { typeface=thin();fontFeatureSettings="tnum";letterSpacing=-.025f })
+                        addView(ReferenceUi.text(context,Lang.unit(unit,count),small,ReferenceUi.LINE_MUTED),LinearLayout.LayoutParams(-2,-2).apply { marginStart=dp(4f) })
+                    })
                 }
             }
         }
         lateinit var swipe:SwipeEventRow
         val box=ReferenceUi.tickBox(context,atStart=true).apply {
-            this.tag=tag;minHeight=dp(60f);setLineSpacing(dp(2f).toFloat(),1f);setPadding(dp(4f),dp(10f),dp(8f),dp(10f));isChecked=item.done
+            this.tag=tag;minHeight=dp(60f);setLineSpacing(dp(2f).toFloat(),1f);setPadding(dp(if(thread==null) 0f else 4f),dp(8f),dp(8f),dp(8f));isChecked=item.done
         }
         fun paint(done:Boolean) {
             box.text=SpannableString(listOf(name,detail,item.note).filter { it.isNotEmpty() }.joinToString("\n")).apply {
@@ -287,7 +290,7 @@ internal object TaskSheet {
                 setSpan(TypefaceSpan("sans-serif-medium"),0,name.length,0)
                 setSpan(ForegroundColorSpan(if(done) ReferenceUi.LINE_MUTED else ReferenceUi.TEXT),0,name.length,0)
                 if(done) setSpan(StrikethroughSpan(),0,name.length,0)
-                if(length>name.length) { setSpan(AbsoluteSizeSpan(sp(12f)),name.length+1,length,0);setSpan(ForegroundColorSpan(ReferenceUi.LINE_MUTED),name.length+1,length,0) }
+                if(length>name.length) { setSpan(AbsoluteSizeSpan(sp(small)),name.length+1,length,0);setSpan(ForegroundColorSpan(ReferenceUi.LINE_MUTED),name.length+1,length,0) }
                 if(item.note.isNotEmpty()) (length-item.note.length).let { setSpan(AbsoluteSizeSpan(sp(14f)),it,length,0);if(!done) setSpan(ForegroundColorSpan((ReferenceUi.TEXT and 0xFFFFFF) or (0xCC shl 24)),it,length,0) }
             }
             // What is done has no days left to count.
@@ -301,47 +304,79 @@ internal object TaskSheet {
             SwipeEventRow.Action(tr("Đặt giờ"),"clock") { offer(if(time==null) "Đặt giờ" else "Đổi giờ") },
             SwipeEventRow.Action(tr("Tuỳ chọn"),"more") { menu() }),Color.TRANSPARENT,Color.TRANSPARENT,
             onOpen={ now -> opened?.get()?.takeIf { it!==now }?.close();opened=java.lang.ref.WeakReference(now) },onHold={ menu() }) {}
-        paint(item.done);thread.light(swipe,item.done,animate=false)
-        box.setOnCheckedChangeListener { _,on -> ReferenceUi.press(box);paint(on);thread.light(swipe,on);onTick(on) }
+        paint(item.done);thread?.light(swipe,item.done,animate=false)
+        box.setOnCheckedChangeListener { _,on -> ReferenceUi.press(box);paint(on);thread?.light(swipe,on);onTick(on) }
         box.setOnLongClickListener { menu();true }
         row.addView(box,LinearLayout.LayoutParams(0,-2,1f));row.addView(days,LinearLayout.LayoutParams(-2,-1))
         return swipe
     }
 
     /**
-     * Q-181: the tasks of every event on one page, soonest first, and under them how far each event has come.
+     * Q-181, c2-6: your own tasks first, then day by day: the scene of an event and right under it what that event still needs.
      * [change] swaps one task (null: deletes it), [open] shows the list of one event.
      */
     fun page(activity:Activity,body:LinearLayout,events:List<Event>,change:(Event,CheckItem,CheckItem?)->Unit,open:(Event,Boolean)->Unit) {
         body.removeAllViews()
         fun dp(v:Float)=ReferenceUi.dp(activity,v)
         val now=LocalDate.now();val light=ReferenceUi.theme==AppTheme.LIGHT
-        val tasks=StudyPlan.all(events)
-        fun header(title:String)=body.addView(ReferenceUi.text(activity,title,12f,if(body.childCount==0) ReferenceUi.TEXT else ReferenceUi.MUTED).apply { // the first one stands on the sky
-            with(ReferenceUi) { caption() };setPadding(dp(6f),dp(if(body.childCount==0) 4f else 22f),dp(6f),dp(4f))
-        },LinearLayout.LayoutParams(-1,-2))
         var index=0
-        for((title,group) in tasks.groupBy { task -> val left=ChronoUnit.DAYS.between(now,task.day)
-            when { left<0L -> "TRỄ HẠN";left==0L -> "HÔM NAY";left<=7L -> "TUẦN NÀY";else -> "XA HƠN" } }) {
-            header(tr(title))
-            val thread=TaskThread(activity,light);body.addView(thread,LinearLayout.LayoutParams(-1,-2))
-            for(task in group) {
-                var item=task.item // as it is stored now, so a second tap finds it
-                thread.addView(row(activity,thread,item,task.day,if(own(task.event)) "" else task.event.title,"task_${index++}",{ move(activity,task.event,item) { change(task.event,item,it) } },{
-                    listOf(ReferenceUi.Action(tr("Mở danh sách"),ReferenceUi.TEXT) { open(task.event,false) })+actions(activity,task.event,item) { change(task.event,item,it) }
-                }) { on -> val next=item.copy(done=on);change(task.event,item,next);item=next },LinearLayout.LayoutParams(-1,-2))
-            }
+        fun rows(tasks:List<StudyPlan.Task>) = tasks.forEach { task ->
+            var item=task.item // as it is stored now, so a second tap finds it
+            body.addView(row(activity,null,item,task.day,"","task_${index++}",{ move(activity,task.event,item) { change(task.event,item,it) } },{
+                listOf(ReferenceUi.Action(tr("Mở danh sách"),ReferenceUi.TEXT) { open(task.event,false) })+actions(activity,task.event,item) { change(task.event,item,it) }
+            }) { on -> val next=item.copy(done=on);change(task.event,item,next);item=next },LinearLayout.LayoutParams(-1,-2))
         }
-        if(tasks.isEmpty()) ReferenceUi.lineNote(body,tr("Chạm + rồi gõ như nói: “gọi khách 19:00”, “gửi báo cáo mai 8h30”. Tới giờ máy sẽ nhắc."))
-        val listed=events.filter { it.checklist.isNotEmpty() };val rest=events.filter { it.checklist.isEmpty() && !own(it) }
-        if(listed.isNotEmpty() || rest.isNotEmpty()) {
-            header(tr("DANH SÁCH"))
-            val rows=ReferenceUi.lineGroup(body).apply { (layoutParams as LinearLayout.LayoutParams).topMargin=dp(6f) }
-            for(event in listed) ReferenceUi.lineRow(rows,event.title,"${event.checklist.count { it.done }}/${event.checklist.size}",R.drawable.ic_line_check) { open(event,false) }.tag="tasks_event_${event.id}"
-            // A day with things to prepare: pick it, then write.
-            if(rest.isNotEmpty()) ReferenceUi.lineRow(rows,tr("Việc cho một sự kiện"),"",R.drawable.ic_line_plus) {
+        val (mine,days)=events.filter { it.checklist.isNotEmpty() }.partition(::own)
+        val (today,later)=mine.flatMap { shown(it,now) }.partition { it.day<=now }
+        for((title,tasks) in listOf("Hôm nay" to today,"Việc riêng" to later)) if(tasks.isNotEmpty()) {
+            body.addView(ReferenceUi.text(activity,tr(title),ReferenceUi.TEXT_BODY,ReferenceUi.LINE_MUTED).apply {
+                tag=if(tasks===today) "tasks_today" else "tasks_own";typeface=MEDIUM;setPadding(0,dp(if(body.childCount==0) 4f else 12f),0,dp(4f))
+            },LinearLayout.LayoutParams(-1,-2))
+            rows(tasks)
+        }
+        for(event in days) {
+            body.addView(dayRow(activity,event,now,light) { open(event,false) },LinearLayout.LayoutParams(-1,-2).apply { if(body.childCount>0) topMargin=dp(12f) })
+            rows(shown(event,now))
+        }
+        if(index==0) ReferenceUi.lineNote(body,tr("Chạm + rồi gõ như nói: “gọi khách 19:00”, “gửi báo cáo mai 8h30”. Tới giờ máy sẽ nhắc.")).setPadding(0,dp(8f),0,0)
+        // A day with things to prepare: pick it, then write.
+        val rest=events.filter { it.checklist.isEmpty() && !own(it) }
+        if(rest.isNotEmpty()) {
+            val box=LinearLayout(activity).apply { orientation=LinearLayout.VERTICAL }
+            ReferenceUi.lineRow(box,tr("Việc cho một sự kiện"),"",R.drawable.ic_line_plus) {
                 ReferenceUi.choices(activity,tr("Việc cho sự kiện nào?"),rest.map { it.title }) { open(rest[it],true) }
-            }.tag="tasks_other"
+            }.apply { tag="tasks_other";setPadding(0,paddingTop,0,paddingBottom) }
+            body.addView(box,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(16f) })
+        }
+    }
+
+    /** What is still to do, soonest first, then what was done today. A repeating task ticked today is not shown again for its next turn. */
+    private fun shown(event:Event,now:LocalDate):List<StudyPlan.Task> {
+        val end=Countdown.last(event)
+        val all=StudyPlan.all(listOf(event)) { _,item -> StudyPlan.due(item,end)==now }
+        fun key(item:CheckItem)=Triple(StudyPlan.stripPrefix(item.text),item.every,StudyPlan.time(item))
+        val ticked=all.filter { it.item.done && it.item.every!=RepeatUnit.NONE }.map { key(it.item) }.toSet()
+        return all.filter { it.item.done || key(it.item) !in ticked || it.day<=now }.sortedBy { it.item.done }
+    }
+
+    /** The head of one day on the tasks page: its scene, its name, how long is left. */
+    private fun dayRow(activity:Activity,event:Event,now:LocalDate,light:Boolean,open:()->Unit):View {
+        fun dp(v:Float)=ReferenceUi.dp(activity,v)
+        val left=ChronoUnit.DAYS.between(now,Countdown.occurrence(event).date);val done=event.checklist.count { it.done }
+        val wait=if(Countdown.under(event)!=null) tr("Còn %s ngày",ChronoUnit.DAYS.between(now,Countdown.last(event))).takeIf { Countdown.last(event)>now } ?: tr("Ngày cuối")
+            else if(left<=0L) tr("Hôm nay") else tr("Còn %s ngày",left)
+        val line=listOfNotNull(wait,if(done>0) tr("%s/%s việc",done,event.checklist.size) else null).joinToString(" · ")
+        return LinearLayout(activity).apply {
+            tag="tasks_event_${event.id}";gravity=Gravity.CENTER_VERTICAL;minimumHeight=dp(64f);background=ReferenceUi.rowBackground();setPadding(0,dp(4f),0,dp(4f))
+            isFocusable=true;contentDescription="${event.title}, $line, ${tr("Mở danh sách")}"
+            setOnClickListener { ReferenceUi.press(this);open() }
+            addView(SceneThumbView(activity).apply { bind(event,light) },LinearLayout.LayoutParams(dp(52f),dp(52f)).apply { marginEnd=dp(16f) })
+            addView(LinearLayout(activity).apply {
+                orientation=LinearLayout.VERTICAL
+                addView(ReferenceUi.text(activity,event.title,ReferenceUi.TEXT_PAGE_TITLE).apply { typeface=MEDIUM;maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END })
+                addView(ReferenceUi.text(activity,line,ReferenceUi.TEXT_BODY,ReferenceUi.LINE_MUTED),LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(4f) })
+            },LinearLayout.LayoutParams(0,-2,1f))
+            addView(ChevronView(activity,ReferenceUi.LINE_CHEVRON),LinearLayout.LayoutParams(dp(10f),dp(14f)).apply { marginStart=dp(12f) })
         }
     }
 }

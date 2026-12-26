@@ -49,7 +49,7 @@ object MonthSheet {
         val light=ReferenceUi.theme==AppTheme.LIGHT
         var month=YearMonth.now();var chosen=LocalDate.now();var shown=App.changes
         lateinit var render:()->Unit
-        val head=LinearLayout(activity).apply { gravity=Gravity.CENTER_VERTICAL;setPadding(dp(8),0,0,dp(6)) }
+        val head=LinearLayout(activity).apply { gravity=Gravity.CENTER_VERTICAL;setPadding(dp(8),0,0,dp(4)) }
         val heading=ReferenceUi.text(activity,"",20f,ReferenceUi.TEXT,bold=true).apply { tag="month_heading";if(android.os.Build.VERSION.SDK_INT>=28) isAccessibilityHeading=true }
         head.addView(heading,LinearLayout.LayoutParams(0,-2,1f))
         fun key(sign:String,says:String,tag:String,act:()->Unit)=ReferenceUi.text(activity,sign,if(sign.length>1) 16f else 24f,ReferenceUi.ACCENT).apply {
@@ -61,7 +61,7 @@ object MonthSheet {
         fun turn(by:Long) { month=month.plusMonths(by);chosen=if(month==YearMonth.now()) LocalDate.now() else month.atDay(1) }
         key("‹",tr("Tháng trước"),"month_previous") { turn(-1) };key("›",tr("Tháng sau"),"month_next") { turn(1) }
         body.addView(head,LinearLayout.LayoutParams(-1,-2))
-        val card=ReferenceUi.lineGroup(body).apply { setPadding(dp(6),dp(10),dp(6),dp(8)) }
+        val card=ReferenceUi.lineGroup(body).apply { setPadding(dp(4),dp(8),dp(4),dp(8)) }
         val names=LinearLayout(activity)
         for(name in listOf(tr("T2"),tr("T3"),tr("T4"),tr("T5"),tr("T6"),tr("T7"),tr("CN"))) names.addView(ReferenceUi.text(activity,name,12f,ReferenceUi.MUTED).apply { gravity=Gravity.CENTER;maxLines=1 },LinearLayout.LayoutParams(0,-2,1f))
         card.addView(names,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(4) })
@@ -86,7 +86,7 @@ object MonthSheet {
             }
             list.removeAllViews()
             val moon=Lunar.fromSolar(chosen)
-            ReferenceUi.lineSection(list,chosen.format(DateTimeFormatter.ofPattern(if(Lang.english) "EEEE, MMMM d" else "EEEE, d 'tháng' M",Lang.locale)).replaceFirstChar(Char::uppercase)+tr(" · %s/%s âm",moon.day,moon.month),topDp=18f)
+            ReferenceUi.lineSection(list,chosen.format(DateTimeFormatter.ofPattern(if(Lang.english) "EEEE, MMMM d" else "EEEE, d 'tháng' M",Lang.locale)).replaceFirstChar(Char::uppercase)+tr(" · %s/%s âm",moon.day,moon.month),topDp=16f)
             val group=ReferenceUi.lineGroup(list)
             for(entry in here[chosen].orEmpty()) {
                 val clock=entry.time?.format(DateTimeFormatter.ofPattern(if(Lang.english) "h:mm a" else "HH:mm",Lang.locale))
@@ -107,7 +107,7 @@ object MonthSheet {
         private val d=resources.displayMetrics.density
         private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
         private var on=false;private var today=false;private var dots=emptyList<Int>()
-        init { gravity=Gravity.CENTER;textSize=16f;maxLines=1;isFocusable=true;includeFontPadding=false;setPadding(0,0,0,(7*d).toInt()) }
+        init { gravity=Gravity.CENTER;textSize=16f;maxLines=1;isFocusable=true;includeFontPadding=false;setPadding(0,0,0,(8*d).toInt()) }
         fun set(on:Boolean,today:Boolean,dots:List<Int>) {
             this.on=on;this.today=today;this.dots=dots;isSelected=on
             setTextColor(if(on) ReferenceUi.ON_ACCENT else if(today) ReferenceUi.ACCENT else ReferenceUi.TEXT);invalidate()

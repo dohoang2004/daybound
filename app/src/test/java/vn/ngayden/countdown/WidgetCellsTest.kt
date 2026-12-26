@@ -94,6 +94,7 @@ class WidgetCellsTest {
     }
 
     @Test fun recreateDropsOldActivitySheetsAndMenuWhileRestoringSettings() {
+        val others=ReferenceUi.openSheets.toList() // left by other tests in this process
         Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
             val first=controller.get()
             // Open and leave a menu to ensure dropSheets clears lastMenu too.
@@ -127,7 +128,7 @@ class WidgetCellsTest {
                 ReferenceUi.openSheets.count { activityOf(it.context)===second },
             )
         }
-        assertEquals("All sheets must be dropped after Activity destroy",0,ReferenceUi.openSheets.size)
+        assertEquals("All sheets must be dropped after Activity destroy",0,ReferenceUi.openSheets.count { sheet -> others.none { it===sheet } })
         assertNull("lastMenu must be null after Activity destroy",ReferenceUi.lastMenu)
     }
 

@@ -29,7 +29,7 @@ object WidgetPicker {
         val scale=(column-10f)/272f
         ReferenceUi.bottomSheet(activity,title,onDone={}) { body,dialog ->
             body.addView(ReferenceUi.text(activity,tr("Chạm để đặt. Sau này kéo giãn được."),16f,ReferenceUi.MUTED).apply { gravity=Gravity.CENTER },
-                LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(14f) })
+                LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(12f) })
             for(kinds in shapes) {
                 val row=LinearLayout(activity).apply { orientation=LinearLayout.HORIZONTAL;gravity=Gravity.BOTTOM }
                 for(kind in kinds) row.addView(tile(activity,store,visible,config,kind,scale) { dialog.dismiss();pin(activity,kind) },LinearLayout.LayoutParams(0,-2,1f))
@@ -54,14 +54,14 @@ object WidgetPicker {
         }
         val frame=FrameLayout(activity).apply {
             // Glass needs something behind it to be seen.
-            if(config.seeThrough()) { val p=dp(3f);setPadding(p,p,p,p);background=ReferenceUi.wallpaper(activity,9f) }
+            if(config.seeThrough()) { val p=dp(4f);setPadding(p,p,p,p);background=ReferenceUi.wallpaper(activity,ReferenceUi.R_THUMB) }
             addView(image,FrameLayout.LayoutParams(dp(size.width*scale),dp(size.height*scale)))
         }
         return LinearLayout(activity).apply {
             orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_HORIZONTAL;tag="pick_${kind.name}"
             contentDescription=kind.label;isClickable=true;isFocusable=true;setPadding(0,dp(4f),0,dp(4f))
             addView(frame,LinearLayout.LayoutParams(-2,-2))
-            addView(ReferenceUi.text(activity,kind.label,14f,ReferenceUi.TEXT).apply { gravity=Gravity.CENTER;maxLines=2;importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(7f) })
+            addView(ReferenceUi.text(activity,kind.label,14f,ReferenceUi.TEXT).apply { gravity=Gravity.CENTER;maxLines=2;importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(8f) })
             setOnClickListener { ReferenceUi.press(it);onPick() }
         }
     }

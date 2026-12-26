@@ -140,8 +140,8 @@ internal class Folds(private val onOpen:(String)->Unit={}) {
         val moving=doors.filter { it===next || it.fold.part>0f }
         for(door in moving) door.fold.body.setLayerType(View.LAYER_TYPE_HARDWARE,null)
         run=ValueAnimator.ofFloat(0f,1f).apply {
-            duration=400L;interpolator=CURVE
-            addUpdateListener { val t=it.animatedValue as Float;at=(start+(end-start)*t).roundToInt();pose(t);page.invalidate() }
+            duration=320L;interpolator=Folds.CURVE
+            addUpdateListener { val t=it.animatedValue as Float;at=(start+(end-start)*t).roundToInt();pose(t) }
             addListener(object:AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation:Animator) {
                     for(door in moving) door.fold.body.setLayerType(View.LAYER_TYPE_NONE,null)

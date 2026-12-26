@@ -37,7 +37,7 @@ class LanguageTest {
             .map { it.replace("\\n","\n").replace("\\\"","\"").replace("\\\\","\\") }.toSet()
         assertTrue(keys.size>300)
         val enums=RepeatUnit.entries.map { it.vi }+DisplayMode.entries.map { it.vi }+CountUnit.entries.map { it.vi }+DateStyle.entries.map { it.vi }+
-            AfterPolicy.entries.map { it.vi }+WidgetStyle.entries.map { it.vi }+HomeStyle.entries.map { it.vi }+AppTheme.entries.map { it.vi }+WidgetTheme.entries.map { it.vi }+
+            AfterPolicy.entries.map { it.vi }+WidgetStyle.entries.map { it.vi }+AppTheme.entries.map { it.vi }+WidgetTheme.entries.map { it.vi }+
             GlassStyle.entries.map { it.vi }+GlassSheen.entries.map { it.vi }+GradientStyle.entries.map { it.vi }+ColorHarmony.Kind.entries.map { it.vi }+
             NumberFont.entries.map { it.vi }+WidgetBorder.entries.map { it.vi }+ProgressStyle.entries.map { it.vi }+PhotoFrame.entries.map { it.vi }+
             ShareStyle.entries.map { it.vi }+WidgetRenderer.palettes.map { it.name }
@@ -45,6 +45,13 @@ class LanguageTest {
         assertEquals("Missing English: $missing",emptyList<String>(),missing)
         val mismatched=keys.filter { key -> Lang.EN.getValue(key).split('|').any { slots(it)!=slots(key) } }
         assertEquals("Placeholder mismatch: $mismatched",emptyList<String>(),mismatched)
+    }
+
+    @Test fun lightPickerSaysDayNotDays() {
+        english(true)
+        assertEquals("Night",AppTheme.DAWN.label);assertEquals("Day",AppTheme.LIGHT.label)
+        val home=File("src/main/java/vn/ngayden/countdown/MainActivity.kt").readText()
+        assertFalse("tr(\"Ngày\") with no number reads Days in English",home.contains("tr(\"Ngày\")"))
     }
 
     @Test fun englishSwitchesCounterHomeAndPluralsBackAndForth() {

@@ -87,7 +87,7 @@ class ChecklistAndExportTest {
     }
 
     @Test fun tickingChecklistItemFromLongPressSheetSavesImmediatelyToStore() {
-        val store=EventStore(context).apply { setAppTheme(AppTheme.DAWN);setHomeStyle(HomeStyle.CALENDAR) }
+        val store=EventStore(context).apply { setAppTheme(AppTheme.DAWN) }
         store.events().forEach { store.delete(it.id) }
         val saved=store.save(Event(
             0,"Chuẩn bị thi",LocalDate.now().plusDays(7),
@@ -96,13 +96,13 @@ class ChecklistAndExportTest {
 
         Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
             val root=controller.get().window.decorView
-            val dateText=(views(root).first { it.tag=="calendar_sheet_date" } as TextView).text.toString()
+            val dateText=(views(root).first { it.tag=="home_hero_subtitle" } as TextView).text.toString()
             assertTrue("Expected 1/2 việc in '$dateText'",dateText.contains("1/2 việc"))
 
-            val hero=views(root).first { it.tag=="calendar_hero_card" }
+            val hero=views(root).first { it.tag=="home_hero_card" }
             assertTrue(hero.performLongClick())
             val menu=ReferenceUi.lastMenu!!
-            views(menu.contentView).filterIsInstance<ReferenceRow>().first { it.text.toString().startsWith(tr("Việc cần làm")) }.performClick()
+            views(menu.contentView).filterIsInstance<LineRow>().first { it.title.startsWith(tr("Việc cần làm")) }.performClick()
             shadowOf(Looper.getMainLooper()).idle()
 
             val sheetRoot=ShadowDialog.getLatestDialog().window!!.decorView
@@ -112,22 +112,22 @@ class ChecklistAndExportTest {
             val updated=store.events().single { it.id==saved.id }
             assertTrue(updated.checklist[0].done)
             assertTrue(updated.checklist[1].done)
-            val updatedDateText=(views(controller.get().window.decorView).first { it.tag=="calendar_sheet_date" } as TextView).text.toString()
+            val updatedDateText=(views(controller.get().window.decorView).first { it.tag=="home_hero_subtitle" } as TextView).text.toString()
             assertTrue("Expected 2/2 việc in '$updatedDateText'",updatedDateText.contains("2/2 việc"))
         }
     }
 
     @Test fun tasksCanBeAddedAndDeletedInTheSheet() {
-        val store=EventStore(context).apply { setAppTheme(AppTheme.DAWN);setHomeStyle(HomeStyle.CALENDAR) }
+        val store=EventStore(context).apply { setAppTheme(AppTheme.DAWN) }
         store.events().forEach { store.delete(it.id) }
         val end=LocalDate.now().plusDays(7)
         val saved=store.save(Event(0,"Về quê",end))
         fun items()=store.events().single { it.id==saved.id }.checklist
         Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
             fun idle()=shadowOf(Looper.getMainLooper()).idle()
-            fun menu(label:String) { views(ReferenceUi.lastMenu!!.contentView).filterIsInstance<ReferenceRow>().first { it.text.toString().startsWith(tr(label)) }.performClick();idle() }
+            fun menu(label:String) { views(ReferenceUi.lastMenu!!.contentView).filterIsInstance<LineRow>().first { it.title.startsWith(tr(label)) }.performClick();idle() }
             // A day without tasks offers the sheet too.
-            assertTrue(views(controller.get().window.decorView).first { it.tag=="calendar_hero_card" }.performLongClick());menu("Việc cần làm")
+            assertTrue(views(controller.get().window.decorView).first { it.tag=="home_hero_card" }.performLongClick());menu("Việc cần làm")
             val sheet=ShadowDialog.getLatestDialog().window!!.decorView
             fun type(text:String) { (views(sheet).first { it.tag=="sheet_add" } as EditText).apply { setText(text);onEditorAction(EditorInfo.IME_ACTION_DONE) };idle() }
             type("Dọn nhà");type("Mua quà ngày mai")

@@ -35,19 +35,6 @@ class ThemeStoreMigrationTest {
     @Test fun glassBecomesRain() {
         val store=fresh("app_theme" to "GLASS")
         assertEquals(AppTheme.RAIN,store.appTheme())
-        assertEquals(HomeStyle.V7,store.homeStyle())
-    }
-
-    @Test fun oldThemesKeepTheirHomeStyle() {
-        // Q-133: everyone moves to V7 once, whatever they had; a later pick sticks.
-        assertEquals(HomeStyle.V7,fresh().also { it.appTheme() }.homeStyle())
-        assertEquals(HomeStyle.V7,fresh("app_theme" to "OLED").also { it.appTheme() }.homeStyle())
-        assertEquals(HomeStyle.V7,fresh("app_theme" to "DAWN").also { it.appTheme() }.homeStyle())
-        val picked=fresh("app_theme" to "GRAY","home_style" to "MAGAZINE")
-        assertEquals(HomeStyle.V7,picked.homeStyle())
-        picked.setHomeStyle(HomeStyle.MAGAZINE)
-        assertEquals(HomeStyle.MAGAZINE,picked.homeStyle())
-        assertEquals(HomeStyle.MAGAZINE,EventStore(context).homeStyle())
         val light=fresh("app_theme" to "LIGHT")
         assertEquals(AppTheme.LIGHT,light.appTheme())
     }
@@ -56,19 +43,22 @@ class ThemeStoreMigrationTest {
         val x=android.graphics.Color.luminance(a)+.05;val y=android.graphics.Color.luminance(b)+.05
         return maxOf(x,y)/minOf(x,y)
     }
-    @Test fun accentOnlyCustomWhenUserPickedOne() {
+    @Test fun accentIsTheThemesOwnAndTheOldKeyIsOnlyRead() {
         val untouched=fresh("app_theme" to "DAWN")
         ReferenceUi.applyTheme(context)
         assertFalse(untouched.hasAccent())
         assertEquals(0xFFECE6DA.toInt(),ReferenceUi.ACCENT)
+        // CAT-GIAM #2: the accent colour is cut; a saved app_accent still reads but no longer shows.
         fresh("app_theme" to "DAWN","app_accent" to 1)
         ReferenceUi.applyTheme(context)
-        assertEquals(ReferenceUi.ACCENTS[1].second,ReferenceUi.ACCENT)
-        // Every accent carries words that can be read, on its buttons and by itself on the page of the day.
-        for(theme in listOf("DAWN","LIGHT","RAIN")) for(index in 0 until ReferenceUi.DAWN_ACCENT_INDEX) {
-            fresh("app_theme" to theme,"app_accent" to index);ReferenceUi.applyTheme(context)
+        assertEquals(1,EventStore(context).accentIndex())
+        assertEquals(0xFFECE6DA.toInt(),ReferenceUi.ACCENT)
+        // Every theme keeps its own accent readable on its buttons and by itself on the page of the day.
+        for(theme in listOf("DAWN","LIGHT","RAIN")) {
+            fresh("app_theme" to theme)
+            ReferenceUi.applyTheme(context)
             val on=androidContrast(ReferenceUi.ON_ACCENT,ReferenceUi.ACCENT);val page=androidContrast(ReferenceUi.ACCENT,ReferenceUi.BACKGROUND)
-            assertTrue("$theme $index $on",on>=3.4);assertTrue("$theme $index $page",page>=3.0)
+            assertTrue("$theme $on",on>=3.4);assertTrue("$theme $page",page>=3.0)
         }
         fresh("app_theme" to "DAWN","app_accent" to ReferenceUi.DAWN_ACCENT_INDEX)
         ReferenceUi.applyTheme(context)

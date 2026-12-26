@@ -87,17 +87,11 @@ class AndroidRuntimeTest {
             assertTrue(shownTexts.contains("Nhận lương tháng 12"))
             assertTrue(shownTexts.contains("Chuyến đi Đà Lạt cuối năm"))
 
-            // Compare to the unobstructed night artwork at the same coordinates.
-            val sky=Bitmap.createBitmap(bitmap.width,bitmap.height,Bitmap.Config.ARGB_8888)
-            ReferenceUi.windowBackground().apply {
-                setBounds(0,0,sky.width,sky.height)
-                draw(Canvas(sky))
-            }
-            // V7 poster art covers the top edge; only the bottom corners show the bare window background.
+            // Scene artwork covers the top edge and fades into SceneArt.ground at the bottom corners.
+            val ground=SceneArt.ground(day=false)
             for(x in listOf(0,1178)) for(y in listOf(2555)) {
-                val a=sky.getPixel(x,y);val b=bitmap.getPixel(x,y)
-                // The list's bottom fade sits over the window background: allow a small shade difference.
-                assertTrue("corner $x,$y",listOf(16,8,0).all { sh -> kotlin.math.abs(((a shr sh) and 255)-((b shr sh) and 255))<=12 })
+                val b=bitmap.getPixel(x,y)
+                assertTrue("corner $x,$y",listOf(16,8,0).all { sh -> kotlin.math.abs(((ground shr sh) and 255)-((b shr sh) and 255))<=12 })
             }
 
             val menu=findButton(decor,"Menu")!!
@@ -113,7 +107,6 @@ class AndroidRuntimeTest {
             // Without live blur the button wears the accent in full: nothing behind it may show (BUG-79). Sample inside the glass rim.
             val edgePixel=bitmap.getPixel(addRect.left+12,addRect.centerY())
             assertTrue(Integer.toHexString(edgePixel),listOf(16,8,0).all { shift -> kotlin.math.abs((edgePixel shr shift and 255)-(ReferenceUi.ACCENT shr shift and 255))<=3 })
-            sky.recycle()
             var hasAccent=false
             for(y in settingsRect.top+16 until settingsRect.bottom-16) {
                 for(x in settingsRect.left+16 until settingsRect.right-16) {
