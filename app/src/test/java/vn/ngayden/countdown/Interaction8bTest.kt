@@ -78,11 +78,12 @@ class Interaction8bTest {
         }
         Robolectric.buildActivity(EventEditorActivity::class.java).use { controller ->
             timed("editor") { controller.setup() }
+            controller.get().window.decorView.findViewWithTag<View>("editor_more_toggle").performClick();settle()
             val root=controller.get().window.decorView
             timed("picker-rgb") { ColorPicker.show(controller.get(),tr("Màu đầu"),android.graphics.Color.BLUE) {} }
             ShadowDialog.getLatestDialog().dismiss()
             settle()
-            for(tag in listOf("date","time","color","location","repeat","widget_bg","pattern","icon","after")) {
+            for(tag in listOf("date","time","location","repeat","icon","after")) {
                 click(root,"editor_row_$tag")
                 ReferenceUi.lastMenu?.dismiss() ?: ShadowDialog.getLatestDialog()?.dismiss()
                 settle()
@@ -161,13 +162,16 @@ class Interaction8bTest {
                 }
             }
             Robolectric.buildActivity(EventEditorActivity::class.java).setup().use { controller ->
+                val addView=controller.get().window.decorView
+                capture(addView,"them-su-kien-$name")
+                addView.findViewWithTag<View>("editor_more_toggle").performClick();settle()
                 val editor=controller.get().window.decorView
                 capture(editor,"sua-su-kien-$name")
                 ColorPicker.show(controller.get(),tr("Màu đầu"),android.graphics.Color.BLUE) {}
                 capture(ShadowDialog.getLatestDialog().window!!.decorView,"mau-$name")
                 ShadowDialog.getLatestDialog().dismiss()
                 settle()
-                for(item in listOf("date","time","color","location","repeat")) {
+                for(item in listOf("date","time","location","repeat")) {
                     click(editor,"editor_row_$item")
                     val popup=ReferenceUi.lastMenu
                     val dialog=ShadowDialog.getLatestDialog()

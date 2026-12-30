@@ -301,4 +301,94 @@ class WidgetBatteryTest {
         WidgetEngine.painter.submit {}.get()
         assertNotEquals("",store.diagnostic(id))
     }
+
+    /** BUG-102: identical widget data skips redundant bitmap redraws on background refreshes; any visual input change or foreground/recovery trigger redraws cleanly. */
+    @Test fun skipsRedrawWhenWidgetDataIsIdentical() {
+        val store=EventStore(context)
+        store.events().forEach { store.delete(it.id) }
+        val fixed=utc("2026-12-26T10:00:00Z")
+        var ev=store.save(Event(0,"Đà Lạt",LocalDate.of(2027,1,6),time=LocalTime.of(9,0)))
+        val manager=AppWidgetManager.getInstance(context)
+        val id=shadowOf(manager).createWidget(Widget3x3::class.java,R.layout.widget_countdown)
+        store.setWidget(id,ev.id)
+        var seq=0
+        fun assertRedraws(label:String,ctx:Context=context,clock:Clock=fixed,reason:String="Đồng bộ lịch") {
+            val tag="$reason#${++seq}"
+            store.log(id,"before-$seq")
+            WidgetEngine.update(ctx,id,WidgetPreset.LARGE_SQUARE,reason,clock=clock)
+            assertTrue("$label must redraw (log=${store.diagnostic(id)})",store.diagnostic(id).contains(reason))
+            assertFalse("$label should replace old log ($tag)",store.diagnostic(id)=="before-$seq")
+        }
+        fun assertSkips(label:String,ctx:Context=context,clock:Clock=fixed,reason:String="Đồng bộ lịch") {
+            store.log(id,"sentinel")
+            WidgetEngine.update(ctx,id,WidgetPreset.LARGE_SQUARE,reason,clock=clock)
+            assertEquals("$label must skip redraw","sentinel",store.diagnostic(id))
+        }
+
+        // First draw caches signature; identical background refreshes skip completely.
+        assertRedraws("initial draw",reason="Đồng bộ lịch")
+        assertSkips("identical Đồng bộ lịch",reason="Đồng bộ lịch")
+        assertSkips("identical Thời tiết",reason="Thời tiết")
+        assertSkips("identical Nhắc sự kiện",reason="Nhắc sự kiện")
+        assertSkips("identical Đổi nền app",reason="Đổi nền app")
+
+        // Foreground & recovery reasons ("Mở ứng dụng", "Cập nhật", "Làm mới thủ công") ALWAYS redraw even with identical data
+        // so a widget self-heals after launcher eviction while the app process remains alive.
+        assertRedraws("Mở ứng dụng recovery",reason="Mở ứng dụng")
+        assertRedraws("Cập nhật recovery",reason="Cập nhật")
+        assertRedraws("Làm mới thủ công",reason="Làm mới thủ công")
+
+        // Every visual input change must invalidate the signature and trigger a redraw:
+        // 1. Event fields (full data class: title, todayMessage, textColor, lunar, startDate)
+        ev=store.save(ev.copy(title="Đà Lạt mùa hoa"));assertRedraws("event title")
+        ev=store.save(ev.copy(todayMessage="Khởi hành!"));assertRedraws("event todayMessage")
+        ev=store.save(ev.copy(textColor=0xFFE0E0E0.toInt()));assertRedraws("event textColor")
+        ev=store.save(ev.copy(startDate=LocalDate.of(2026,12,1)));assertRedraws("event startDate/progress")
+
+        // 2. WidgetConfig & app theme / glass / legacyLight
+        store.setConfig(id,store.config(id).copy(theme=WidgetTheme.DAY));assertRedraws("widget theme")
+        store.setConfig(id,store.config(id).copy(liquid=50));assertRedraws("widget liquid")
+        store.setAppTheme(AppTheme.LIGHT);assertRedraws("app theme")
+        store.chooseWidgetGlass(true,75);assertRedraws("widgetGlass toggle")
+        store.setLegacyCard(1);assertRedraws("legacyLight")
+
+        // 3. Language, units, weather
+        store.setLanguage("en");Lang.load(context);assertRedraws("language")
+        store.setLongUnit(CountUnit.DAYS);assertRedraws("longUnit")
+        Weather.save(context,Weather.config.copy(on=true));assertRedraws("weather config")
+
+        // 4. Configuration: fontScale, fontWeightAdjustment, system dark/light uiMode (mutate real context config & restore in finally)
+        val cfg=context.resources.configuration
+        val origFontScale=cfg.fontScale;val origWeight=cfg.fontWeightAdjustment;val origUiMode=cfg.uiMode
+        try {
+            cfg.fontScale=1.3f;assertRedraws("fontScale")
+            cfg.fontWeightAdjustment=300;assertRedraws("fontWeightAdjustment")
+            store.setAppTheme(AppTheme.SYSTEM);store.setConfig(id,store.config(id).copy(theme=WidgetTheme.AUTO))
+            assertRedraws("switch to SYSTEM/AUTO")
+            cfg.uiMode=(cfg.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or android.content.res.Configuration.UI_MODE_NIGHT_YES
+            assertRedraws("system uiMode night")
+            assertSkips("system uiMode unchanged")
+        } finally {
+            cfg.fontScale=origFontScale;cfg.fontWeightAdjustment=origWeight;cfg.uiMode=origUiMode
+        }
+
+        // 5. Device timezone change on the same UTC instant
+        val tokyoClock=Clock.fixed(fixed.instant(),java.time.ZoneId.of("Asia/Tokyo"))
+        assertRedraws("timezone change",clock=tokyoClock)
+
+        // 6. Next day rollover
+        val nextDay=Clock.fixed(fixed.instant().plusSeconds(86400L),java.time.ZoneId.of("Asia/Tokyo"))
+        assertRedraws("next day",clock=nextDay)
+
+        // 7. Timed event within last 24 hours must redraw on every minute tick!
+        val soon=store.save(Event(0,"Bay",LocalDate.of(2026,12,26),time=LocalTime.of(15,0),display=DisplayMode.AUTO,liveLastDay=true))
+        store.setWidget(id,soon.id)
+        assertRedraws("timed 24h initial",clock=fixed)
+        assertSkips("timed 24h same minute",clock=fixed)
+        val plusOneMin=Clock.fixed(fixed.instant().plusSeconds(60L),ZoneOffset.UTC)
+        assertRedraws("timed 24h +1 min",clock=plusOneMin,reason="Nhịp phút")
+
+        // Reset shared settings modified in test
+        store.setLanguage("vi");Lang.load(context);Weather.save(context,Weather.Config())
+    }
 }

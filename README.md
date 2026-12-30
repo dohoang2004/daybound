@@ -4,15 +4,15 @@
 
 # Daybound: a countdown to the days that matter, for Android
 
-Daybound counts down to the days you care about (birthdays, holidays, trips, exams) and reminds you of what has to be done before them. Every widget is a landscape: the closer the day, the more the eclipse closes.
+Daybound counts down to the days you care about (birthdays, holidays, trips, exams) and reminds you of what has to be done before them. Every day opens with a scene of its own, and the Timeline widget shows where your upcoming days sit along one fine axis.
 
-Runs on **Android 8.0 or later**. No ads, no subscription, no sign-up. Your data stays on your phone; the automatic backup (which you can turn off) goes straight to your own Google account. The APK is about 1.4 MB.
+Runs on **Android 8.0 or later**. No ads, no subscription, no sign-up. Your data stays on your phone; the automatic backup (which you can turn off) goes straight to your own Google account. The APK is about 2.0 MB.
 
-| Night | Day | Rain | Tasks |
+| Night | Day | A day's page | Tasks |
 | :---: | :---: | :---: | :---: |
-| ![Home screen, Night](docs/screenshots/en/trang-chu-dem.jpg) | ![Home screen, Day](docs/screenshots/en/trang-chu-ngay.jpg) | ![Home screen, Rain](docs/screenshots/en/trang-chu-mua.jpg) | ![Tasks page](docs/screenshots/en/viec.jpg) |
+| ![Home screen, Night](docs/screenshots/en/trang-chu-dem.jpg) | ![Home screen, Day](docs/screenshots/en/trang-chu-ngay.jpg) | ![A day's page](docs/screenshots/en/sua-su-kien.jpg) | ![Tasks page](docs/screenshots/en/viec.jpg) |
 
-![Night, Day, Rain, Liquid glass, Legacy and To-do list widgets](docs/screenshots/en/widget.jpg)
+![Timeline widgets (Night, Day, Rain, Liquid glass), Legacy and To-do list widgets](docs/screenshots/en/widget.jpg)
 
 Screenshots come from an emulator with sample data.
 
@@ -29,16 +29,16 @@ Four tabs sit at the bottom: **Events**, **Tasks**, **Widget** and **Settings**.
 
 ### 1. Add an event
 
-| The + button | Type one sentence | Edit an event |
+| The + button | Type one sentence | A day's page |
 | :---: | :---: | :---: |
-| ![Menu of the plus button](docs/screenshots/en/nut-them.jpg) | ![Type one sentence](docs/screenshots/en/go-mot-cau.jpg) | ![Event editor](docs/screenshots/en/sua-su-kien.jpg) |
+| ![Menu of the plus button](docs/screenshots/en/nut-them.jpg) | ![Type one sentence](docs/screenshots/en/go-mot-cau.jpg) | ![A day's page](docs/screenshots/en/sua-su-kien.jpg) |
 
 - **Type one sentence:** "meeting tomorrow 9am", "flight to Hanoi 28/12 6pm". Daybound finds the name, the date and the time. Dates are written day first.
 - **From notes:** paste a list from Google Keep, Docs or Samsung Notes. Every line becomes a task with its own deadline.
 - **Import from calendar**, **From a file or QR image:** bring in events you already have.
-- **Add event:** every detail, from colour, icon, photo and pattern to repeats, lunar dates and early reminders.
+- **Add event:** the month calendar sits right on the page with a scene matching the occasion; tap **Add details** for repeats, lunar dates and early reminders.
 
-On the home screen, hold an event to share it, write its tasks or archive it. Swipe left for quick buttons.
+On the home screen, tap an event to open its own page; hold it to share, write tasks or archive it. Swipe left for quick buttons.
 
 ### 2. Tasks
 
@@ -66,18 +66,18 @@ Open **Tasks**, tap **+** and type. A task needs no event.
 
 <img src="docs/screenshots/en/trang-widget.jpg" alt="Widget page" width="280">
 
-1. **Widget** tab → **+**, or long-press your home screen → **Widgets** → **Daybound**.
-2. Eight sizes from 2×1 to 4×4, plus a **To-do list** widget you can tick right on the home screen.
-3. Tap a widget on the **Widget** tab to change its background (Night, Day, Rain, Legacy…), layout and events.
-4. **Liquid glass:** choose 25, 50, 75 or 100 % and your wallpaper shows through, or turn it off. Text and numbers stay sharp.
+1. **Widget** tab → **Add to home screen**, or long-press your home screen → **Widgets** → **Daybound**.
+2. Sizes from 2×1 to 5×5 (Timeline widgets in Night, Day and Rain), Legacy widgets, plus a **To-do list** widget you can tick right on the home screen.
+3. Tap a widget on the **Widget** tab to change its background, layout and events; distant dates automatically switch to weeks, months or years.
+4. **Liquid glass:** one switch in **Settings** for both the app and widgets (or tune per widget). Text and numbers stay sharp.
 
 ### 4. Settings and everything else
 
-| Settings | Explore features | A moving stamp to share |
+| Settings | Explore | A moving stamp to share |
 | :---: | :---: | :---: |
-| ![Settings](docs/screenshots/en/cai-dat.jpg) | ![Explore features](docs/screenshots/en/kham-pha.jpg) | <img src="docs/screenshots/en/tem.gif" alt="Animated countdown stamp" width="260"> |
+| ![Settings](docs/screenshots/en/cai-dat.jpg) | ![Explore](docs/screenshots/en/kham-pha.jpg) | <img src="docs/screenshots/en/tem.gif" alt="Animated countdown stamp" width="260"> |
 
-**Settings → Explore features** lists what the app can do; tap a line to go there. Worth a try:
+**Settings → Explore** lists what the app can do; tap a line to go there. Worth a try:
 
 - **Weather:** the forecast for the day of the event, from Open-Meteo, twice a day (off by default).
 - **Morning summary:** events, tasks and weather of the day in one silent notification.
@@ -112,6 +112,14 @@ The app asks only when you use a feature that needs it. If you say no, everythin
 The automatic backup is sent by Android to the Google account on your phone, encrypted, and never passes through a Daybound server. Turn it off in **Settings → Data**; the next backup then replaces the old copy with an empty one.
 
 ## What's new
+
+**0.3.0**
+
+- **A scene for every day:** the home screen and each day's page now open with artwork matching what you are waiting for — Lunar New Year, birthdays, exams, trips, weddings — or your own photo. Tapping any event (in the app, on a widget, or from a notification) opens its dedicated page with checklist, notes, place and sharing.
+- **Timeline widgets:** the scene widgets are redesigned across every size from 2×1 to 5×5 (neutral black Night, clean white Day, and Rain). A fine timeline shows where upcoming days sit relative to today, bold numbers stay crisp, and distant dates automatically switch to weeks, months or years. Task and Legacy widgets stay as they were.
+- **Cleaner and smoother:** Tasks are grouped by day, New day puts the calendar right on the page, and Settings trims down to what matters with one Light control (Automatic / Night / Day) and one Liquid glass switch for both the app and widgets. Touch interactions — hold-to-delete, expanding search, completing tasks, opening a day — move smoothly with your hand.
+- **Looking back fits right in:** your stamps of past days now share the same sky and backdrop as the rest of the app.
+- **Fixes & performance:** switching between Night and Day happens smoothly in place, rotating the phone while typing a task keeps your draft, single-row widgets size cleanly, and widgets skip redrawing when nothing has changed.
 
 **0.2.7**
 

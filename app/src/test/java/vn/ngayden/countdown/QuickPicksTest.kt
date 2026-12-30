@@ -46,7 +46,7 @@ class QuickPicksTest {
 
         Robolectric.buildActivity(EventEditorActivity::class.java).setup().use { controller ->
             val decor=controller.get().window.decorView
-            assertNotNull(views(decor).firstOrNull { it.tag=="editor_quick_picks" })
+            assertNotNull(views(decor).firstOrNull { it.tag=="editor_add_chips" })
 
             // Open holiday sheet and verify all 3 groups appear.
             views(decor).first { it.tag=="editor_quick_holidays" }.performClick()
@@ -64,8 +64,12 @@ class QuickPicksTest {
             assertEquals("Tết Nguyên Đán",titleInput.text.toString())
             assertEquals(beforeCount,store.events().size)
 
-            // Pick Birthday chip -> fills draft, still does not save.
-            views(decor).first { it.tag=="editor_quick_birthday" }.performClick()
+            // Open sheet again and pick Birthday template -> fills draft, still does not save.
+            views(decor).first { it.tag=="editor_quick_holidays" }.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            val sheetRoot2=ShadowDialog.getLatestDialog().window!!.decorView
+            views(sheetRoot2).first { it.tag=="quick_pick_birthday" }.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
             assertEquals("Sinh nhật",titleInput.text.toString())
             assertEquals(beforeCount,store.events().size)
         }
@@ -75,7 +79,7 @@ class QuickPicksTest {
         val intent=Intent(context,EventEditorActivity::class.java).putExtra("event_id",saved.id)
         Robolectric.buildActivity(EventEditorActivity::class.java,intent).setup().use { controller ->
             val decor=controller.get().window.decorView
-            assertNull(views(decor).firstOrNull { it.tag=="editor_quick_picks" })
+            assertNull(views(decor).firstOrNull { it.tag=="editor_quick_holidays" })
         }
     }
 

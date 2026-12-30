@@ -122,13 +122,14 @@ class HomeV7Test {
             assertTrue(store.events().first { it.id==second.id }.archived)
         }
 
-        // 5. Editor top preview renders 2×2 widget preview card cleanly.
+        // 5. Detail editor renders header scene and scene strip cleanly.
         val editorIntent=Intent(context,EventEditorActivity::class.java).putExtra("event_id",nearest.id)
         Robolectric.buildActivity(EventEditorActivity::class.java,editorIntent).setup().use { controller ->
             val root=controller.get().window.decorView
             root.measure(View.MeasureSpec.makeMeasureSpec(1080,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(2556,View.MeasureSpec.EXACTLY))
             root.layout(0,0,1080,2556)
-            assertNotNull("Editor preview must render editor_preview_card",views(root).firstOrNull { it.tag=="editor_preview_card" })
+            assertNotNull("Editor must render editor_scene",root.findViewWithTag<View>("editor_scene"))
+            assertNotNull("Editor must render editor_scene_strip",root.findViewWithTag<View>("editor_scene_strip"))
         }
 
         // 6. Empty state shows Daybound sky and starter block in both Night and Day.
@@ -368,5 +369,36 @@ class HomeV7Test {
             bgBmp.recycle()
             DawnArt.clearCache()
         }
+    }
+
+    @Test fun nightEclipseSkyKeepsPosterLightStripes() {
+        EventStore(context).setAppTheme(AppTheme.DAWN);ReferenceUi.applyTheme(context)
+        V7PosterView.settle();V7PosterView.clearSkies()
+        fun render(form:Boolean):Bitmap {
+            val view=V7PosterView(context,day=false,form=form)
+            val w=720;val h=if(form) 600 else 880
+            view.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY))
+            view.layout(0,0,w,h)
+            view.prepareArtwork()
+            repeat(80) { if(view.artwork==null) { Thread.sleep(15);shadowOf(android.os.Looper.getMainLooper()).idle() } }
+            return Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+        }
+        val formBmp=render(true)
+        val homeBmp=render(false)
+        // Q-11, DAYBOUND-DNA section 1: the poster's thin vertical light stripes (1dp every 5dp) are part of the brand, not a rendering bug.
+        fun maxHorizontalJump(bmp:Bitmap,x0:Int,x1:Int,y:Int):Int {
+            var worst=0
+            for(x in x0 until x1) {
+                val a=bmp.getPixel(x,y);val b=bmp.getPixel(x+1,y)
+                val d=maxOf(kotlin.math.abs(Color.red(a)-Color.red(b)),kotlin.math.abs(Color.green(a)-Color.green(b)),kotlin.math.abs(Color.blue(a)-Color.blue(b)))
+                if(d>worst) worst=d
+            }
+            return worst
+        }
+        val formJumps=(240..280 step 10).map { maxHorizontalJump(formBmp,20,300,it) }.sorted()
+        val homeJumps=(480..560 step 20).map { maxHorizontalJump(homeBmp,440,700,it) }.sorted()
+        assertTrue("Form night sky lost the poster stripes (median jump=${formJumps[2]})",formJumps[2]>6)
+        assertTrue("Home night sky lost the poster stripes (median jump=${homeJumps[2]})",homeJumps[2]>6)
+        formBmp.recycle();homeBmp.recycle()
     }
 }

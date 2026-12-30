@@ -56,6 +56,65 @@ object WidgetScenes {
         val label get()=tr(vi)
     }
 
+    /** Q-256, Q-257, Q-259: the four approved layouts for the 20 kept scene widget sizes (2..5 cols × 1..5 rows). */
+    enum class SceneLayout(val vi:String) {
+        STRIP("Dải"),SQUARE("Vuông"),WIDE("Ngang"),TALL("Đứng");
+        val label get()=tr(vi)
+    }
+
+    /** Chooses one of the four layouts strictly from density-compensated dp (BUG-10, BUG-63), never cell count. Beside each other only where both halves hold a name and a number. */
+    fun layoutOf(w:Float,h:Float):SceneLayout = when {
+        h<90f -> SceneLayout.STRIP
+        h>=180f -> SceneLayout.TALL
+        w>=230f && w>=h*1.6f -> SceneLayout.WIDE
+        else -> SceneLayout.SQUARE
+    }
+
+    /**
+     * Q-261, Q-263: one timeline frame at every size. The nearest day stands at the upper left with bold number and accented unit;
+     * its picture enters from the right and dissolves before the words. A thin proportional timeline axis with colored dots bridges
+     * Today to upcoming milestones, and later days follow along an aligned vertical dot rail in [rows].
+     */
+    internal class Frame(val art:RectF,val side:Boolean,val foot:Boolean,val head:RectF,val rows:List<RectF>,val x:Float,val drop:Float=0f)
+    internal fun frame(layout:SceneLayout,w:Float,h:Float,events:Int,title:String):Frame {
+        val x=if(w<150f) 12f else if(w<230f) 14f else 16f
+        return when(layout) {
+            SceneLayout.STRIP -> {
+                if(w<100f) return Frame(RectF(),false,false,RectF(0f,0f,w,h),emptyList(),8f)
+                val n=if(w>=400f) min(events,3) else if(w>=300f) min(events,2) else 1
+                val first=if(n==3) w*.44f else if(n==2) w*.56f else w;val each=(w-first)/max(1,n-1)
+                val rows=List(n-1) { RectF(first+it*each,0f,first+(it+1)*each,h) }
+                if(w<176f) Frame(RectF(w*.44f,0f,w,h*.68f),false,true,RectF(0f,0f,w,h),rows,x)
+                else if(n>1) Frame(RectF(0f,0f,w,h),true,true,RectF(0f,0f,first,h),rows,x)
+                else Frame(RectF(w*.44f,0f,w,h*.74f),false,true,RectF(0f,0f,w,h),rows,x)
+            }
+            SceneLayout.SQUARE -> Frame(RectF(w*(if(w<176f) .36f else .38f),0f,w,h*.68f),false,true,RectF(0f,0f,w,h),emptyList(),x)
+            SceneLayout.WIDE -> {
+                val left=min(w*.46f,204f)
+                val rightTextW=(w-x)-(left+19f)
+                val least=if(rightTextW<142f) 42f else 37f
+                val n=min(events-1,min(4,((h-14f)/least).toInt())).coerceAtLeast(0)
+                if(n==0) Frame(RectF(w*.38f,0f,w,h*.68f),false,true,RectF(0f,0f,w,h),emptyList(),x) else {
+                    val step=min((h-16f)/n,least+8f);val top=(h-n*step)/2f
+                    Frame(RectF(0f,0f,w,h),true,true,RectF(0f,0f,left,h),List(n) { RectF(left,top+it*step,w,top+(it+1)*step) },x)
+                }
+            }
+            SceneLayout.TALL -> {
+                val narrow=w<176f;val long=title.trim().length>(if(narrow) w-2*x else w*.72f-x)/8.2f
+                val axisReserve=if(narrow) 0f else 48f
+                val top=x+(if(narrow) 76f else 62f)+axisReserve+(if(long && h>=226f) 16f else 0f)+(if(w>=240f && h>=250f) 4f else 0f)
+                val least=if(narrow) 43f else if(w>=240f && h>=240f) 39f else 36f
+                val n=min(events-1,min(7,((h-top-8f)/least).toInt())).coerceAtLeast(0)
+                if(n==0) Frame(RectF(w*(if(narrow) .30f else .34f),0f,w,h*.62f),false,true,RectF(0f,0f,w,h),emptyList(),x) else {
+                    val step=min((h-top-8f)/n,least+10f);val from=h-8f-n*step
+                    val artH=(if(narrow) min(top*.82f,from) else min(top-axisReserve+18f,from)).coerceAtLeast(70f)
+                    if(from-top>28f) return Frame(RectF(w*(if(narrow) .28f else .34f),0f,w,artH+from-top),false,true,RectF(0f,0f,w,from),List(n) { RectF(0f,from+it*step,w,from+(it+1)*step) },x,from-top)
+                    Frame(RectF(w*(if(narrow) .34f else .36f),0f,w,artH),false,true,RectF(0f,0f,w,from),List(n) { RectF(0f,from+it*step,w,from+(it+1)*step) },x)
+                }
+            }
+        }
+    }
+
     /** The place that belongs to a shape. */
     fun pick(w:Float,h:Float,count:Int):Scene {
         val r=w/h
@@ -71,11 +130,21 @@ object WidgetScenes {
     private fun columns(w:Float)=((w-(w*.06f).coerceIn(16f,26f))/(if(w>=400f) 100 else 82)).toInt().coerceIn(1,4)
 
     /**
-     * Q-158, Q-165: one frame for all backgrounds, after the Countdown widgets on iOS. The shapes iOS does not have (tall, low, three
-     * cells wide) take the nearest of them, cut into cells of one height. On a landscape the nearest day always keeps a card of its own.
+     * Q-158, Q-165, Q-256: scene widgets (AUTO / single-family) use the 4-layout model ([SceneLayout]);
+     * Legacy and explicit multi-slot manual layouts keep their existing frame.
      */
     internal fun plan(events:List<Event>,w:Float,h:Float,style:WidgetStyle,expand:Boolean,scenic:Boolean,glass:Int):WidgetRenderer.Plan {
         val n=events.size
+        if(scenic && (style==WidgetStyle.AUTO || style in setOf(WidgetStyle.SINGLE,WidgetStyle.RING,WidgetStyle.MINIMAL))) {
+            val layout=layoutOf(w,h)
+            val singleOnly=n==1 || (style!=WidgetStyle.AUTO && !(expand && h>=180f))
+            val frame=frame(layout,w,h,if(singleOnly) 1 else n,events[0].title);val first=frame.head
+            val slots=listOf(WidgetRenderer.Slot(events[0],0f,0f,first.right,first.bottom,WidgetRenderer.Role.FEATURE))+
+                frame.rows.mapIndexed { i,s -> WidgetRenderer.Slot(events[1+i],s.left,s.top,s.width(),s.height(),WidgetRenderer.Role.COMPACT) }
+            val resolvedStyle=if(slots.size<=1) (if(style==WidgetStyle.AUTO) WidgetStyle.SINGLE else style) else WidgetStyle.HERO
+            val timeline=if(singleOnly && style!=WidgetStyle.AUTO) listOf(events[0]) else events.take(6)
+            return WidgetRenderer.Plan(slots,resolvedStyle,n-slots.size,null,pick(w,h,n),glass,layout,timeline)
+        }
         val auto=when {
             w<185f && h<220f -> WidgetStyle.SINGLE
             // Too low for a card beside a list: whole lines keep names and numbers large.
@@ -121,8 +190,83 @@ object WidgetScenes {
         return WidgetRenderer.Plan(slots,mode,n-slots.size,null,if(scenic) pick(w,h,n) else Scene.CARDS,glass)
     }
 
-    internal fun texts(plan:WidgetRenderer.Plan,w:Float,h:Float,theme:WidgetTheme,clock:Clock)=
-        Board(w,h,theme,plan.glass,null,1f,clock).apply { draw(plan) }.items
+    /** Q-263: measured horizontal timeline geometry returned for both drawing and unit tests. */
+    internal data class TimelineDot(val x:Float,val y:Float,val r:Float,val color:Int,val hero:Boolean,val days:Long)
+    internal data class TimelineAxis(val dots:List<TimelineDot>,val railLeft:Float,val railRight:Float,val railY:Float,
+        val activeLeft:Float,val activeRight:Float,val leftLabel:String?,val midLabel:Pair<String,Float>?,val rightLabel:String?,val labelBase:Float?,val pastOnly:Boolean)
+
+    /** 16-scene calibrated accents (night/rain, day); every color is further checked by [WidgetRenderer.accessibleAccent] >= 4.6:1. */
+    private val SCENE_ACCENTS=mapOf(
+        StampArt.Scene.HILLS to (0xFFFF9B6A.toInt() to 0xFFC44A18.toInt()),
+        StampArt.Scene.BIRTHDAY to (0xFFFFD166.toInt() to 0xFFA65D00.toInt()),
+        StampArt.Scene.GRADUATION to (0xFF68C4FF.toInt() to 0xFF0C64A8.toInt()),
+        StampArt.Scene.EXAM to (0xFFFF889A.toInt() to 0xFFBE2644.toInt()),
+        StampArt.Scene.WEDDING to (0xFFD69EFF.toInt() to 0xFF7835B0.toInt()),
+        StampArt.Scene.LOVE to (0xFFFF7E6B.toInt() to 0xFFBC2F1F.toInt()),
+        StampArt.Scene.SUMMIT to (0xFF5CE0B5.toInt() to 0xFF0A7555.toInt()),
+        StampArt.Scene.SEA to (0xFF5DD5F5.toInt() to 0xFF0B6B8C.toInt()),
+        StampArt.Scene.TRIP to (0xFF82B6FF.toInt() to 0xFF1D56B8.toInt()),
+        StampArt.Scene.HOME to (0xFFFFB36B.toInt() to 0xFFAE5612.toInt()),
+        StampArt.Scene.TET to (0xFFFF8295.toInt() to 0xFFC22742.toInt()),
+        StampArt.Scene.CHRISTMAS to (0xFF6AE09E.toInt() to 0xFF117A42.toInt()),
+        StampArt.Scene.LANTERN to (0xFFFFC554.toInt() to 0xFF9E5E00.toInt()),
+        StampArt.Scene.BABY to (0xFF9AD0FF.toInt() to 0xFF1F63A8.toInt()),
+        StampArt.Scene.LOTUS to (0xFFF595C8.toInt() to 0xFFA82A6B.toInt()),
+        StampArt.Scene.FESTIVAL to (0xFFB8A3FF.toInt() to 0xFF5A3CC4.toInt()),
+        StampArt.Scene.DAY to (0xFFFF9B6A.toInt() to 0xFFC44A18.toInt())
+    )
+    private val DISTINCT_ACCENTS=listOf(
+        0xFFFF9B6A.toInt() to 0xFFC44A18.toInt(),
+        0xFF68C4FF.toInt() to 0xFF0C64A8.toInt(),
+        0xFFFFD166.toInt() to 0xFFA65D00.toInt(),
+        0xFF5CE0B5.toInt() to 0xFF0A7555.toInt(),
+        0xFFD69EFF.toInt() to 0xFF7835B0.toInt(),
+        0xFFFF889A.toInt() to 0xFFBE2644.toInt()
+    )
+    private fun hueOf(color:Int):Float {
+        val hsv=FloatArray(3);Color.colorToHSV(color,hsv);return hsv[0]
+    }
+    internal fun hueDistance(a:Int,b:Int):Float {
+        val d=abs(hueOf(a)-hueOf(b))%360f;return min(d,360f-d)
+    }
+    /** Resolves WCAG-calibrated accent color per event: user custom color first (never overridden), else scene palette; non-custom neighbors shift away from hue clashes. */
+    internal fun sceneAccents(events:List<Event>,day:Boolean,surface:Int):List<Int> {
+        val n=events.size
+        if(n==0) return emptyList()
+        val custom=BooleanArray(n) { events[it].colorStart!=null }
+        val out=IntArray(n) { i ->
+            val raw=events[i].colorStart ?: run {
+                val sc=StampArt.sceneOf(SceneArt.pictured(events[i]))
+                val pair=SCENE_ACCENTS[sc] ?: SCENE_ACCENTS.getValue(StampArt.Scene.HILLS)
+                if(day) pair.second else pair.first
+            }
+            WidgetRenderer.accessibleAccent(raw,surface,4.6f)
+        }
+        val alts=DISTINCT_ACCENTS.map { WidgetRenderer.accessibleAccent(if(day) it.second else it.first,surface,4.6f) }
+        fun pickDistinct(avoid:List<Int>):Int? =
+            alts.firstOrNull { cand -> avoid.all { hueDistance(it,cand)>=36f } }
+                ?: alts.maxByOrNull { cand -> avoid.minOfOrNull { hueDistance(it,cand) } ?: 180f }
+        for(i in 1 until n) {
+            if(hueDistance(out[i-1],out[i])>=28f) continue
+            when {
+                !custom[i] -> {
+                    val avoid=buildList { add(out[i-1]); if(i+1<n && custom[i+1]) add(out[i+1]) }
+                    pickDistinct(avoid)?.let { out[i]=it }
+                }
+                !custom[i-1] -> {
+                    val avoid=buildList { add(out[i]); if(i-2>=0) add(out[i-2]) }
+                    pickDistinct(avoid)?.let { out[i-1]=it }
+                }
+            }
+        }
+        return out.toList()
+    }
+
+    internal fun timelineOf(plan:WidgetRenderer.Plan,w:Float,h:Float,theme:WidgetTheme,clock:Clock,context:Context?=null):TimelineAxis? =
+        Board(w,h,theme,plan.glass,null,1f,clock,context=context).apply { draw(plan) }.lastAxis
+
+    internal fun texts(plan:WidgetRenderer.Plan,w:Float,h:Float,theme:WidgetTheme,clock:Clock,context:Context?=null)=
+        Board(w,h,theme,plan.glass,null,1f,clock,context=context).apply { draw(plan) }.items
 
     internal fun draw(image:Bitmap,plan:WidgetRenderer.Plan,w:Float,h:Float,theme:WidgetTheme,progress:ProgressStyle,clock:Clock,onClock:((WidgetRenderer.PosterText)->Unit)?,context:Context?=null) =
         Board(w,h,theme,plan.glass,image,image.width/w,clock,progress,onClock,context).draw(plan)
@@ -177,12 +321,17 @@ object WidgetScenes {
         0x888ba6 to 0x64739a,0x626c8f to 0x48567d,0x3a4566 to 0x29344f,0x29344f)
     /** Height of a digit in the phone's own font, as a part of its text size. */
     private val phoneDigit by lazy { Rect().let { TextPaint().apply { textSize=1000f;typeface=DawnArt.semiboldTypeface }.getTextBounds("0",0,1,it);(it.height()/1000f).takeIf { r -> r>.3f } ?: .711f } }
+    private val BOLD_NUM by lazy { if(Build.VERSION.SDK_INT>=28) Typeface.create(Typeface.SANS_SERIF,800,false) else Typeface.DEFAULT_BOLD }
+    private val boldDigit by lazy { Rect().let { TextPaint().apply { textSize=1000f;typeface=BOLD_NUM }.getTextBounds("0",0,1,it);(it.height()/1000f).takeIf { r -> r>.3f } ?: .718f } }
 
+    private val NAMES by lazy { if(Build.VERSION.SDK_INT>=28) Typeface.create(Typeface.DEFAULT,600,false) else DawnArt.semiboldTypeface }
     private const val DARK_CARD=0xff1c1c1e.toInt()
     /** "Hôm nay" beside digits of the same row. */
     private const val WORD=.62f
     /** A name that lacks a hair for its line may go down to this. */
     private const val LEAST=11.8f
+    /** Q-256: minimum text size for the scene widgets. */
+    internal const val MIN_SCENE_TEXT=13f
     /** Q-146: nothing smaller than this for a name, and [NOTE] for a unit or a date; ColorOS shrinks widgets further. */
     private const val READ=12f
     private const val NOTE=11.5f
@@ -201,6 +350,7 @@ object WidgetScenes {
     private class Board(val w:Float,var h:Float,theme:WidgetTheme=WidgetTheme.NIGHT,val glass:Int=0,val image:Bitmap?=null,val k:Float=1f,
         val clock:Clock=Clock.systemDefaultZone(),val progress:ProgressStyle=ProgressStyle.BAR,val onClock:((WidgetRenderer.PosterText)->Unit)?=null,val context:Context?=null) {
         val items=mutableListOf<WidgetRenderer.PosterText>()
+        var lastAxis:TimelineAxis?=null
         private var c:Canvas?=image?.let { bitmap -> Canvas(bitmap).apply { scale(bitmap.width/w,bitmap.height/h) } }
         private val day=theme==WidgetTheme.DAY
         private val rain=theme==WidgetTheme.RAIN
@@ -211,12 +361,20 @@ object WidgetScenes {
         private var soft=rgb(fg,if(day) .84f else .88f)
         private val lens=glass>0
         private val mark=(glass/25-1).coerceIn(0,3)
-        private val tint=if(day) 0xf1f5ff else if(rain) 0x1f2a48 else 0x0d1030
+        private val tint=if(day) 0xf4f0e8 else if(rain) 0x1f2a48 else 0x0f152b
+        private val fontScale=(context?.resources?.configuration?.fontScale ?: 1f).coerceIn(1f,1.3f)
+        private val sceneGround=if(day) 0xffffffff.toInt() else if(rain) 0xff1f2a48.toInt() else 0xff0b0b0e.toInt()
+        private val sceneFg=if(day) 0xff111114.toInt() else if(rain) 0xfffaf7f4.toInt() else 0xfff5f5f7.toInt()
+        private val sceneSub=if(day) 0xff5c5c66.toInt() else if(rain) 0xffd0d6e8.toInt() else 0xffb4b4bc.toInt()
+        private var neutral=false
+        private fun fs(size:Float)=(size*fontScale).coerceAtLeast(MIN_SCENE_TEXT)
         /** Glass: how much of the pane stays in front of the wallpaper, the same all over (Q-192). */
         private var body=if(lens) thick(tint,fg) else 1f
         private var round=min(22f,h*.27f)
         private var digit=phoneDigit
         private var fonts:Array<Typeface>?=null
+        /** Q-261: names in a semibold instead of the black face, so that the number is what one sees first. */
+        private var even=false
         private var shadow=rgb(0x06081c,.75f)
         private val whole=h
         private val wide=w>=240f
@@ -302,6 +460,8 @@ object WidgetScenes {
         private fun Canvas.fire(x:Float,y:Float,r:Float) = drawCircle(x,y,r,ink(halo(x+r*.3f,y-r*.3f,r*1.5f,Stops(0f to rgb(0xfff4dc),.55f to rgb(0xffd596),1f to rgb(0xff9f5e)))))
         /** How far the sun, its moon or its clouds reach beyond the radius. */
         private fun reach(e:Entry,sign:Boolean=false)=(1-phase(e)).let { left -> if(day) 1+.5f*min(1f,left*2.6f) else if(rain) 1.12f else if(!sign) 1+.565f*left else 1+.3f*left }
+        /** Night: how far the moon still is from the sun, and how large both are. */
+        private fun apart(r:Float,near:Float,sign:Boolean=false)=(1-near)*(if(sign) .6f else 1.45f)*r to if(sign) r else r*(.84f+.16f*near)
         /** Night: the moon slides over the sun until only the ring is left. Day: clouds give the sun free. Rain: a light that breaks through.
          * Only the small ones in front of a row carry the icon ([sign]); in the picture nothing stands before the sun (Q-205). */
         private fun Canvas.sun(x:Float,y:Float,r:Float,e:Entry,strong:Float=1f,sign:Boolean=false) {
@@ -328,7 +488,7 @@ object WidgetScenes {
                 clouds(x,y,r,near);if(sign) icon(e,x,y,r*1.12f,0xfffaf0);return
             }
             // The moon climbs from below, the sun stands above it until both are one. With an icon the moon is the larger part.
-            val away=(1-near)*(if(sign) .6f else 1.45f)*r;val size=if(sign) r else r*(.84f+.16f*near)
+            val (away,size)=apart(r,near,sign)
             val sx=x+away*.3f;val sy=y-away*.4f;val mx=x-away*.3f;val my=y+away*.4f
             glow(sx,sy,size*(1.4f+.7f*strong),Stops(0f to rgb(0xffdcb4,.9f*strong),.47f to rgb(0xffbe8c,.8f*strong),1f to rgb(0xff785a,0f)))
             if(away>.4f) fire(sx,sy,size)
@@ -441,7 +601,10 @@ object WidgetScenes {
                 return min(1f,max(max(abs((a shr 16 and 255)-(b shr 16 and 255)),abs((a shr 8 and 255)-(b shr 8 and 255))),abs((a and 255)-(b and 255)))/42f)
             }
             // The film of frost and the light on the face of the pane. They lie behind the sun as well, so it keeps its colours.
-            val pale=if(scenic) day else paper==Color.WHITE;val film=if(pale) .1f else .05f;val face=if(pale) .3f else .12f;val ux=.55f*pw;val uy=.9f*ph;val far=ux*ux+uy*uy
+            val pale=if(scenic) day else paper==Color.WHITE
+            val film=if(neutral && !day) .01f else if(pale) .1f else .05f
+            val face=if(neutral && !day) .025f else if(pale) .3f else .12f
+            val ux=.55f*pw;val uy=.9f*ph;val far=ux*ux+uy*uy
             fun veil(x:Int,y:Int):Float {
                 val u=((x*ux+y*uy)/far).coerceIn(0f,1f)
                 return film+face*(if(u<.34f) 1-u/.34f*.58f else if(u<.52f) .42f-(u-.34f)/.18f*.3f else .12f+(u-.52f)/.48f*.18f)
@@ -473,7 +636,7 @@ object WidgetScenes {
         private fun pen(size:Float,weight:Int,color:Int=fg)=TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize=size;this.color=color;isSubpixelText=true;isLinearText=true
             val own=fonts
-            typeface=if(scenic && weight>=800) (if(size<22f) Typeface.DEFAULT else DawnArt.lightTypeface) else if(own!=null) own[if(weight>=600) 0 else 1] else if(weight>=600) DawnArt.semiboldTypeface else if(weight==500) DawnArt.mediumTypeface else Typeface.DEFAULT
+            typeface=if(even && weight>=800) BOLD_NUM else if(even && weight in 500..799) (if(weight>=600) NAMES else DawnArt.mediumTypeface) else if(scenic && weight>=800) (if(size<22f) Typeface.DEFAULT else DawnArt.lightTypeface) else if(own!=null) own[if(weight>=600) 0 else 1] else if(weight>=600) DawnArt.semiboldTypeface else if(weight==500) DawnArt.mediumTypeface else Typeface.DEFAULT
         }
         private fun wide(text:String,size:Float,weight:Int=400)=pen(size,weight).measureText(text)
         /** Text on the baseline [base]: shrinks to [least] before anything is cut. Returns its width. */
@@ -499,22 +662,23 @@ object WidgetScenes {
             if(item.deadline!=null && onClock!=null) { onClock.invoke(item);return }
             val c=c ?: return
             // Whatever the wallpaper does behind the glass, the text brings its own quiet ground.
-            if(lens) c.drawText(item.text,x,base,TextPaint(item.ink).apply { shader=null;setShadowLayer(6f,0f,0f,if(!scenic) rgb(if(Color.luminance(fg)<.5f) 0xffffff else 0,.4f) else if(day) rgb(0xffffff,.9f) else rgb(0x070922,.75f)) })
+            if(lens) c.drawText(item.text,x,base,TextPaint(item.ink).apply { shader=null;setShadowLayer(6f,0f,0f,if(!scenic) rgb(if(Color.luminance(fg)<.5f) 0xffffff else 0,.4f) else if(day) rgb(0xffffff,.9f) else if(neutral) rgb(0x0b0b0e,.75f) else rgb(0x070922,.75f)) })
             c.drawText(item.text,x,base,item.ink)
         }
         /** A number by the height of its digits, flush with its ink and not with its side bearings. Returns the inked width. */
-        private fun number(value:String,x:Float,base:Float,digits:Float,room:Float=1e4f,align:Int=LEFT,shade:Boolean=false,ends:Long?=null):Float {
-            if(ends!=null) return text("number",value,x,base,digits/digit,600,room,align=align,shade=shade,ends=ends)
-            val high=if(scenic) phoneDigit else digit;val ink=pen(digits/high,800)
+        private fun number(value:String,x:Float,base:Float,digits:Float,room:Float=1e4f,align:Int=LEFT,shade:Boolean=false,ends:Long?=null,color:Int=fg):Float {
+            if(ends!=null) return text("number",value,x,base,digits/digit,600,room,align=align,color=color,shade=shade,ends=ends)
+            val high=if(even) boldDigit else if(scenic) phoneDigit else digit;val ink=pen(digits/high,800,color)
             if(fonts!=null && !scenic) ink.textScaleX=1.05f
             val m=ink.measureText(value)
             if(m>room) ink.textSize*=room/m
             val size=ink.textSize
             val b=Rect();ink.textSize=size*8;ink.getTextBounds(value,0,value.length,b);ink.textSize=size
             val left=if(align==RIGHT) x-b.right/8f else if(align==MIDDLE) x-(b.left+b.right)/16f else x-b.left/8f
+            val inkLeft=left+b.left/8f;val inkRight=left+b.right/8f
             // A shadow under a gradient takes the colours of the gradient and makes the digits look swollen.
-            dye?.let { ink.shader=it } ?: run { if((shade || scenic) && !day) ink.setShadowLayer(4f,0f,1f,shadow) }
-            put(WidgetRenderer.PosterText("number",value,RectF(left,base-size*high,left+ink.measureText(value)+.1f,base),ink),left,base)
+            dye?.let { ink.shader=it } ?: run { if((shade || (scenic && !even)) && !day) ink.setShadowLayer(4f,0f,1f,shadow) }
+            put(WidgetRenderer.PosterText("number",value,RectF(inkLeft,base-size*high,inkRight+.1f,base),ink),left,base)
             return b.width()/8f
         }
         /** Even lines without a lone last word, and the least chance of a cut. */
@@ -540,7 +704,7 @@ object WidgetScenes {
             lines.forEachIndexed { i,t -> text(kind,t,x,base+i*step,size*fit,600,room,1f,align,shade=shade) }
             return base+(lines.size-1)*step
         }
-        private fun entry(e:Event):Entry {
+        private fun entry(e:Event,named:Boolean=false):Entry {
             val count=WidgetRenderer.posterCount(e,clock)
             val zone=Countdown.eventClock(e,clock);val date=Countdown.occurrence(e,clock).date
             val brief=date.format(DateTimeFormatter.ofPattern(if(Lang.english) "MMM d" else "dd/MM",Lang.locale))
@@ -555,6 +719,8 @@ object WidgetScenes {
                     if(date>LocalDate.now(zone)) listOf(tr("Ngày mai")+", "+time,tr("Mai, %s",time),time)
                     else listOf(if(count.unit.isEmpty()) time else tr("Hôm nay")+", "+time,time,time)
                 }
+                // "3 years · 12/04" leaves out the one thing that matters.
+                named && ChronoUnit.DAYS.between(LocalDate.now(zone),date)>330 -> listOf(date.format(DateTimeFormatter.ofPattern("dd/MM/yyyy",Locale.ROOT)),date.format(DateTimeFormatter.ofPattern("MM/yyyy",Locale.ROOT)))
                 else -> listOf(Countdown.shortDate(date),brief)
             }
             return Entry(e,e.title,count.value,count.unit,count.past,dates,count.ends,near(e),
@@ -567,8 +733,12 @@ object WidgetScenes {
         private var tinted=true
         private var shaded=scenic && !day
         fun draw(plan:WidgetRenderer.Plan) {
-            val cells=plan.slots.map { it to entry(it.event) }
+            val cells=plan.slots.map { it to entry(it.event,plan.sceneLayout!=null) };even=plan.sceneLayout!=null
             fonts=WidgetIcons.fonts(context);if(fonts!=null) digit=.7273f
+            if(scenic && plan.sceneLayout!=null) {
+                drawSceneLayout(plan,cells)
+                return
+            }
             if(!scenic) card(cells) else {
                 val held=c;c=null;dry=true;words(cells);c=held;dry=false
                 val taken=items.map { RectF(it.box) };items.clear()
@@ -821,7 +991,7 @@ object WidgetScenes {
         private fun card(cells:List<Pair<WidgetRenderer.Slot,Entry>>,alone:Boolean=cells.size==1) {
             round=min(26f,h*.27f)
             val event=cells[0].second.event;val (start,end)=WidgetRenderer.colors(event)
-            val photo=if(alone && event.photoEnabled && event.photoAsBackground) PhotoStorage.bitmap(context,event.photo) else null
+            val photo=if(alone && event.photoEnabled && event.photoAsBackground && event.photoFile.isNotBlank()) PhotoStorage.bitmap(context,event.photoFile) else null
             val light=!alone && context!=null && EventStore(context).legacyLight(context)
             paper=if(light) Color.WHITE else DARK_CARD
             fg=if(alone && photo==null) WidgetRenderer.eventInk(event,start,end) else if(light) DARK_CARD else Color.WHITE
@@ -905,7 +1075,7 @@ object WidgetScenes {
                 DawnArt.drawFourPointStar(c,x,y,size*.56f,star);return
             }
             val own=WidgetIcons.glyph(e.event.iconText)?.takeIf { fonts!=null };val sign=own ?: e.event.iconText.ifBlank { return }
-            val ink=if(own!=null) pen(100f,500) else TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize=100f }
+            val ink=if(own!=null) pen(100f,500).apply { typeface=fonts!![1] } else TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize=100f }
             val b=Rect();ink.getTextBounds(sign,0,sign.length,b)
             val scale=size/max(b.width()/1.12f,b.height().toFloat()).coerceAtLeast(1f)
             ink.textSize*=scale
@@ -1140,6 +1310,764 @@ object WidgetScenes {
                 if(date!=null) text("title",e.title.trim(),x,top,size,600,room,(LEAST/size).coerceIn(.86f,1f)) // as far as wrap() counted on
                 else lines("title",names,x,if(long) top+size*.03f else middle+size*.36f,size,room,size*1.21f)
                 date?.let { stamp(e,it,x,foot,small,room,soft) }
+            }
+        }
+
+        // ---- Q-255..Q-263: 20-size 4-layout Timeline scene widget renderer (Dải, Vuông, Ngang, Đứng) using SceneArt ----
+        private fun drawSceneLayout(plan:WidgetRenderer.Plan,cells:List<Pair<WidgetRenderer.Slot,Entry>>) {
+            val hero=cells[0].second;val frame=frame(plan.sceneLayout!!,w,h,cells.size,hero.event.title);val art=frame.art
+            round=min(24f,min(w,h)*.3f)
+            neutral=!rain
+            fg=sceneFg
+            paper=sceneGround
+            soft=sceneSub
+            shaded=false
+            // Q-262: Night (#0B0B0E) and Day (#FFFFFF) stay true black and white even on busy or opposite wallpapers; glass only tints lightly.
+            body=if(!lens) 1f else if(neutral) floatArrayOf(.97f,.95f,.93f,.91f)[mark] else .4f+.6f*body
+            c?.let { canvas ->
+                val card=pill(0f,0f,w,h,round)
+                canvas.save();if(!lens) canvas.clipPath(card);canvas.drawColor(sceneGround);canvas.restore()
+                if(lens) image?.let { canvas.slab(IntArray(it.width*it.height).also { px -> it.getPixels(px,0,it.width,0,0,it.width,it.height) }) }
+                if(!art.isEmpty) { canvas.save();canvas.clipPath(card);scenePicture(canvas,frame,hero,cells);canvas.restore() }
+                // A white widget on a white wallpaper keeps its shape by this line.
+                canvas.drawPath(pill(.5f,.5f,w-1f,h-1f,round-.5f),pen(if(day) rgb(0x111114,.18f) else rgb(0xffffff,.16f),1f))
+                var at=w-13f
+                if(progress==ProgressStyle.CONSTELLATION && !art.isEmpty && !frame.side) {
+                    val r=if(h<90f) 7f else 9f;val x=at-r;val y=13f+r
+                    canvas.drawCircle(x,y,r+4f,ink(rgb(if(neutral) 0x0b0b0e else 0x0f152b,.42f)));canvas.drawCircle(x,y,r,pen(rgb(0xffffff,.34f),1.6f))
+                    canvas.drawArc(RectF(x-r,y-r,x+r,y+r),-90f,360f*max(.04f,hero.near),false,pen(rgb(0xffffff),2f));at-=2*r+10f
+                }
+                val plotEvents=plan.timelineEvents.ifEmpty { cells.map { it.second.event } }
+                val allEvents=(cells.map { it.second.event }+plotEvents).distinctBy { it.id to it.title }
+                val accentByKey=allEvents.zip(sceneAccents(allEvents,day,sceneGround)).toMap()
+                val slotAccents=cells.map { accentByKey[it.second.event] ?: sceneAccents(listOf(it.second.event),day,sceneGround).first() }
+                val plotAccents=plotEvents.map { accentByKey[it] ?: sceneAccents(listOf(it),day,sceneGround).first() }
+                sceneContent(frame,cells,slotAccents,plotEvents,plotAccents,plan.style==WidgetStyle.MINIMAL)
+                if(h>=90f && hero.event.icon.isNotBlank()) {
+                    val iconX=(if(frame.side) art.right-26f else at)-8f
+                    val iconY=21f
+                    // Skip the hero corner icon wherever its padded box would touch a list row or drawn text (e.g. 4x2/5x2 side list).
+                    val iconBox=RectF(iconX-12f,iconY-12f,iconX+12f,iconY+12f)
+                    if(frame.rows.none { RectF.intersects(iconBox,it) } && items.none { RectF.intersects(iconBox,it.box) }) {
+                        icon(hero,iconX,iconY,16f,sceneGround,quiet=true)
+                    }
+                }
+                return
+            }
+            val plotEvents=plan.timelineEvents.ifEmpty { cells.map { it.second.event } }
+            val allEvents=(cells.map { it.second.event }+plotEvents).distinctBy { it.id to it.title }
+            val accentByKey=allEvents.zip(sceneAccents(allEvents,day,sceneGround)).toMap()
+            val slotAccents=cells.map { accentByKey[it.second.event] ?: sceneAccents(listOf(it.second.event),day,sceneGround).first() }
+            val plotAccents=plotEvents.map { accentByKey[it] ?: sceneAccents(listOf(it),day,sceneGround).first() }
+            sceneContent(frame,cells,slotAccents,plotEvents,plotAccents,plan.style==WidgetStyle.MINIMAL)
+        }
+
+        /** The picture of the day, dissolving towards the words. */
+        private fun scenePicture(canvas:Canvas,frame:Frame,hero:Entry,cells:List<Pair<WidgetRenderer.Slot,Entry>>) {
+            // Q-263 R1 #4: For side-split layouts (4x2, 5x2, 4x1, 5x1), art enters cleanly from the real right edge and fades
+            // leftward only (matching 2x2/3x3/4x4, avoiding the double-fade center smudge) at calibrated opacity (>=4.5:1 contrast).
+            val art=if(frame.side) RectF(w*.42f,0f,w,h) else frame.art
+            val all=RectF(art).apply { inset(-2f,-2f) };val layer=canvas.saveLayer(all,null)
+            canvas.save();canvas.clipRect(art)
+            if(!SceneArt.drawWidgetScene(context,canvas,SceneArt.pictured(hero.event),day,art,.5f,1f,0f,k)) {
+                val whole=h;h=art.bottom
+                canvas.place(pick(art.width(),art.height(),cells.size),art.left+art.width()*.72f,art.top+art.height()*.35f,art.top+art.height()*.76f,hero) {}
+                h=whole
+            }
+            if(rain) { canvas.drawRect(art,ink(rgb(0x202d4e,.30f)));canvas.showers(hero) }
+            canvas.tet(art,emptyList(),emptyList(),cells.map { it.second.event }) // Q-231
+            canvas.restore()
+            // Past its own edge, or a hairline of the picture stays where it should have dissolved.
+            fun fade(x0:Float,y0:Float,x1:Float,y1:Float,vararg stops:Pair<Float,Float>)=canvas.drawRect(all,ink(LinearGradient(x0,y0,x1,y1,
+                IntArray(stops.size) { Color.argb((stops[it].second*255).roundToInt(),0,0,0) },FloatArray(stops.size) { stops[it].first },Shader.TileMode.CLAMP)).apply { xfermode=PorterDuffXfermode(PorterDuff.Mode.DST_IN) })
+            if(!frame.side) {
+                fade(art.left+1f,0f,art.right,0f,0f to 0f,.24f to .14f,.52f to .68f,.78f to 1f,1f to 1f)
+                if(frame.foot) fade(0f,art.top,0f,art.bottom-1f,0f to 1f,.54f to 1f,1f to 0f)
+            } else {
+                val edgeA=if(day) .20f else if(rain) .22f else .26f
+                fade(art.left+1f,0f,art.right,0f,0f to 0f,.32f to edgeA*.45f,.72f to edgeA*.88f,1f to edgeA)
+                fade(0f,art.top,0f,art.bottom,0f to 1f,.72f to .86f,1f to .55f)
+            }
+            canvas.restoreToCount(layer)
+        }
+
+        /** Wraps [value] into up to [maxLines] lines at [size] (shrinking at most down to [MIN_SCENE_TEXT]) so nothing overflows [room]. */
+        private fun sceneWrap(value:String,size:Float,room:Float,maxLines:Int):Pair<List<String>,Float> {
+            val clean=value.trim().replace(Regex("\\s+")," ")
+            if(clean.isEmpty() || room<=1f) return listOf(clean) to max(MIN_SCENE_TEXT,size)
+            val floor=MIN_SCENE_TEXT
+            var s=max(floor,size)
+            fun fitOne(t:String,sz:Float)=wide(t,sz,600)<=room+.5f
+            if(fitOne(clean,s)) return listOf(clean) to s
+            if(maxLines<=1) {
+                if(s>floor) {
+                    val shrunk=max(floor,s*(room/wide(clean,s,600).coerceAtLeast(1f)))
+                    if(fitOne(clean,shrunk)) return listOf(clean) to shrunk
+                    s=shrunk
+                }
+                return listOf(clean) to s
+            }
+            fun splitTwo(sz:Float):List<String> {
+                val ink=pen(sz,600)
+                val gaps=clean.indices.filter { it>0 && clean[it]==' ' }
+                if(gaps.isEmpty()) return listOf(clean)
+                val greedy=gaps.lastOrNull { ink.measureText(clean.substring(0,it))<=room+.5f }
+                if(greedy!=null && ink.measureText(clean.substring(greedy+1))<=room+.5f)
+                    return listOf(clean.substring(0,greedy),clean.substring(greedy+1))
+                val even=gaps.minBy { max(ink.measureText(clean.substring(0,it)),ink.measureText(clean.substring(it+1))) }
+                if(max(ink.measureText(clean.substring(0,even)),ink.measureText(clean.substring(even+1)))<=room+.5f)
+                    return listOf(clean.substring(0,even),clean.substring(even+1))
+                return listOf(clean.substring(0,greedy ?: gaps.first()),clean.substring((greedy ?: gaps.first())+1))
+            }
+            var lines=splitTwo(s)
+            while(s>floor && lines.any { !fitOne(it,s) }) {
+                s=max(floor,s-.5f)
+                lines=splitTwo(s)
+            }
+            return lines to s
+        }
+
+        private fun scenePutTitle(lines:List<String>,x:Float,firstBase:Float,size:Float,room:Float,step:Float) {
+            val s=max(MIN_SCENE_TEXT,size)
+            lines.forEachIndexed { i,line ->
+                text("title",line,x,firstBase+i*step,s,600,room,least=1f)
+            }
+        }
+
+        /** The quiet line under the name: until when, with the weather, and before it whatever does not stand beside the number. */
+        private fun sceneSubtitle(e:Entry,x:Float,base:Float,room:Float,size:Float,rest:String) {
+            fun fits(value:String)=wide(value,size,500)<=room+.5f
+            if(e.ends!=null) { text("date",e.dates[0],x,base,size,500,room,least=.86f,color=sceneSub,ends=e.ends);return }
+            val dates=if(!e.event.showDate) emptyList() else if(e.past) listOf(Countdown.occurrence(e.event,clock).date.format(DateTimeFormatter.ofPattern("d/M/yy",Locale.ROOT))) else e.dates
+            val lead=listOf(rest,if(e.past && !e.word) tr("đã qua") else "").filter { it.isNotEmpty() }.joinToString(" ");val dot=" · "
+            val both=if(lead.isEmpty()) null else dates.firstOrNull { fits(lead+dot+it) }
+            when {
+                both!=null -> { val m=text("unit",lead,x,base,size,500,room,least=1f,color=sceneSub);c?.drawText(dot,x+m,base,pen(size,500,sceneSub));val at=m+wide(dot,size,500);sceneStamp(e,both,x+at,base,size,room-at,sceneSub) }
+                e.past && !e.word -> text("unit",tr("đã qua"),x,base,size,500,room,least=1f,color=sceneSub)
+                dates.any(::fits) -> sceneStamp(e,dates.first(::fits),x,base,size,room,sceneSub)
+                rest.isNotEmpty() && fits(rest) -> text("unit",rest,x,base,size,500,room,least=1f,color=sceneSub)
+            }
+        }
+
+        private fun sceneStamp(e:Entry,date:String,x:Float,base:Float,size:Float,room:Float,color:Int) {
+            val m=text("date",date,x,base,size,500,room,least=1f,color=color,ends=e.ends)
+            val sky=e.chip?.takeIf { e.ends==null } ?: return
+            val words=listOf("${sky.rain}% ${sky.max}°","${sky.max}°").drop(if(sky.rain<20) 1 else 0).firstOrNull { m+11+size+wide(it,size,500)<=room } ?: return
+            c?.let { Weather.draw(it,sky.sky,x+m+7,base-size*.86f,size,pen(size,500,color)) }
+            text("weather",words,x+m+10+size,base,size,500,color=color,marker=sky.sky.ordinal)
+        }
+
+        /** Draws a single scene number bounded strictly inside [room] × [maxH], returning its inked width. */
+        private fun sceneNumber(e:Entry,x:Float,base:Float,targetTextSize:Float,room:Float,maxH:Float,align:Int=LEFT,color:Int=fg):Float {
+            if(e.word) {
+                val s=min(targetTextSize*.52f,maxH*.95f).coerceIn(MIN_SCENE_TEXT,36f)
+                val fit=min(s,s*(room/wide(e.count,s,600).coerceAtLeast(1f))).coerceAtLeast(MIN_SCENE_TEXT)
+                val cut=e.count.lastIndexOf(' ');val step=MIN_SCENE_TEXT*1.25f
+                if(cut>0 && wide(e.count,MIN_SCENE_TEXT,600)>room+.5f && MIN_SCENE_TEXT*.75f+step<=maxH) {
+                    val lines=listOf(e.count.take(cut),e.count.drop(cut+1))
+                    val last=if(align==RIGHT) base-(s-MIN_SCENE_TEXT)*.375f+step/2f else base
+                    return lines.withIndex().maxOf { (i,line) -> text("number",line,x,last-(1-i)*step,MIN_SCENE_TEXT,600,room,least=1f,align=align,color=color) }
+                }
+                return text("number",e.count,x,base,fit,600,room,least=1f,align=align,color=color)
+            }
+            val dig=if(even) boldDigit else phoneDigit
+            val capByH=maxH/dig
+            var sz=min(targetTextSize,capByH).coerceAtLeast(18f)
+            val ink=pen(sz,800,color)
+            val m=ink.measureText(e.count)
+            if(m>room && m>0f) sz=max(18f,sz*(room/m))
+            val digits=sz*dig
+            return number(e.count,x,base,digits,room,align=align,shade=false,color=color)
+        }
+
+        /** Optical gap from a number's inked right edge to its unit: uniform rendered ink gap across all digits including '1'. */
+        private fun unitGap(count:String,compact:Boolean)=
+            (if(compact) 5f else 8.5f)+if(count.endsWith('1')) .5f else 0f
+
+        /** Inked width of [value] at digit size [sz], matching [number]. */
+        private fun numberInkWidth(value:String,sz:Float):Float {
+            val ink=pen(sz,800);val b=Rect();ink.textSize=sz*8;ink.getTextBounds(value,0,value.length,b)
+            return (b.width()/8f).coerceAtLeast(1f)
+        }
+
+        /** Signed days from today to [e]'s active occurrence (0 during a multi-day event's live window such as Ngày cuối). */
+        private fun signedDays(e:Event):Long {
+            if(Countdown.under(e,clock)!=null) return 0L
+            val zone=Countdown.eventClock(e,clock)
+            return ChronoUnit.DAYS.between(LocalDate.now(zone),Countdown.occurrence(e,clock).date)
+        }
+
+        /** Full non-abbreviated Vietnamese/English horizon label (never "2 th"). */
+        private fun timelineSpanLabel(days:Long):String = when {
+            days<=0L -> tr("Hôm nay")
+            days<42L -> "$days ${Lang.unit(CountUnit.DAYS,days)}"
+            days<60L -> max(1L,(days+3L)/7L).let { "$it ${Lang.unit(CountUnit.WEEKS,it)}" }
+            days<330L -> max(1L,(days+15L)/30L).let { "$it ${Lang.unit(CountUnit.MONTHS,it)}" }
+            else -> max(1L,(days+182L)/365L).let { "$it ${Lang.unit(CountUnit.YEARS,it)}" }
+        }
+
+        /**
+         * Q-263: unified thin horizontal timeline axis from Today outward.
+         * Handles 1 event, past events, Today/Last day, same-day pairs, and multi-year spans without dot overlap or label collision.
+         */
+        private fun drawTimelineAxis(
+            plotEvents:List<Event>,plotAccents:List<Int>,heroEntry:Entry,
+            railLeft:Float,railRight:Float,railY:Float,showLabels:Boolean,compact:Boolean
+        ):Float {
+            val railW=(railRight-railLeft).coerceAtLeast(24f)
+            val heroR=if(compact) 3.8f else 4.8f
+            val dotR=if(compact) 2.6f else 3.3f
+            val padL=heroR+1.5f;val padR=heroR+1.5f
+            val usable=(railW-padL-padR).coerceAtLeast(14f)
+            val trackColor=if(day) rgb(0x111114,.16f) else rgb(0xffffff,.20f)
+            val maxDots=max(2,((usable+3f)/(dotR*2f+4.5f)).toInt()).coerceAtMost(6)
+            val evs=plotEvents.take(maxDots);val accs=plotAccents.take(evs.size)
+            val heroAccent=accs.firstOrNull() ?: sceneFg
+
+            val dots:List<TimelineDot>
+            var leftLbl:String?=null;var midLbl:Pair<String,Float>?=null;var rightLbl:String?=null
+            val activeLeft:Float;val activeRight:Float;val pastOnly:Boolean
+
+            if(evs.size<=1) {
+                val d=evs.firstOrNull()?.let(::signedDays) ?: 0L
+                when {
+                    d<0L -> {
+                        val xd=railLeft+padL+usable*.24f
+                        dots=listOf(TimelineDot(xd,railY,heroR,heroAccent,true,d))
+                        leftLbl=tr("%s ngày trước",abs(d));rightLbl=tr("Hôm nay")
+                        activeLeft=xd;activeRight=railRight-padR;pastOnly=true
+                    }
+                    d==0L -> {
+                        val xd=railLeft+padL
+                        dots=listOf(TimelineDot(xd,railY,heroR,heroAccent,true,0L))
+                        leftLbl=heroEntry.count;rightLbl=null
+                        activeLeft=xd;activeRight=xd;pastOnly=false
+                    }
+                    else -> {
+                        val xd=railLeft+padL+usable*.80f
+                        dots=listOf(TimelineDot(xd,railY,heroR,heroAccent,true,d))
+                        leftLbl=tr("Hôm nay");rightLbl=timelineSpanLabel(d)
+                        activeLeft=railLeft+padL;activeRight=xd;pastOnly=false
+                    }
+                }
+            } else {
+                data class PlotItem(val orig:Int,val days:Long,val color:Int,val r:Float)
+                val sorted=evs.indices.map { i -> PlotItem(i,signedDays(evs[i]),accs[i],if(i==0) heroR else dotR) }
+                    .sortedWith(compareBy<PlotItem> { it.days }.thenBy { it.orig })
+                val minD=sorted.first().days;val maxD=sorted.last().days.coerceAtLeast(1L)
+                val hasPast=minD<0L
+                val todayX=if(hasPast) railLeft+padL+usable*.28f else railLeft+padL
+                val maxPast=max(1L,abs(minD))
+                val xs=FloatArray(sorted.size) { i ->
+                    val d=sorted[i].days
+                    when {
+                        hasPast && d<0L -> todayX-(todayX-(railLeft+padL))*(.25f+.70f*(abs(d).toFloat()/maxPast).pow(.45f))
+                        hasPast && d==0L -> todayX
+                        hasPast -> todayX+(railRight-padR-todayX)*(.14f+.84f*(d.toFloat()/maxD).pow(.42f))
+                        d<=0L -> railLeft+padL
+                        else -> railLeft+padL+usable*(.12f+.86f*(d.toFloat()/maxD).pow(.42f))
+                    }
+                }
+                fun minSep(i:Int):Float {
+                    val same=sorted[i].days==sorted[i+1].days
+                    val pad=if(same) (if(compact) 2f else 2.6f) else (if(compact) 3.4f else 4.5f)
+                    return sorted[i].r+sorted[i+1].r+pad
+                }
+                // Deterministic monotonic relaxation guarantees zero dot overlap while preserving strict day order.
+                repeat(20) {
+                    var moved=false
+                    for(i in 0 until xs.lastIndex) {
+                        val sep=minSep(i);val gap=xs[i+1]-xs[i]
+                        if(gap<sep) { val push=(sep-gap)/2f;xs[i]-=push;xs[i+1]+=push;moved=true }
+                    }
+                    if(xs[0]<railLeft+padL) {
+                        xs[0]=railLeft+padL
+                        for(i in 0 until xs.lastIndex) { val sep=minSep(i);if(xs[i+1]<xs[i]+sep) xs[i+1]=xs[i]+sep }
+                    }
+                    if(xs[xs.lastIndex]>railRight-padR) {
+                        xs[xs.lastIndex]=railRight-padR
+                        for(i in xs.lastIndex-1 downTo 0) { val sep=minSep(i);if(xs[i]>xs[i+1]-sep) xs[i]=xs[i+1]-sep }
+                    }
+                    if(!moved) return@repeat
+                }
+                dots=sorted.indices.map { i -> TimelineDot(xs[i],railY,sorted[i].r,sorted[i].color,sorted[i].orig==0,sorted[i].days) }
+                val heroX=dots.first { it.hero }.x
+                activeLeft=min(todayX,heroX);activeRight=max(todayX,heroX)
+                pastOnly=sorted.all { it.days<0L }
+                leftLbl=if(hasPast) tr("Đã qua") else tr("Hôm nay")
+                rightLbl=if(pastOnly) tr("Hôm nay") else timelineSpanLabel(maxD)
+                if(!hasPast && railW>=200f && maxD>=180L) {
+                    val midDays=when { maxD<400L -> 60L;maxD<1500L -> 180L;else -> 365L }
+                    val midX=railLeft+padL+usable*(.12f+.86f*(midDays.toFloat()/maxD).pow(.42f))
+                    val mText=timelineSpanLabel(midDays)
+                    val lW=wide(leftLbl,MIN_SCENE_TEXT,500);val rW=wide(rightLbl,MIN_SCENE_TEXT,500);val mW=wide(mText,MIN_SCENE_TEXT,500)
+                    if(midX-mW/2f>=railLeft+lW+10f && midX+mW/2f<=railRight-rW-10f) midLbl=mText to midX
+                }
+            }
+
+            // Draw rail + active accent segment + dots onto Canvas
+            c?.let { canvas ->
+                canvas.drawRoundRect(RectF(railLeft+1f,railY-1f,railRight-1f,railY+1f),1f,1f,ink(trackColor))
+                if(activeRight>activeLeft+0.5f) {
+                    val activeColor=if(pastOnly) rgb(heroAccent,.55f) else heroAccent
+                    canvas.drawRoundRect(RectF(activeLeft,railY-1f,activeRight,railY+1f),1f,1f,ink(activeColor))
+                }
+                if(evs.size==1 && (evs.firstOrNull()?.let(::signedDays) ?: 0L)>0L) {
+                    canvas.drawCircle(railLeft+padL,railY,2.2f,ink(sceneSub))
+                }
+                for(dot in dots) {
+                    if(dot.hero) {
+                        canvas.drawCircle(dot.x,dot.y,dot.r+2.8f,ink(rgb(dot.color,.26f)))
+                        canvas.drawCircle(dot.x,dot.y,dot.r+1.3f,ink(sceneGround))
+                        canvas.drawCircle(dot.x,dot.y,dot.r,ink(dot.color))
+                    } else {
+                        canvas.drawCircle(dot.x,dot.y,dot.r+1.1f,ink(sceneGround))
+                        canvas.drawCircle(dot.x,dot.y,dot.r,ink(dot.color))
+                    }
+                }
+            }
+
+            var labelBase:Float?=null
+            var axisBottom=railY+heroR+2f
+            if(showLabels && leftLbl!=null) {
+                val sz=MIN_SCENE_TEXT
+                val inkM=pen(sz,500,sceneSub)
+                // Strict >= 4.5 dp clearance below lowest dot halo edge so labels NEVER touch dots!
+                val topY=railY+heroR+4.8f
+                val base=topY-inkM.ascent()
+                if(base+inkM.descent()<=h-4f) {
+                    val lW=wide(leftLbl,sz,500)
+                    if(rightLbl==null) {
+                        if(lW<=railW) {
+                            text("axis",leftLbl,railLeft,base,sz,500,railW,least=1f,color=sceneSub)
+                            labelBase=base;axisBottom=base+inkM.descent()
+                        }
+                    } else {
+                        val rW=wide(rightLbl,sz,500)
+                        if(lW+rW+8f<=railW) {
+                            text("axis",leftLbl,railLeft,base,sz,500,railW-rW-6f,least=1f,color=sceneSub)
+                            midLbl?.let { (mt,mx) ->
+                                val mW=wide(mt,sz,500)
+                                if(mx-mW/2f>=railLeft+lW+8f && mx+mW/2f<=railRight-rW-8f)
+                                    text("axis",mt,mx,base,sz,500,mW+1f,least=1f,align=MIDDLE,color=sceneSub)
+                            }
+                            text("axis",rightLbl,railRight,base,sz,500,rW+1f,least=1f,align=RIGHT,color=sceneSub)
+                            labelBase=base;axisBottom=base+inkM.descent()
+                        } else if(rW<=railW) {
+                            text("axis",rightLbl,railRight,base,sz,500,railW,least=1f,align=RIGHT,color=sceneSub)
+                            labelBase=base;axisBottom=base+inkM.descent()
+                        }
+                    }
+                }
+            }
+            lastAxis=TimelineAxis(dots,railLeft,railRight,railY,activeLeft,activeRight,
+                if(labelBase!=null) leftLbl else null,if(labelBase!=null) midLbl else null,if(labelBase!=null) rightLbl else null,labelBase,pastOnly)
+            return axisBottom
+        }
+
+        /**
+         * Q-263: Hero block (bold number in solid neutral fg + accented unit, or accented word; title 1-2 lines; date on one left margin).
+         * Returns the bottom Y of the last drawn hero element so the timeline axis stays cleanly separated below it.
+         */
+        private fun sceneHead(e:Entry,accent:Int,x:Float,top:Float,room:Float,bottom:Float,most:Float,apart:Boolean):Float {
+            val title=e.title.trim();val dated=e.event.showDate || e.past || e.ends!=null;val low=most<36f;val high=(bottom-top).coerceAtLeast(36f)
+            val dig=boldDigit
+            var size=fs(if(low) 13f else 15f).coerceAtMost(if(low) 14f else 17.5f)
+            var sub=fs(13f).coerceAtMost(if(low) 13f else 14f)
+            var f=most;var gap=if(low) 4f else 7f;var lines=if(low) 1 else 2
+            fun wordSize(sz:Float):Float { val cap=sz*(if(low) .52f else .48f);return min(cap,cap*(room-4f)/wide(e.count,cap,600).coerceAtLeast(1f)).coerceIn(MIN_SCENE_TEXT,24f) }
+            fun headTall(sz:Float)=if(e.word) wordSize(sz)*.95f else sz*dig
+            fun need()=headTall(f)+gap+lines*size*1.16f+(if(dated) sub*1.18f else 0f)
+            if(lines==2 && wide(title,13.5f,600)<=room) { lines=1;size=min(size,size*room/wide(title,size,600)) }
+            if(need()>high) { size=if(low) MIN_SCENE_TEXT else 14f;sub=MIN_SCENE_TEXT }
+            if(need()>high) gap=min(gap,4f)
+            if(need()>high && lines==2) size=MIN_SCENE_TEXT
+            val minKeepTwo=max(24f,size*1.85f)
+            while(need()>high && f>minKeepTwo) f-=1f
+            if(need()>high) lines=1
+            while(need()>high && f>18f) f-=1f
+            val date=dated && need()<=high+3f
+            val tall=headTall(f);var rest=e.rest
+            val numBase=top+tall
+            if(e.word) {
+                val word=wordSize(f)
+                text("number",e.count,x,numBase,word,600,room,least=.8f,color=accent)
+            } else {
+                val unit=if(low) 13f else 14.5f;val unitW=wide(e.unit,unit,600);val gapU=unitGap(e.count,low)
+                val own=numberInkWidth(e.count,f);val digits=min(tall,tall*((room-unitW-gapU).coerceAtLeast(12f))/own)
+                val inked=number(e.count,x,numBase,digits,color=sceneFg);val at=x+inked+gapU
+                text("unit",e.unit,at,numBase,unit,600,unitW+1f,least=1f,color=accent)
+                if(rest.isNotEmpty() && at-x+unitW+5f+wide(rest,MIN_SCENE_TEXT,500)<=room) { text("unit",rest,at+unitW+5f,numBase,MIN_SCENE_TEXT,500,room,least=1f,color=sceneSub);rest="" }
+            }
+            val (names,s)=sceneWrap(title,size,room,lines);val step=s*1.16f;val block=names.size*step+(if(date) sub*1.18f else 0f)
+            val first=(if(apart) max(top+tall+gap,bottom-block) else top+tall+gap)+s*.90f
+            scenePutTitle(names,x,first,s,room,step)
+            var lastBot=first+(names.size-1)*step+s*.25f
+            if(date) {
+                val dBase=first+(names.size-1)*step+s*.24f+sub*.95f
+                sceneSubtitle(e,x,dBase,room,sub,rest)
+                lastBot=dBase+sub*.24f
+            }
+            return lastBot
+        }
+
+        /** Measures exact inked ascent/descent in dp for [sample] at [size]/[weight]. */
+        private fun textInkExtent(sample:String,size:Float,weight:Int):Pair<Float,Float> {
+            val probe=pen(size,weight);probe.textSize=size*8f
+            val r=Rect();probe.getTextBounds(sample,0,sample.length,r)
+            return (-r.top/8f).coerceAtLeast(size*.65f) to (r.bottom/8f).coerceAtLeast(0f)
+        }
+
+        private fun rowDates(e:Entry):List<String> = when {
+            e.ends!=null -> listOf(e.dates[0])
+            e.past -> Countdown.occurrence(e.event,clock).date.format(DateTimeFormatter.ofPattern("d/M/yy",Locale.ROOT)).let { if(e.event.showDate) listOf(tr("%s · đã qua",it),tr("đã qua")) else listOf(tr("đã qua")) }
+            e.event.showDate -> e.dates
+            else -> emptyList()
+        }
+
+        /** Pre-check used to ensure all rows in a widget consistently show dates together or hide dates together. */
+        private fun rowDateFits(e:Entry,textW:Float,rowH:Float):Boolean {
+            val dates=rowDates(e);if(dates.isEmpty()) return false
+            val small=MIN_SCENE_TEXT
+            if(textW<142f) {
+                val taken=if(e.word) min(wide(e.count,small,600),textW) else {
+                    val gapR=unitGap(e.count,true)
+                    val inked=numberInkWidth(e.count,18f)
+                    inked+gapR+min(wide(e.unit,small,500),(textW-inked-gapR).coerceAtLeast(0f))
+                }
+                return dates.any { wide(it,small,500)<=textW-taken-6f }
+            }
+            val showRest=e.rest.isNotEmpty() && rowH>=44f && textW>=175f
+            val nSz=18f;val gapR=unitGap(e.count,true)
+            val estCountW=if(e.word) wide(e.count,small,600).coerceAtMost(textW*.42f) else numberInkWidth(e.count,nSz)+gapR+wide(e.unit,small,500)
+            val pastFullDate=e.past && !e.word && !showRest && wide(dates[0],small,500)>textW-estCountW-7f && wide(dates[0],small,500)<=textW
+            val dateRoom=if(pastFullDate) textW else (textW-estCountW-7f).coerceAtLeast(36f)
+            return dates.any { wide(it,small,500)<=dateRoom }
+        }
+
+        /**
+         * Q-263: Connected vertical timeline list row with colored dot, aligned title+date column, and colored right-aligned count.
+         * Guarantees equal vertical rhythm, flush margins, >= 3 dp real ink clearance on compact rows, and consistent date visibility.
+         */
+        private fun sceneRow(e:Entry,accent:Int,railX:Float,top:Float,colRight:Float,rowH:Float,allowDate:Boolean=true) {
+            val middle=top+rowH/2f;val textX=railX+11f;val textW=(colRight-textX).coerceAtLeast(40f);val small=MIN_SCENE_TEXT
+            val dotR=3.8f
+            c?.let { canvas ->
+                canvas.drawCircle(railX,middle,dotR+1.2f,ink(sceneGround))
+                canvas.drawCircle(railX,middle,dotR,ink(accent))
+            }
+            val dates=if(allowDate) rowDates(e) else emptyList()
+            // Compact column (e.g. 4x2 right half @ 640dpi, 2x4, 4x1, 5x1): title on top, colored count + optional short date below.
+            if(textW<142f) {
+                val tSize=min(fs(13f),13.5f)
+                val (tAsc,tDesc)=textInkExtent("Tết Dương lịch ợgy",tSize,600)
+                val numInkH=if(e.word) textInkExtent(e.count,small,600).first else 18f*boldDigit
+                val delta=tDesc+3.5f+numInkH
+                val titleBase=middle-(delta-tAsc+2.2f)/2f
+                val base=titleBase+delta
+                text("title",e.title.trim(),textX,titleBase,tSize,600,textW,least=MIN_SCENE_TEXT/tSize)
+                val taken=if(e.word) text("number",e.count,textX,base,small,600,textW,least=1f,color=accent) else {
+                    val gapR=unitGap(e.count,true)
+                    val inked=number(e.count,textX,base,18f*boldDigit,color=accent)
+                    inked+gapR+text("unit",e.unit,textX+inked+gapR,base,small,500,textW-inked-gapR,least=1f,color=accent)
+                }
+                if(allowDate) dates.firstOrNull { wide(it,small,500)<=textW-taken-6f }?.let {
+                    text("date",it,colRight,base,small,500,textW-taken-6f+.5f,least=1f,align=RIGHT,color=sceneSub,ends=e.ends)
+                }
+                return
+            }
+            // Standard/Wide column (3x3, 4x4, 3x5, 4x2@480): left aligned title/date, right aligned colored count + unit!
+            val showRest=e.rest.isNotEmpty() && rowH>=44f && textW>=175f
+            val nSz=18f
+            val gapR=unitGap(e.count,true)
+            val estCountW=if(e.word) wide(e.count,small,600).coerceAtMost(textW*.42f) else numberInkWidth(e.count,nSz)+gapR+wide(e.unit,small,500)
+            val pastFullDate=allowDate && e.past && !e.word && !showRest && dates.isNotEmpty() && wide(dates[0],small,500)>textW-estCountW-7f && wide(dates[0],small,500)<=textW
+            val countW:Float
+            if(e.word) {
+                val wSz=small
+                val wFit=wide(e.count,wSz,600).coerceAtMost(textW*.42f)
+                countW=text("number",e.count,colRight,middle+wSz*.36f,wSz,600,wFit+1f,least=.85f,align=RIGHT,color=accent)
+            } else {
+                val uW=wide(e.unit,small,500)
+                val numBase=if(showRest || pastFullDate) middle-3.6f else middle+nSz*boldDigit*.42f
+                val unitX=colRight-uW
+                text("unit",e.unit,colRight,numBase,small,500,uW+1f,least=1f,align=RIGHT,color=sceneSub)
+                val inked=number(e.count,unitX-gapR,numBase,nSz*boldDigit,textW*.42f,align=RIGHT,color=accent)
+                val topW=inked+gapR+uW
+                val restW=if(showRest) text("unit",e.rest,colRight,middle+12.8f,small,500,textW*.42f,least=1f,align=RIGHT,color=sceneSub) else 0f
+                countW=max(topW,restW)
+            }
+            val room=(textW-countW-7f).coerceAtLeast(36f)
+            val dateRoom=if(pastFullDate) textW else room
+            val tSize=min(fs(13.5f),14.5f)
+            val date=if(allowDate) dates.firstOrNull { wide(it,small,500)<=dateRoom } else null
+            if(date==null) {
+                val (lines,s)=sceneWrap(e.title,tSize,room,2)
+                scenePutTitle(lines,textX,middle-lines.size*s*.58f+s*.90f,s,room,s*1.16f)
+                return
+            }
+            text("title",e.title.trim(),textX,middle-3.6f,tSize,600,room,least=MIN_SCENE_TEXT/tSize)
+            text("date",date,textX,middle+12.8f,small,500,dateRoom,least=1f,color=sceneSub,ends=e.ends)
+        }
+
+        private fun sceneContent(
+            frame:Frame,cells:List<Pair<WidgetRenderer.Slot,Entry>>,slotAccents:List<Int>,
+            plotEvents:List<Event>,plotAccents:List<Int>,minimal:Boolean=false
+        ) {
+            val e0=cells[0].second;val acc0=slotAccents[0];val head=frame.head;val x=frame.x
+            val trackColor=if(day) rgb(0x111114,.16f) else rgb(0xffffff,.20f)
+            fun drawVerticalRail(railX:Float,rows:List<RectF>) {
+                if(rows.size<=1) return
+                c?.drawRoundRect(RectF(railX-1f,rows.first().centerY(),railX+1f,rows.last().centerY()),1f,1f,ink(trackColor))
+            }
+
+            if(h<90f) {
+                // Ultra-narrow fallback (<100 dp, e.g. legacy 1x1 regression test).
+                if(w<100f) {
+                    val flat=h<68f;val p=if(flat) 4f else 8f;val room=(w-2*p).coerceAtLeast(24f)
+                    val maxLines=if(flat) 1 else 2
+                    val (tLines,tSz)=sceneWrap(e0.title,MIN_SCENE_TEXT,room,maxLines)
+                    val step=tSz*1.24f;val tBase=p+tSz*.96f
+                    if(flat) text("title",tLines[0],p,tBase,tSz,600,room,least=.88f)
+                    else scenePutTitle(tLines,p,tBase,tSz,room,step)
+                    val tBot=tBase+(tLines.size-1)*step+tSz*.30f
+                    val foot=h-p
+                    val isHourUnit=!e0.word && (e0.unit==Lang.unit(CountUnit.HOURS,2) || e0.unit==Lang.unit(CountUnit.HOURS,1))
+                    val subLabel=if(e0.past) tr("đã qua") else if(isHourUnit) e0.unit else null
+                    val subBeside=subLabel!=null && foot-tBot<34f
+                    val subBase=if(subLabel!=null && !subBeside) foot else null
+                    val numBot=(subBase?.minus(MIN_SCENE_TEXT*1.05f+2f)) ?: foot
+                    val numRoom=if(subBeside) (room-wide(subLabel!!,MIN_SCENE_TEXT,500)-4f).coerceAtLeast(24f) else room
+                    val numH=(numBot-tBot-2f).coerceAtLeast(14f)
+                    sceneNumber(e0,p,numBot,min(28f,numH/boldDigit),numRoom,numH,LEFT,color=if(e0.word) acc0 else sceneFg)
+                    if(subLabel!=null) {
+                        if(subBeside) {
+                            val nx=(items.lastOrNull()?.box?.right ?: p)+4f
+                            text("unit",subLabel,nx,numBot,MIN_SCENE_TEXT,500,(p+room-nx).coerceAtLeast(1f),least=1f,color=acc0)
+                        } else {
+                            text("unit",subLabel,p,subBase!!,MIN_SCENE_TEXT,500,room,least=1f,color=acc0)
+                        }
+                    }
+                    return
+                }
+                val haloR=3.8f+2.8f
+                fun stripCornerSafeRail(yAxis:Float):Float {
+                    val dy=(yAxis+haloR-(h-round)).coerceAtLeast(0f)
+                    val cx=if(dy>0f && round>dy) round-sqrt(round*round-dy*dy) else 0f
+                    return max(x,cx+4.5f)
+                }
+                if(w<176f) {
+                    // 2x1 (120x73 @640, 165x67 @480): balanced >=7dp top/bottom margins, drop date first then axis if tight; never text < 13.
+                    val room=w-2*x
+                    val numSz=if(h<70f) 18.5f else 20f
+                    val wordSz=if(e0.word) min(14.5f,14.5f*(room/wide(e0.count,14.5f,600).coerceAtLeast(1f))).coerceAtLeast(MIN_SCENE_TEXT) else MIN_SCENE_TEXT
+                    val numInkH=if(e0.word) textInkExtent(e0.count,wordSz,600).first else numSz*boldDigit
+                    val topRowDesc=if(e0.word) pen(wordSz,600).descent() else pen(MIN_SCENE_TEXT,600).descent()
+                    val tInk=pen(MIN_SCENE_TEXT,600)
+                    val tAscBox=-tInk.ascent()
+                    val (_,tDesc)=textInkExtent(e0.title.trim().ifEmpty { "Đà Lạt" },MIN_SCENE_TEXT,600)
+                    val dates=if(!e0.event.showDate && !e0.past && e0.ends==null) emptyList()
+                        else if(e0.past && !e0.word) listOf(tr("đã qua"))
+                        else e0.dates
+                    val shortD=dates.lastOrNull()
+                    val tW=wide(e0.title.trim(),MIN_SCENE_TEXT,600)
+                    val dW=shortD?.let { wide(it,MIN_SCENE_TEXT,500) } ?: 0f
+                    val inlineDate=shortD!=null && tW+5f+dW<=room
+                    val baseStep=topRowDesc+0.6f+tAscBox
+                    val gap2=if(h<70f) 2.6f else 3.8f
+                    val axisH=haloR*2f
+                    val blockWithAxis=numInkH+baseStep+tDesc+gap2+axisH
+                    val minMargin=7.5f
+                    if(blockWithAxis<=h-2*minMargin) {
+                        val topM=(h-blockWithAxis)/2f
+                        val numBase=topM+numInkH
+                        if(e0.word) {
+                            text("number",e0.count,x,numBase,wordSz,600,room,least=.85f,color=acc0)
+                        } else {
+                            val uSz=MIN_SCENE_TEXT;val uW=wide(e0.unit,uSz,600);val gU=unitGap(e0.count,true)
+                            val inked=number(e0.count,x,numBase,numInkH,(room-uW-gU).coerceAtLeast(14f),color=sceneFg)
+                            text("unit",e0.unit,x+inked+gU,numBase,uSz,600,uW+1f,least=1f,color=acc0)
+                        }
+                        val tBase=numBase+baseStep
+                        if(inlineDate) {
+                            text("title",e0.title.trim(),x,tBase,MIN_SCENE_TEXT,600,room-dW-5f,least=1f)
+                            text("date",shortD!!,w-x,tBase,MIN_SCENE_TEXT,500,dW+1f,least=1f,align=RIGHT,color=sceneSub,ends=e0.ends)
+                        } else {
+                            text("title",e0.title.trim(),x,tBase,MIN_SCENE_TEXT,600,room,least=1f)
+                        }
+                        val axisY=tBase+tDesc+gap2+haloR
+                        val railL=stripCornerSafeRail(axisY)
+                        drawTimelineAxis(plotEvents,plotAccents,e0,railL,w-railL,axisY,showLabels=false,compact=true)
+                    } else {
+                        // Drop date first, then axis if height cannot hold both with >=7dp margins.
+                        val blockNoAxis=numInkH+baseStep+tDesc
+                        val topM=((h-blockNoAxis)/2f).coerceAtLeast(minMargin)
+                        val numBase=topM+numInkH
+                        if(e0.word) {
+                            text("number",e0.count,x,numBase,wordSz,600,room,least=.85f,color=acc0)
+                        } else {
+                            val uSz=MIN_SCENE_TEXT;val uW=wide(e0.unit,uSz,600);val gU=unitGap(e0.count,true)
+                            val inked=number(e0.count,x,numBase,numInkH,(room-uW-gU).coerceAtLeast(14f),color=sceneFg)
+                            text("unit",e0.unit,x+inked+gU,numBase,uSz,600,uW+1f,least=1f,color=acc0)
+                        }
+                        val tBase=numBase+baseStep
+                        if(inlineDate) {
+                            text("title",e0.title.trim(),x,tBase,MIN_SCENE_TEXT,600,room-dW-5f,least=1f)
+                            text("date",shortD!!,w-x,tBase,MIN_SCENE_TEXT,500,dW+1f,least=1f,align=RIGHT,color=sceneSub,ends=e0.ends)
+                        } else {
+                            text("title",e0.title.trim(),x,tBase,MIN_SCENE_TEXT,600,room,least=1f)
+                        }
+                    }
+                    return
+                }
+                // 3x1, 4x1, 5x1: balanced >=7dp top/bottom margins, corner-safe axis, consistent row dates.
+                val headRight=head.right-(if(frame.side) 8f else x)
+                val headW=(headRight-x).coerceAtLeast(100f)
+                val tSz=min(fs(13.5f),14.5f)
+                val (tAsc,tDesc)=textInkExtent(e0.title.trim().ifEmpty { "Đà Lạt" },tSz,600)
+                val (_,dDesc)=textInkExtent("06/01 đã qua",MIN_SCENE_TEXT,500)
+                val hasDate=e0.event.showDate || e0.past || e0.ends!=null
+                val minLineStep=pen(tSz,600).descent()-pen(MIN_SCENE_TEXT,500).ascent()+0.4f
+                val titleToDate=max(if(h<70f) 15.6f else 16.2f,minLineStep)
+                val topBlockH=if(hasDate) tAsc+titleToDate+dDesc else tAsc+tDesc
+                val gapToAxis=if(h<70f) 2.8f else 4.6f
+                val totalH=topBlockH+gapToAxis+haloR*2f
+                val topM=((h-totalH)/2f).coerceAtLeast(7.5f)
+                val titleBase=topM+tAsc
+                val dateBase=titleBase+titleToDate
+                val midTop=topM+topBlockH/2f
+                val stripAxisY=(topM+topBlockH+gapToAxis+haloR).coerceAtMost(h-7.5f-haloR)
+                val numBlockW:Float
+                if(e0.word) {
+                    val oneSz=min(15.5f,15.5f*((headW*.42f)/wide(e0.count,15.5f,600).coerceAtLeast(1f))).coerceAtLeast(MIN_SCENE_TEXT)
+                    val oneW=wide(e0.count,oneSz,600)
+                    val cut=e0.count.lastIndexOf(' ')
+                    val needRoomForTitle=wide(e0.title.trim(),MIN_SCENE_TEXT,600)
+                    if(cut>0 && headW-oneW-8f<needRoomForTitle) {
+                        val l1=e0.count.take(cut);val l2=e0.count.drop(cut+1)
+                        val maxW=max(wide(l1,MIN_SCENE_TEXT,600),wide(l2,MIN_SCENE_TEXT,600))
+                        text("number",l1,x,titleBase,MIN_SCENE_TEXT,600,maxW+1f,least=1f,color=acc0)
+                        text("number",l2,x,dateBase,MIN_SCENE_TEXT,600,maxW+1f,least=1f,color=acc0)
+                        numBlockW=maxW
+                    } else {
+                        numBlockW=text("number",e0.count,x,midTop+oneSz*.36f,oneSz,600,headW*.44f,least=MIN_SCENE_TEXT/oneSz,color=acc0)
+                    }
+                } else {
+                    val nSz=min(28f,(topBlockH-2f)/boldDigit).coerceAtLeast(20f)
+                    val digH=nSz*boldDigit
+                    val uSz=MIN_SCENE_TEXT;val uW=wide(e0.unit,uSz,600);val gU=unitGap(e0.count,true)
+                    val maxNumW=(headW*.46f-uW-gU).coerceAtLeast(18f)
+                    val numBase=midTop+digH/2f
+                    val inked=number(e0.count,x,numBase,digH,maxNumW,color=sceneFg)
+                    text("unit",e0.unit,x+inked+gU,numBase,uSz,600,uW+1f,least=1f,color=acc0)
+                    numBlockW=inked+gU+uW
+                }
+                val colGap=if(headW-numBlockW-10f<wide(e0.title.trim(),MIN_SCENE_TEXT,600)) 7f else 10f
+                val rightX=x+numBlockW+colGap
+                val rightRoom=(headRight-rightX).coerceAtLeast(40f)
+                if(hasDate) {
+                    text("title",e0.title.trim(),rightX,titleBase,tSz,600,rightRoom,least=MIN_SCENE_TEXT/tSz)
+                    sceneSubtitle(e0,rightX,dateBase,rightRoom,MIN_SCENE_TEXT,e0.rest)
+                } else {
+                    text("title",e0.title.trim(),rightX,midTop+tSz*.36f,tSz,600,rightRoom,least=MIN_SCENE_TEXT/tSz)
+                }
+                val lowestText=items.maxOfOrNull { it.box.bottom } ?: dateBase
+                if(stripAxisY-haloR>=lowestText+1.0f || stripAxisY-3.8f>=dateBase+dDesc+1.5f) {
+                    val railL=stripCornerSafeRail(stripAxisY)
+                    val railR=if(frame.side) headRight else min(headRight,w-railL)
+                    drawTimelineAxis(plotEvents,plotAccents,e0,railL,railR,stripAxisY,showLabels=false,compact=true)
+                }
+                if(frame.rows.isNotEmpty()) {
+                    val allRowsDate=frame.rows.indices.all { i ->
+                        val s=frame.rows[i]
+                        val colR=if(i<frame.rows.lastIndex) s.right-6f else w-x
+                        rowDateFits(cells[i+1].second,(colR-(s.left+8f+11f)).coerceAtLeast(40f),42f)
+                    }
+                    frame.rows.forEachIndexed { i,s ->
+                        val rx=s.left+8f
+                        val colR=if(i<frame.rows.lastIndex) s.right-6f else w-x
+                        sceneRow(cells[i+1].second,slotAccents[i+1],rx,h/2f-21f,colR,42f,allowDate=allRowsDate)
+                    }
+                }
+                return
+            }
+
+            // SQUARE (2x2, 3x2), WIDE (4x2, 5x2), TALL (2x3..5x5)
+            val y=if(h<150f) 11f else 12f
+            when {
+                // Single-event SQUARE (2x2, 3x2) or single-event WIDE (4x2 with 1 event): Hero + unified thin timeline axis at bottom!
+                frame.rows.isEmpty() && h<180f -> {
+                    val showLabels=!minimal && w>=170f && h>=118f
+                    val axisBand=if(showLabels) 33f else 14f
+                    val room=w-2*x
+                    val heroMaxBot=h-x-axisBand-4f
+                    val heroBot=sceneHead(e0,acc0,x,y,room,heroMaxBot,if(w<176f) 40f else min(h*.36f,48f),false)
+                    val availForAxis=h-6f-heroBot
+                    val canLabel=showLabels && availForAxis>=31f
+                    val railY=if(canLabel) h-31.5f else h-11f
+                    drawTimelineAxis(plotEvents,plotAccents,e0,x,w-x,max(railY,heroBot+8f),showLabels=canLabel,compact=!canLabel)
+                }
+                // Single-event TALL (e.g., 3x3 or 4x4 with only 1 event): Hero + full-label single-event timeline axis at bottom!
+                frame.rows.isEmpty() -> {
+                    val showLabels=!minimal && w>=165f
+                    val axisBand=if(showLabels) 32f else 16f
+                    val room=w-2*x
+                    val heroTop=max(y,h-x-axisBand-108f)
+                    val heroBot=sceneHead(e0,acc0,x,heroTop,room,h-x-axisBand-6f,if(w>=240f) 52f else 44f,false)
+                    val railY=if(showLabels) h-30f else h-13f
+                    drawTimelineAxis(plotEvents,plotAccents,e0,x,w-x,max(railY,heroBot+9f),showLabels=showLabels,compact=!showLabels)
+                }
+                // WIDE with list (4x2, 5x2): Left cohesive hero cluster + right connected vertical timeline rail!
+                frame.side -> {
+                    val heroTop=if(h>=150f) 16f else 12f
+                    sceneHead(e0,acc0,x,heroTop,head.right-x-8f,h-12f,42f,false)
+                    val railX=frame.rows.first().left+8f
+                    drawVerticalRail(railX,frame.rows)
+                    val rowTextW=((w-x)-(railX+11f)).coerceAtLeast(40f)
+                    val allRowsDate=frame.rows.indices.all { i -> rowDateFits(cells[i+1].second,rowTextW,frame.rows[i].height()) }
+                    frame.rows.forEachIndexed { i,s ->
+                        sceneRow(cells[i+1].second,slotAccents[i+1],railX,s.top,w-x,s.height(),allowDate=allRowsDate)
+                    }
+                }
+                // TALL with list (3x3, 2x4, 4x4, 3x5, etc.)
+                else -> {
+                    val narrow=w<176f
+                    val firstRowTop=frame.rows.first().top
+                    val railX=x+4f
+                    val rowTextW=((w-x)-(railX+11f)).coerceAtLeast(40f)
+                    if(narrow) {
+                        // 2x3, 2x4, 2x5: Hero on top, connected vertical timeline rail directly below!
+                        sceneHead(e0,acc0,x,y+frame.drop,w-2*x,firstRowTop-5f,36f,false)
+                    } else {
+                        // 3x3, 4x4, 3x5, etc.: Hero + balanced horizontal timeline axis + vertical connected milestone rail!
+                        val row0=frame.rows.first()
+                        val row0VisTop=row0.centerY()-(if(rowTextW<142f) 18.2f else 17.0f)
+                        val heroR=4.8f;val haloR=heroR+2.8f
+                        val axisInk=pen(MIN_SCENE_TEXT,500,sceneSub)
+                        val labelH=axisInk.descent()-axisInk.ascent()
+                        val belowAxis=heroR+4.8f+labelH
+                        val axisBlockH=haloR+belowAxis
+                        val minAxisBand=axisBlockH+17.0f
+                        val heroTop=y+frame.drop
+                        val heroBot=sceneHead(e0,acc0,x,heroTop,w-2*x,(row0VisTop-minAxisBand).coerceAtLeast(heroTop+50f),if(w>=240f) 46f else 40f,false)
+                        val span=row0VisTop-heroBot
+                        val canLabel=!minimal && span>=axisBlockH+14.0f
+                        if(canLabel) {
+                            val spare=span-axisBlockH
+                            val topGap=max(8.2f,spare*.5f)
+                            val railY=heroBot+topGap+haloR
+                            drawTimelineAxis(plotEvents,plotAccents,e0,x,w-x,railY,showLabels=true,compact=false)
+                        } else if(span>=14f) {
+                            val railY=heroBot+span/2f
+                            drawTimelineAxis(plotEvents,plotAccents,e0,x,w-x,railY,showLabels=false,compact=true)
+                        }
+                    }
+                    drawVerticalRail(railX,frame.rows)
+                    val allRowsDate=frame.rows.indices.all { i -> rowDateFits(cells[i+1].second,rowTextW,frame.rows[i].height()) }
+                    frame.rows.forEachIndexed { i,s ->
+                        sceneRow(cells[i+1].second,slotAccents[i+1],railX,s.top,w-x,s.height(),allowDate=allRowsDate)
+                    }
+                }
             }
         }
     }

@@ -52,10 +52,15 @@ internal object StampArt {
         Scene.LOVE to "yêu,yêu nhau,kỷ niệm,kỉ niệm,valentine,hẹn hò,một năm,hai năm,ba năm,anniversary,date night")
     private val ICONS=mapOf("💍" to Scene.WEDDING,"🎂" to Scene.BIRTHDAY,"🎁" to Scene.BIRTHDAY,"👶" to Scene.BABY,"🎓" to Scene.GRADUATION,"🎄" to Scene.CHRISTMAS,"🌊" to Scene.SEA,"🌴" to Scene.SEA,"🏖️" to Scene.SEA,"⛰️" to Scene.HILLS,
         "✈️" to Scene.TRIP,"🧳" to Scene.TRIP,"🚗" to Scene.TRIP,"🌸" to Scene.TET,"🧧" to Scene.TET,"🏠" to Scene.HOME,"📚" to Scene.EXAM,"📝" to Scene.EXAM,"❤️" to Scene.LOVE,"🎉" to Scene.FESTIVAL,"💼" to Scene.SUMMIT)
-    fun sceneOf(event:Event):Scene {
+    fun autoSceneOf(event:Event):Scene {
         val said=" "+event.title.lowercase(Locale.ROOT).split(Regex("[^\\p{L}\\p{N}'’-]+")).filter { it.isNotEmpty() }.joinToString(" ").replace('’','\'')+" "
         WORDS.forEach { (scene,words) -> if(words.split(',').any { " $it " in said }) return scene }
         return ICONS[event.icon] ?: Scene.DAY
+    }
+    fun sceneOf(event:Event):Scene {
+        val chosen=event.chosenScene
+        if(chosen.isNotEmpty()) Scene.entries.find { it.name==chosen }?.let { return it }
+        return autoSceneOf(event)
     }
     /** [light]: the corner of the postmark is pale, so it is printed in dark ink. */
     class Print(val picture:Bitmap,val light:Boolean)

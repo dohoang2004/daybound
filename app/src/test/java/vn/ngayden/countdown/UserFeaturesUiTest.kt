@@ -50,43 +50,38 @@ class UserFeaturesUiTest {
     private fun evidenceDir()=File(System.getenv("TEMP") ?: System.getProperty("java.io.tmpdir"),"ngayden-0.8.0-I2")
     @Before fun clear() { app.getSharedPreferences("ngayden_v1",Context.MODE_PRIVATE).edit().clear().commit() }
 
-    @Test fun userCanChooseCustomHexRepeatAndWeeksThenSaveThem() {
+    @Test fun userCanChooseCustomRepeatAndWeeksThenSaveThem() {
         Robolectric.buildActivity(EventEditorActivity::class.java).setup().use { controller ->
-            val activity=controller.get();val root=activity.window.decorView
-            views(root).filterIsInstance<EditText>().first().setText("Lịch lặp tùy chỉnh")
-            views(root).first { it.tag=="editor_more_toggle" }.performClick()
-            views(root).first { it.tag=="editor_row_format" }.performClick();val format=dialogRoot()
+            val activity=controller.get()
+            activity.window.decorView.findViewWithTag<EditText>("editor_title_input").setText("Lịch lặp tùy chỉnh")
+            activity.window.decorView.findViewWithTag<View>("editor_more_toggle").performClick();settle()
+            val root=activity.window.decorView
+            root.findViewWithTag<View>("editor_row_format").performClick();val format=dialogRoot()
             format.findViewWithTag<ViewGroup>("counting_units").findViewWithTag<View>("pick_${CountUnit.WEEKS.ordinal}").performClick()
             button(format,"Xong").performClick();settle()
-            views(root).first { it.tag=="editor_row_repeat" }.performClick();settle()
+            root.findViewWithTag<View>("editor_row_repeat").performClick();settle()
             views(ReferenceUi.lastMenu!!.contentView).first { it.tag=="repeat_opt_CUSTOM" }.performClick()
             val repeat=dialogRoot();val pickers=views(repeat).filterIsInstance<NumberPicker>();pickers[0].value=2;pickers[1].value=3
             button(repeat,"Xong").performClick();settle()
-            views(root).first { it.tag=="editor_color_custom" }.performClick();button(dialogRoot(),"Màu đầu").performClick();val color=dialogRoot()
-            views(color).filterIsInstance<EditText>().first().setText("#11AA66");button(color,"Xong").performClick();settle()
-            views(root).first { it.tag=="editor_color_custom" }.performClick();button(dialogRoot(),"Màu cuối").performClick();val end=dialogRoot()
-            views(end).filterIsInstance<EditText>().first().setText("#2255DD");button(end,"Xong").performClick();settle()
             controller.recreate();val recreated=controller.get().window.decorView
-            assertTrue(rowText(views(recreated).first { it.tag=="editor_row_repeat" }).contains("2 tháng"))
-            assertTrue(rowText(views(recreated).first { it.tag=="editor_row_format" }).contains("tuần"))
-            views(recreated).first { it.tag=="editor_save" }.performClick()
+            assertTrue(rowText(recreated.findViewWithTag("editor_row_repeat")).contains("2 tháng"))
+            assertTrue(rowText(recreated.findViewWithTag("editor_row_format")).contains("tuần"))
+            recreated.findViewWithTag<View>("editor_save").performClick()
             val saved=EventStore(app).events().first { it.title=="Lịch lặp tùy chỉnh" }
             assertEquals(RepeatUnit.MONTHS,saved.repeat);assertEquals(2,saved.interval);assertEquals(DisplayMode.CUSTOM,saved.display);assertEquals(setOf(CountUnit.WEEKS),saved.units)
-            assertEquals(Color.parseColor("#11AA66"),saved.colorStart);assertEquals(Color.parseColor("#2255DD"),saved.colorEnd)
-            val bitmap=WidgetRenderer.render(listOf(saved),280f,180f,context=app)
-            val dir=File("build/test-evidence").apply { mkdirs() };File(dir,"custom-color-weeks.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) }
         }
     }
     @Test fun userCanAddAnotherDateFromTheDateList() {
         Robolectric.buildActivity(EventEditorActivity::class.java).setup().use { controller ->
-            val root=controller.get().window.decorView
-            views(root).filterIsInstance<EditText>().first().setText("Nhiều ngày hẹn")
-            views(root).first { it.tag=="editor_more_toggle" }.performClick()
-            views(root).first { it.tag=="editor_row_extra_dates" }.performClick()
-            button(dialogRoot(),"Các mốc ngày bổ sung").performClick();val dates=dialogRoot()
+            val activity=controller.get()
+            activity.window.decorView.findViewWithTag<EditText>("editor_title_input").setText("Nhiều ngày hẹn")
+            activity.window.decorView.findViewWithTag<View>("editor_more_toggle").performClick();settle()
+            val root=activity.window.decorView
+            root.findViewWithTag<View>("editor_row_extra_dates").performClick()
+            val dates=dialogRoot()
             val target=LocalDate.now().plusDays(14).withDayOfMonth(25)
             views(dates).first { it.tag=="calendar_$target" }.performClick()
-            views(dates).first { it.tag=="reference_done" }.performClick();settle();views(root).first { it.tag=="editor_save" }.performClick()
+            views(dates).first { it.tag=="reference_done" }.performClick();settle();root.findViewWithTag<View>("editor_save").performClick()
             assertEquals(listOf(target),EventStore(app).events().first { it.title=="Nhiều ngày hẹn" }.extraDates)
         }
     }
@@ -174,7 +169,7 @@ class UserFeaturesUiTest {
 
             // New widget background floating menu: preview tiles for pickable themes.
             button(root,"Widget").performClick();settle()
-            button(openTab(controller.get()),"Nền widget mới").performClick();settle()
+            button(openTab(controller.get()),"Widget mới").performClick();settle()
             val widgetMenu=ReferenceUi.lastMenu!!
             val widgetThemeRows=views(widgetMenu.contentView).filterIsInstance<LineRow>()
             assertEquals(PICKABLE_WIDGET_THEMES.size,widgetThemeRows.size)

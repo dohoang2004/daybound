@@ -128,43 +128,6 @@ class DeviceTierTest {
         shadow.setIsLowRamDevice(false)
         assertFalse("16 GB + 256 MB heap must not be low-end",DeviceTier.detect(am))
     }
-
-    @Test fun editorPreviewCoalescesTypingCapsPixelsAndKeepsLiveTicker() {
-        val live=EventStore(context).save(Event(0,"Đếm giây",LocalDate.now().plusDays(1),display=DisplayMode.LIVE))
-        val intent=Intent(context,EventEditorActivity::class.java).putExtra("event_id",live.id)
-        Robolectric.buildActivity(EventEditorActivity::class.java,intent).setup().use { controller ->
-            val activity=controller.get()
-            val decor=activity.window.decorView
-            decor.measure(View.MeasureSpec.makeMeasureSpec(720,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(1600,View.MeasureSpec.EXACTLY))
-            decor.layout(0,0,720,1600)
-            shadowOf(Looper.getMainLooper()).idle()
-
-            val initialRenders=activity.previewRenderCount
-            assertEquals("Initial preview should render once",1,initialRenders)
-
-            val title=views(decor).filterIsInstance<EditText>().first()
-            title.setText("A")
-            title.setText("AB")
-            title.setText("ABC")
-            title.setText("ABCD")
-            title.setText("ABCDE")
-            shadowOf(Looper.getMainLooper()).idle()
-            assertEquals("Burst edits in one frame must coalesce into one render",initialRenders+1,activity.previewRenderCount)
-
-            val card=views(decor).first { it.tag=="editor_preview_card" } as ViewGroup
-            val squareImage=card.getChildAt(0) as ImageView
-            awaitArtwork()
-            val squareBmp=(squareImage.drawable as BitmapDrawable).bitmap
-            val viewPixels=squareImage.width*squareImage.height
-            assertEquals(viewPixels,activity.previewPixels(squareImage,200f,200f))
-            assertTrue("Preview bitmap pixels (${squareBmp.width*squareBmp.height}) must fit ImageView ($viewPixels)",squareBmp.width*squareBmp.height<=viewPixels)
-            assertTrue("720p preview must stay below MAX_BITMAP_PIXELS",squareBmp.width*squareBmp.height<WidgetRenderer.MAX_BITMAP_PIXELS)
-
-            val beforeTick=activity.previewRenderCount
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
-            assertTrue("Live seconds ticker must keep refreshing preview",activity.previewRenderCount>beforeTick)
-        }
-    }
 }
 
 internal fun awaitArtwork() {

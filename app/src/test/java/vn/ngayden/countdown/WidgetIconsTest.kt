@@ -29,21 +29,22 @@ class WidgetIconsTest {
             "📚","💼","📝","🧪","💪","🏃","🧘","💊","🏔️","🗺️","🚆","⛺","👶","💒","🐶","🐱","🌸","🌙","☕","🎬","🎭").forEach { assertNotNull(it,WidgetIcons.glyph(it)) }
     }
 
-    /** Q-202, Q-218: on a landscape the icon wears the colours of the event, and so does the star of an event without one. */
+    /** Q-202, Q-205, Q-207, Q-256: on a scene widget an explicitly chosen icon wears the event's colour in the bottom-right corner; an event without an icon stays clean (no default star, matching gon-1/gon-2). */
     @Test fun anIconWearsTheColourOfItsEvent() {
         fun teal(theme:WidgetTheme,icon:String,palette:Int=1):Int {
             val event=Event(1,"Đi Đà Lạt",java.time.LocalDate.now().plusDays(33),palette=palette,icon=icon)
             val image=WidgetRenderer.render(listOf(event),200f,200f,WidgetConfig(theme=theme),RuntimeEnvironment.getApplication())
-            // The lower right corner (Q-205); the number is on the other side.
+            // The upper right corner of the picture (Q-260), where nothing is written.
             var count=0;val hsv=FloatArray(3)
-            for(x in image.width*55/100 until image.width step 2) for(y in image.height*7/10 until image.height step 2) { android.graphics.Color.colorToHSV(image.getPixel(x,y),hsv);if(hsv[0] in 135f..195f && hsv[1]>.45f) count++ }
+            for(x in image.width*55/100 until image.width step 2) for(y in 0 until image.height*3/10 step 2) { android.graphics.Color.colorToHSV(image.getPixel(x,y),hsv);if(hsv[0] in 135f..195f && hsv[1]>.45f) count++ }
             return count
         }
         for(theme in listOf(WidgetTheme.NIGHT,WidgetTheme.DAY,WidgetTheme.RAIN)) {
-            for((icon,least) in listOf("✈️" to 60,"" to 25)) {
-                val own=teal(theme,icon);val other=teal(theme,icon,palette=2)
-                assertTrue("$theme '$icon': $own / $other",own>other+least)
-            }
+            val own=teal(theme,"✈️");val other=teal(theme,"✈️",palette=2)
+            assertTrue("$theme '✈️': $own / $other",own>other+60)
+            // No default coloured star when the event has no chosen icon.
+            val plainOwn=teal(theme,"");val plainOther=teal(theme,"",palette=2)
+            assertEquals("$theme empty icon draws no default star",plainOther,plainOwn)
         }
     }
 
@@ -57,7 +58,7 @@ class WidgetIconsTest {
         }
     }
 
-    /** Q-205: nothing stands before the sun; the icon of a large event is in the lower right corner of its part, clear of every word. The sheet is for the eye. */
+    /** Q-260: the icon a user picked stands in the upper right corner of the picture, clear of every word. The sheet is for the eye. */
     @Test fun theIconStandsInTheCornerAndNotInThePicture() {
         val app=RuntimeEnvironment.getApplication();EventStore(app).setLanguage("vi");Lang.load(app)
         val today=java.time.LocalDate.now()

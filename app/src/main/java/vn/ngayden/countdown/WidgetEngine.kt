@@ -48,10 +48,14 @@ object WidgetEngine {
             manager.getAppWidgetIds(ComponentName(context,preset.provider)).map { preset to it }
         }
     }
-    internal fun pixelBudget(sizeCount:Int):Int {
+    internal fun pixelBudget(sizeCount:Int,context:Context?=null):Int {
         val count=sizeCount.coerceAtLeast(1)
+        val dm=context?.resources?.displayMetrics
+        val screenCap=if(dm!=null && dm.widthPixels>0 && dm.heightPixels>0)
+            (dm.widthPixels.toLong()*dm.heightPixels.toLong()*14L/10L).coerceIn(400_000L,MAX_REMOTE_BITMAP_PIXELS.toLong()).toInt()
+        else MAX_REMOTE_BITMAP_PIXELS
         val maxSingle=if(DeviceTier.low) WidgetRenderer.MAX_BITMAP_PIXELS/2 else WidgetRenderer.MAX_BITMAP_PIXELS
-        val maxRemote=if(DeviceTier.low) MAX_REMOTE_BITMAP_PIXELS/2 else MAX_REMOTE_BITMAP_PIXELS
+        val maxRemote=if(DeviceTier.low) minOf(MAX_REMOTE_BITMAP_PIXELS,screenCap)/2 else minOf(MAX_REMOTE_BITMAP_PIXELS,screenCap)
         return minOf(maxSingle,maxRemote/count)
     }
 
@@ -129,17 +133,132 @@ object WidgetEngine {
     }
     /** Tests draw the very views they were handed. */
     internal var keepDrawn=false
+    /** Per-widget render signature cache: skips redundant bitmap redraws when displayed data is identical (BUG-102). */
+    private val lastRendered=java.util.concurrent.ConcurrentHashMap<Pair<Int,Int>,RenderSignature>()
+    internal fun clearRenderCache(id:Int?=null) {
+        if(id==null) lastRendered.clear()
+        else lastRendered.keys.removeIf { it.second==id }
+    }
+    /**
+     * Only background/automatic triggers may skip an identical redraw. Foreground/system triggers
+     * ("Mở ứng dụng", "Cập nhật", "Định kỳ / thêm widget", "Làm mới thủ công", etc.) always re-bind
+     * RemoteViews so a widget recovers immediately if the launcher was cleared while our process stayed alive.
+     */
+    private fun canSkipRedraw(reason:String,newOptions:Bundle?):Boolean =
+        newOptions==null && reason in setOf("Nhịp phút","Đồng bộ lịch","Thời tiết","Đổi trời","Nhắc sự kiện","Việc cần làm","Đổi nền app")
+
+    private data class TaskRowKey(val eventId:Long,val eventTitle:String,val item:CheckItem,val day:LocalDate,val time:java.time.LocalTime?,val passed:Boolean)
+    private data class EventTimeKey(
+        val value:String,val unit:String,val past:Boolean,val ends:Long?,val rest:String,
+        val signedDays:Long,val progressBucket:Int,val minuteBucket:Long
+    )
+    private data class RenderSignature(
+        val preset:WidgetPreset,
+        val sizes:List<Pair<Float,Float>>,
+        val density:Float,
+        val densityDpi:Int,
+        val launcherScale:Float,
+        val orientation:Int,
+        val config:WidgetConfig,
+        val shownTheme:AppTheme,
+        val resolvedAppTheme:AppTheme,
+        val resolvedWidgetTheme:WidgetTheme,
+        val legacyLight:Boolean,
+        val widgetGlass:Int,
+        val wallpaperColors:List<Int>,
+        val language:String,
+        val localeTag:String,
+        val is24Hour:Boolean,
+        val fontScale:Float,
+        val fontWeightAdjustment:Int,
+        val longUnit:CountUnit?,
+        val autoUnits:Boolean,
+        val weatherConfig:Weather.Config,
+        val weatherFetched:Long,
+        val zoneId:String,
+        val epochDay:Long,
+        val events:List<Event>,
+        val ownHasChecklist:Boolean,
+        val taskRows:List<TaskRowKey>,
+        val counts:List<EventTimeKey>
+    )
+
+    private fun wallpaperColorsKey(context:Context,config:WidgetConfig,store:EventStore):List<Int> {
+        if(Build.VERSION.SDK_INT<27 || !config.theme.poster || config.liquid<=0 || store.widgetGlass()<=0) return emptyList()
+        return runCatching {
+            android.app.WallpaperManager.getInstance(context).getWallpaperColors(android.app.WallpaperManager.FLAG_SYSTEM)
+                ?.let { listOfNotNull(it.primaryColor,it.secondaryColor,it.tertiaryColor).map { c -> c.toArgb() } }
+                ?: emptyList()
+        }.getOrDefault(emptyList())
+    }
+
+    private fun renderSignature(
+        context:Context,preset:WidgetPreset,own:List<Event>,events:List<Event>,
+        sizes:List<SizeF>,config:WidgetConfig,store:EventStore,clock:Clock
+    ):RenderSignature {
+        val cfg=context.resources.configuration
+        val dm=context.resources.displayMetrics
+        val today=LocalDate.now(clock)
+        val nowTime=java.time.LocalTime.now(clock)
+        val taskRows=if(preset==WidgetPreset.TASKS) {
+            TaskWidget.tasks(own).map { t ->
+                val passed=!t.item.done && t.day==today && t.time?.isBefore(nowTime)==true
+                TaskRowKey(t.event.id,t.event.title,t.item,t.day,t.time,passed)
+            }
+        } else emptyList()
+        val counts=if(preset==WidgetPreset.TASKS) emptyList() else events.map { e ->
+            val pc=WidgetRenderer.posterCount(e,clock)
+            val occ=Countdown.occurrence(e,clock)
+            val signedDays=if(Countdown.under(e,clock)!=null) 0L else java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(Countdown.eventClock(e,clock)),occ.date)
+            val progressBucket=(Countdown.progress(e,clock)*200f).roundToInt()
+            val timed=needsMinuteTick(e,clock,occ) || (e.time!=null && Countdown.inAutoClockWindow(e,clock,occ))
+            EventTimeKey(pc.value,pc.unit,pc.past,pc.ends,pc.rest,signedDays,progressBucket,if(timed) clock.millis()/60_000L else 0L)
+        }
+        return RenderSignature(
+            preset=preset,
+            sizes=sizes.map { it.width to it.height },
+            density=dm.density,
+            densityDpi=dm.densityDpi,
+            launcherScale=launcherScale(),
+            orientation=cfg.orientation,
+            config=config,
+            shownTheme=store.shownTheme(),
+            resolvedAppTheme=ReferenceUi.resolveTheme(context,store.shownTheme()),
+            resolvedWidgetTheme=WidgetRenderer.resolvedTheme(config.theme,context),
+            legacyLight=store.legacyLight(context),
+            widgetGlass=store.widgetGlass(),
+            wallpaperColors=wallpaperColorsKey(context,config,store),
+            language=store.language(),
+            localeTag=Lang.locale.toLanguageTag(),
+            is24Hour=android.text.format.DateFormat.is24HourFormat(context),
+            fontScale=cfg.fontScale,
+            fontWeightAdjustment=if(Build.VERSION.SDK_INT>=31) cfg.fontWeightAdjustment else 0,
+            longUnit=store.longUnit(),
+            autoUnits=Countdown.autoUnits,
+            weatherConfig=Weather.config,
+            weatherFetched=Weather.forecast?.fetched ?: 0L,
+            zoneId=clock.zone.id,
+            epochDay=today.toEpochDay(),
+            events=events,
+            ownHasChecklist=own.any { it.checklist.isNotEmpty() },
+            taskRows=taskRows,
+            counts=counts
+        )
+    }
     /** Q-170: a widget with a single day lists the open tasks of that day below it, next deadline first. */
     fun withTasks(events:List<Event>,config:WidgetConfig):List<Event> =
         if(config.theme.poster && events.size==1) events+StudyPlan.open(events[0]) else events
-    fun update(context:Context,id:Int,preset:WidgetPreset,reason:String,newOptions:Bundle?=null,log:Boolean=true,visible:List<Event>?=null) {
+    fun update(context:Context,id:Int,preset:WidgetPreset,reason:String,newOptions:Bundle?=null,log:Boolean=true,visible:List<Event>?=null,force:Boolean=false,clock:Clock=Clock.systemDefaultZone()) {
         val manager=AppWidgetManager.getInstance(context)
         val store=EventStore(context)
         val own=store.selectedEvents(id,visible,tasks=preset==WidgetPreset.TASKS)
-        val events=withTasks(own,store.config(id));val tasks=events.size>own.size
+        val config=store.config(id)
+        val events=withTasks(own,config);val tasks=events.size>own.size
         val resolved=resolveSizes(context,id,preset,newOptions)
         val sizes=resolved.sizes
-        val config=store.config(id)
+        val cacheKey=System.identityHashCode(manager) to id
+        val sig=renderSignature(context,preset,own,events,sizes,config,store,clock)
+        if(!force && canSkipRedraw(reason,newOptions) && lastRendered[cacheKey]==sig) return
         val edit=Intent(context,WidgetConfigureActivity::class.java).apply {
             data=android.net.Uri.parse("ngayden://widget/$id/configure")
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id)
@@ -160,8 +279,8 @@ object WidgetEngine {
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             return PendingIntent.getActivity(context,id,intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }
-        // Cap the complete responsive RemoteViews payload as well as every individual bitmap.
-        val pixelBudget=pixelBudget(sizes.size)
+        // Cap the complete responsive RemoteViews payload as well as every individual bitmap (< 1.5 screen).
+        val pixelBudget=pixelBudget(sizes.size,context)
         val drawn=mutableListOf<android.graphics.Bitmap>()
         fun view(size:SizeF):RemoteViews {
             if(preset==WidgetPreset.TASKS) return TaskWidget.view(context,id,own,size,config,pixelBudget,drawn)
@@ -169,7 +288,7 @@ object WidgetEngine {
             val slots=plan.slots
             fun RemoteViews.bindImage(image:Int) {
                 removeAllViews(R.id.widget_rows)
-                val density=hostDensity(context.resources.displayMetrics.density)
+                val density=hostDensity(context.resources.displayMetrics.density,slotScale(size.height))
                 val bitmap=WidgetRenderer.render(events,size.width,size.height,config,context,maxPixels=pixelBudget) { item ->
                     val child=RemoteViews(context.packageName,if(item.alignRight) R.layout.widget_clock_end else R.layout.widget_clock)
                     val b=RectF(item.box)
@@ -200,7 +319,7 @@ object WidgetEngine {
                 bindImage(R.id.widget_background)
                 setContentDescription(R.id.widget_root,tr("Cấu hình widget"))
                 setOnClickPendingIntent(R.id.widget_root,configure)
-                val density=hostDensity(context.resources.displayMetrics.density)
+                val density=hostDensity(context.resources.displayMetrics.density,slotScale(size.height))
                 fun target(bounds:RectF,label:String,action:PendingIntent) {
                     val child=RemoteViews(context.packageName,R.layout.widget_overlay_cell)
                     child.setViewPadding(R.id.widget_cell_host,(bounds.left*density).roundToInt(),(bounds.top*density).roundToInt(),
@@ -220,9 +339,10 @@ object WidgetEngine {
             }
         }
         val rendered=if(Build.VERSION.SDK_INT>=31 && sizes.size>1) {
-            val k=launcherScale();RemoteViews(sizes.associate { SizeF(it.width/k,it.height/k) to view(it) })
+            RemoteViews(sizes.associate { val k=slotScale(it.height);SizeF(it.width/k,it.height/k) to view(it) })
         } else if(sizes.size>1) RemoteViews(view(sizes[1]),view(sizes[0])) else view(sizes.first())
         manager.updateAppWidget(id,rendered)
+        lastRendered[cacheKey]=sig
         if(!keepDrawn) drawn.forEach { it.recycle() } // the launcher has its own copy; a dozen widgets held 60 MB until the next collection
         if(log) {
             val timestamp=ZonedDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM HH:mm:ss z"))
@@ -232,7 +352,7 @@ object WidgetEngine {
 
     internal fun fitContent(views:RemoteViews,size:SizeF) {
         if(Build.VERSION.SDK_INT>=31) {
-            val k=launcherScale()
+            val k=slotScale(size.height)
             views.setViewLayoutWidth(R.id.widget_content,size.width/k,TypedValue.COMPLEX_UNIT_DIP)
             views.setViewLayoutHeight(R.id.widget_content,size.height/k,TypedValue.COMPLEX_UNIT_DIP)
         }
@@ -247,6 +367,12 @@ object WidgetEngine {
         current:Int=android.content.res.Resources.getSystem().displayMetrics.densityDpi):Float =
         if(!colorOs || factory<=0 || current<=0) 1f else (factory.toFloat()/current).coerceIn(.6f,1.6f)
 
+    /**
+     * BUG-113: a widget one row high is the exception. ColorOS 16 reports it in real dp (120, 188, 256 × 73 on Find X5 Pro at 640 dpi) and does not
+     * shrink it. Two rows are never below 88 real dp, so the height tells them apart, in the numbers of the launcher as well as in ours.
+     */
+    internal fun slotScale(heightDp:Float,scale:Float=launcherScale())=if(scale<1f && heightDp<82f) 1f else scale
+
     /** Pixels the launcher lays out for one real dp: it draws the widget at its own size and then shrinks the whole of it, so what is placed in pixels has to grow first (BUG-72). */
     internal fun hostDensity(density:Float,scale:Float=launcherScale())=density/scale
 
@@ -259,7 +385,7 @@ object WidgetEngine {
         val supplied=options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
         return supplied.orEmpty()
             .filter { it.width in 40f..1200f && it.height in 30f..1400f }
-            .map { val k=launcherScale();WidgetRenderer.normalizeSize(it.width*k,it.height*k) }.distinct().take(16)
+            .map { val k=slotScale(it.height);WidgetRenderer.normalizeSize(it.width*k,it.height*k) }.distinct().take(16)
     }
 
     // shortcut: falls back to preset 72dp-cell estimate when launcher omits all size options; upgrade once host reports real dimensions.
@@ -281,7 +407,7 @@ object WidgetEngine {
             listOf(minW to minH,minW to maxH,maxW to minH,maxW to maxH)
         } else {
             listOf(minW to maxH,maxW to minH)
-        }.map { (w,h) -> val k=launcherScale();WidgetRenderer.normalizeSize(w*k,h*k) }.distinct()
+        }.map { (w,h) -> val k=slotScale(h.toFloat());WidgetRenderer.normalizeSize(w*k,h*k) }.distinct()
         return ResolvedSizes(candidates,exact=false)
     }
 
@@ -350,7 +476,7 @@ object WidgetEngine {
     private val COLOR_OS_HEIGHTS=floatArrayOf(98f,195f,264f,365f,450f)
     fun cells(widthDp:Float,heightDp:Float,colorOs:Boolean=isColorOs()):Pair<Int,Int> = if(colorOs) {
         // Small widgets are drawn smaller there, in line with the icons, so an even grid counts them short (BUG-65).
-        1+COLOR_OS_WIDTHS.count { widthDp>it } to 1+COLOR_OS_HEIGHTS.count { heightDp>it }
+        (if(heightDp in 60f..98f) ((widthDp+16f)/68f).roundToInt().coerceIn(1,5) else 1+COLOR_OS_WIDTHS.count { widthDp>it }) to 1+COLOR_OS_HEIGHTS.count { heightDp>it }
     } else {
         ((widthDp+15f)/100f).roundToInt().coerceIn(1,6) to ((heightDp+12f)/112f).roundToInt().coerceIn(1,8)
     }
@@ -425,7 +551,7 @@ open class BaseWidgetProvider:AppWidgetProvider() {
         WidgetEngine.paint(this) { WidgetEngine.update(context,id,preset(),"Đổi kích thước",options) }
     }
     // In line behind a drawing that may still be on its way, so nothing of a removed widget is written back.
-    override fun onDeleted(context:Context,ids:IntArray) { WidgetEngine.paint(this) { ids.forEach { EventStore(context).deleteWidget(it) } } }
+    override fun onDeleted(context:Context,ids:IntArray) { WidgetEngine.paint(this) { ids.forEach { WidgetEngine.clearRenderCache(it);EventStore(context).deleteWidget(it) } } }
     override fun onDisabled(context:Context) { WidgetEngine.paint(this) { WidgetEngine.schedule(context) } }
     override fun onRestored(context:Context,oldIds:IntArray,newIds:IntArray) {
         val store=EventStore(context)

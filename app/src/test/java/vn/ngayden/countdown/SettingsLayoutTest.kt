@@ -53,6 +53,7 @@ class SettingsLayoutTest {
 
     @Before fun reset() {
         context.getSharedPreferences("ngayden_v1",Context.MODE_PRIVATE).edit().clear().commit()
+        Weather.save(context,Weather.Config())
         EventStore(context).setLanguage("vi")
         Lang.load(context)
     }
@@ -298,21 +299,24 @@ class SettingsLayoutTest {
         store.setConfig(own,WidgetConfig(theme=WidgetTheme.NIGHT,style=WidgetStyle.LIST))
         assertEquals(0,store.defaultWidgetConfig().liquid)
         Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
+            val widgetTab=openWidgets(controller.get())
+            val all=views(widgetTab)
+            // c2-9: live preview from the real renderer, primary Add button, active widgets list, and New widget row.
+            assertNotNull("Live widget preview present",widgetTab.findViewWithTag<View>("widget_style_sample"))
+            assertNotNull("Primary add button present",widgetTab.findViewWithTag<View>("widgets_pin_button"))
+            assertNotNull("Active widgets list present",widgetTab.findViewWithTag<View>("widgets_active_list"))
+            assertEquals(listOf("settings_widget_bg","settings_far_units"),all.filterIsInstance<LineRow>().filter { it.isShown }.map { it.tag })
+
+            // CAT-GIAM #32, 39: the single Liquid Glass switch in Settings applies to every widget without changing theme or style.
             views(controller.get().window.decorView).filterIsInstance<Button>().first { it.text.toString()==tr("Cài đặt") }.performClick()
             settle()
-            val all=views(openWidgets(controller.get()))
-            assertEquals(listOf("settings_widget_bg","settings_widget_level","widgets_guide","settings_advanced","widgets_refresh"),all.filterIsInstance<LineRow>().filter { it.isShown }.map { it.tag })
-            val step=all.single { it.tag=="settings_widget_level" } as LineRow
-            fun choose(tag:String) { step.performClick();settle();ReferenceUi.lastMenu!!.contentView.findViewWithTag<View>(tag).performClick();settle() }
-            assertEquals("Tắt",step.value)
-            choose("widget_liquid_50");assertEquals("50%",step.value)
+            val toggle=views(openTab(controller.get())).first { it.tag=="settings_liquid" } as android.widget.Switch
+            if(toggle.isChecked) { toggle.performClick();settle() }
+            for(id in listOf(own,bare)) assertEquals(0,store.config(id).liquid)
+            toggle.performClick();settle()
             for(id in listOf(own,bare)) assertEquals(LiquidGlass.DEFAULT_LEVEL,store.config(id).liquid)
-            step.performClick();settle()
-            views(ReferenceUi.lastMenu!!.contentView).filter { (it.tag as? String)?.startsWith("widget_liquid_")==true }.also { assertEquals(LiquidGlass.STEPS.size,it.size) }.last().performClick();settle()
-            assertEquals("100%",step.value)
-            for(id in listOf(own,bare)) assertEquals(100,store.config(id).liquid)
-            assertEquals("Nothing else about the widget changes",WidgetConfig(theme=WidgetTheme.NIGHT,style=WidgetStyle.LIST,liquid=100),store.config(own).copy(glass=WidgetConfig().glass))
-            choose("settings_widget_off")
+            assertEquals("Nothing else about the widget changes",WidgetConfig(theme=WidgetTheme.NIGHT,style=WidgetStyle.LIST,liquid=LiquidGlass.DEFAULT_LEVEL),store.config(own).copy(glass=WidgetConfig().glass))
+            toggle.performClick();settle()
             for(id in listOf(own,bare)) assertEquals(0,store.config(id).liquid)
         }
     }

@@ -477,7 +477,7 @@ internal class V7PosterView(context:Context,private val day:Boolean,private val 
     }
     val rain=ReferenceUi.rain
     private val dest=Rect()
-    private val filter=Paint(Paint.FILTER_BITMAP_FLAG)
+    private val filter=Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
     internal var artwork:Bitmap?=null
         private set
     internal var renderCount=0

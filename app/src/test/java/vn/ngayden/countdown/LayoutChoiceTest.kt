@@ -31,7 +31,7 @@ class LayoutChoiceTest {
     @Test fun todayShowsTheHourInsteadOfTheDate() {
         val meeting=listOf(Event(1,"Họp",LocalDate.of(2026,12,23),time=java.time.LocalTime.of(20,0)))
         val texts=WidgetRenderer.posterText(WidgetRenderer.plan(meeting,202f,221f,config(WidgetStyle.AUTO)),202f,221f,false,clock).map { it.text }
-        assertTrue(texts.toString(),"Hôm nay, 20:00" in texts && "10" in texts && "giờ" in texts)
+        assertTrue(texts.toString(),texts.any { it.endsWith("20:00") } && "10" in texts && "giờ" in texts)
     }
     @Test fun minimalShowsOnlyNameAndCount() {
         fun texts(style:WidgetStyle)=WidgetRenderer.posterText(WidgetRenderer.plan(events,202f,221f,config(style)),202f,221f,false,clock).map { it.text }

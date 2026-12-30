@@ -116,31 +116,27 @@ class BackKeepsChangesTest {
         val sheet=org.robolectric.shadows.ShadowDialog.getLatestDialog();assertTrue(sheet.isShowing)
         views(sheet.window!!.decorView).filterIsInstance<android.widget.Button>().first { it.text.toString()==label }.performClick();shadowOf(Looper.getMainLooper()).idle()
     }
-    @Test fun eventEditorBackSavesChangedPaletteAndShowsToastWhileCancelKeepsOld() {
+    @Test fun eventEditorBackSavesChangedSceneAndShowsToastWhileCancelKeepsOld() {
         val store=EventStore(context)
-        val saved=store.save(Event(0,"Du lịch",LocalDate.now().plusDays(10),palette=0))
-        val targetPalette=WidgetRenderer.palettes.indexOfFirst { it.name=="Hổ phách" }.let { if(it>0) it else 1 }
-        val targetName=tr(WidgetRenderer.palettes[targetPalette].name)
+        val saved=store.save(Event(0,"Du lịch",LocalDate.now().plusDays(10)))
 
         Robolectric.buildActivity(EventEditorActivity::class.java,Intent(context,EventEditorActivity::class.java).putExtra("event_id",saved.id)).setup().use { controller ->
             val activity=controller.get()
-            click(activity.window.decorView,targetName)
+            activity.window.decorView.findViewWithTag<View>("editor_scene_SEA").performClick()
             @Suppress("DEPRECATION") activity.onBackPressed()
             assertTrue(activity.isFinishing)
-            assertEquals(targetPalette,store.events().single { it.id==saved.id }.palette)
+            assertEquals("${Event.SCENE_PREFIX}SEA",store.events().single { it.id==saved.id }.photo)
             assertEquals(tr("Đã lưu thay đổi"),ShadowToast.getTextOfLatestToast())
         }
 
-        val otherPalette=if(targetPalette==0) 1 else 0
-        val otherName=tr(WidgetRenderer.palettes[otherPalette].name)
         Robolectric.buildActivity(EventEditorActivity::class.java,Intent(context,EventEditorActivity::class.java).putExtra("event_id",saved.id)).setup().use { controller ->
             val activity=controller.get()
-            click(activity.window.decorView,otherName)
+            activity.window.decorView.findViewWithTag<View>("editor_scene_HILLS").performClick()
             click(activity.window.decorView,tr("Hủy"))
             assertFalse("Asks first",activity.isFinishing)
             answer(tr("Bỏ thay đổi"))
             assertTrue(activity.isFinishing)
-            assertEquals(targetPalette,store.events().single { it.id==saved.id }.palette)
+            assertEquals("${Event.SCENE_PREFIX}SEA",store.events().single { it.id==saved.id }.photo)
         }
     }
 

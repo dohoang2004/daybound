@@ -65,7 +65,8 @@ class MonthSheetTest {
         Robolectric.buildActivity(EventEditorActivity::class.java).setup().use { controller ->
             shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
             val page=controller.get().window.decorView
-            page.findViewWithTag<View>("editor_quick_exam").performClick();shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+            page.findViewWithTag<View>("editor_quick_holidays").performClick();shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+            ShadowDialog.getLatestDialog().window!!.decorView.findViewWithTag<View>("quick_pick_exam").performClick();shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
             val menu=views(ReferenceUi.lastMenu!!.contentView).filterIsInstance<TextView>()
             fun words()=menu.map { it.text.toString() }
             assertTrue("${words()}",words().any { it.startsWith("Tốt nghiệp THPT") } && "Vào lớp 10" in words() && "Kỳ thi khác" in words() && "Kế hoạch ôn" in words())

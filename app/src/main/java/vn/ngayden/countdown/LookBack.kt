@@ -48,13 +48,14 @@ object LookBack {
         // Pictures are read once and go with the page.
         val shelf=java.util.concurrent.ConcurrentHashMap<Int,StampArt.Print>()
         days.groupBy { it.date.year }.toList().forEachIndexed { i,(year,found) ->
-            ReferenceUi.lineSection(body,tr("Năm %s",year.toString()),topDp=if(i==0) 4f else 32f)
-            val head=LinearLayout(activity).apply { gravity=Gravity.BOTTOM;setPadding(dp(4),0,dp(4),0) }
-            head.addView(ReferenceUi.text(activity,found.size.toString(),64f,ReferenceUi.TEXT).apply {
-                tag="lookback_count_$year";typeface=if(ReferenceUi.theme==AppTheme.LIGHT) DawnArt.lightTypeface else DawnArt.thinNumberTypeface;letterSpacing=-.025f;fontFeatureSettings="tnum";maxLines=1
+            // c2-7: "<N> ngày đã tới trong năm <YYYY>" right under the large "Nhìn lại" title.
+            val head=LinearLayout(activity).apply { orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL }
+            head.addView(ReferenceUi.text(activity,found.size.toString(),ReferenceUi.TEXT_BODY,ReferenceUi.LINE_MUTED).apply {
+                tag="lookback_count_$year";maxLines=1
             })
-            head.addView(ReferenceUi.text(activity,tr("ngày đã tới",found.size),16f,ReferenceUi.TEXT).apply { maxLines=1 },LinearLayout.LayoutParams(-2,-2).apply { marginStart=dp(8);bottomMargin=dp(8) })
-            body.addView(head,LinearLayout.LayoutParams(-1,-2))
+            head.addView(ReferenceUi.text(activity,"${tr("ngày đã tới",found.size)} ${tr("trong năm %s",year.toString())}",ReferenceUi.TEXT_BODY,ReferenceUi.LINE_MUTED).apply { maxLines=1 },
+                LinearLayout.LayoutParams(-2,-2).apply { marginStart=dp(4) })
+            body.addView(head,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(if(i==0) 4 else 24) })
             found.chunked(2).forEachIndexed { at,two ->
                 val row=LinearLayout(activity)
                 repeat(2) { k -> row.addView(two.getOrNull(k)?.let { cell(activity,it,shelf) } ?: android.widget.Space(activity),LinearLayout.LayoutParams(0,-2,1f).apply { if(k>0) marginStart=dp(12) }) }
@@ -81,7 +82,16 @@ object LookBack {
             addView(Layer { c,at -> StampArt.paper(c,at,light) })
             var ready:StampArt.Print?=null
             val picture=Layer { c,at -> ready?.let { StampArt.picture(c,at,it.picture);StampArt.mark(c,at,it) } }.also(::addView)
-            ArtworkQueue.render(this,{ shelf.getOrPut(day.picture) { StampArt.load(resources,day.picture).let { StampArt.Print(V7PosterView.toGpu(it.picture),it.light) } } }) {
+            ArtworkQueue.render(this,{
+                val custom=if(SceneArt.hasCustomPhoto(context,day.event)) SceneArt.loadPhotoThumb(context,day.event.photoFile,360,420) else null
+                if(custom!=null) {
+                    val copy=if(android.os.Build.VERSION.SDK_INT>=26 && custom.config==android.graphics.Bitmap.Config.HARDWARE) custom.copy(android.graphics.Bitmap.Config.ARGB_8888,false) else custom
+                    val dot=android.graphics.Bitmap.createScaledBitmap(android.graphics.Bitmap.createBitmap(copy,0,copy.height/14,copy.width*2/5,copy.height/4),1,1,true)
+                    val bright=android.graphics.Color.luminance(dot.getPixel(0,0))>.36f
+                    if(copy!==custom) copy.recycle();dot.recycle()
+                    StampArt.Print(custom,bright)
+                } else shelf.getOrPut(day.picture) { StampArt.load(resources,day.picture).let { StampArt.Print(V7PosterView.toGpu(it.picture),it.light) } }
+            }) {
                 ready=it;picture.invalidate()
                 if(ReferenceUi.duration()>0L) { picture.alpha=0f;picture.animate().alpha(1f).setDuration(280L).setInterpolator(ReferenceUi.EASE_OUT) }
             }

@@ -111,6 +111,8 @@ data class Event(
 ) {
     val iconText:String get()=if(icon.startsWith(ICON_IMAGE)) "" else icon
     val iconImage:String get()=if(icon.startsWith(ICON_IMAGE)) icon.removePrefix(ICON_IMAGE) else ""
+    val chosenScene:String get()=if(photo.startsWith(SCENE_PREFIX)) photo.removePrefix(SCENE_PREFIX) else ""
+    val photoFile:String get()=if(photo.startsWith(SCENE_PREFIX)) "" else photo
     companion object {
         const val MAX_TITLE_LENGTH=160
         const val MAX_LOCATION_LENGTH=500
@@ -121,6 +123,8 @@ data class Event(
         const val INBOX=-1L
         /** An icon may be an emoji or "img:<file>" pointing at an uploaded image in PhotoStorage. */
         const val ICON_IMAGE="img:"
+        /** A manually chosen scene is stored in [photo] as "scene:<NAME>", keeping JSON format unchanged. */
+        const val SCENE_PREFIX="scene:"
         fun normalizeTitle(title:String):String=title.trim().take(MAX_TITLE_LENGTH).trimEnd { it.isHighSurrogate() }
         fun normalizeChecklist(items:List<CheckItem>):List<CheckItem> = items
             .mapNotNull { item ->
@@ -330,8 +334,11 @@ object Countdown {
     }
     /** Q-162: units that far-off days on widgets are told in, chosen in Settings. Loaded by [EventStore.loadUnits]. */
     @Volatile var longUnits:Set<CountUnit> = emptySet()
+    /** Q-261: nobody chose a unit, so the widget does: days up to six weeks, weeks up to three months, then months, then years. */
+    @Volatile var autoUnits=true
     /** A far-off day in its largest chosen unit, with what remains in words; null while days say it best. */
     fun far(event:Event,clock:Clock=Clock.systemDefaultZone()):Triple<Long,CountUnit,String>? {
+        if(autoUnits && event.display==DisplayMode.AUTO) return farAuto(event,clock)
         val units=longUnits+(if(event.display==DisplayMode.WEEKS) setOf(CountUnit.WEEKS) else emptySet())
         if(units.isEmpty() || event.excludedWeekdays.isNotEmpty() || event.excludedDates.isNotEmpty() || event.skipHolidays) return null
         val today=LocalDate.now(eventClock(event,clock));val date=occurrence(event,clock).date
@@ -344,6 +351,18 @@ object Countdown {
             CountUnit.WEEKS in units && days>=(if(event.display==DisplayMode.WEEKS) 7 else 14) -> Triple(days/7,CountUnit.WEEKS,rest(days%7,CountUnit.DAYS))
             else -> null
         }
+    }
+    private fun farAuto(event:Event,clock:Clock):Triple<Long,CountUnit,String>? {
+        // Days that are skipped can only be counted as days.
+        if(event.excludedWeekdays.isNotEmpty() || event.excludedDates.isNotEmpty() || event.skipHolidays) return null
+        val today=LocalDate.now(eventClock(event,clock));val date=occurrence(event,clock).date;val from=minOf(today,date);val to=maxOf(today,date);val days=ChronoUnit.DAYS.between(from,to)
+        fun rest(n:Long,unit:CountUnit)=if(n>0) "$n ${Lang.unit(unit,n)}" else ""
+        if(days<=42) return null
+        if(ChronoUnit.MONTHS.between(from,to)<3) return Triple(days/7,CountUnit.WEEKS,rest(days%7,CountUnit.DAYS))
+        // "3 months 30 days" is four months to anyone; the date stands beside it.
+        var months=ChronoUnit.MONTHS.between(from,to);var left=ChronoUnit.DAYS.between(from.plusMonths(months),to)
+        if(ChronoUnit.DAYS.between(to,from.plusMonths(months+1))<=3) { months++;left=0 }
+        return if(months>=12) Triple(months/12,CountUnit.YEARS,rest(months%12,CountUnit.MONTHS)) else Triple(months,CountUnit.MONTHS,rest(left,CountUnit.DAYS))
     }
     fun eventDate(event:Event,clock:Clock=Clock.systemDefaultZone()):String = formatDate(occurrence(event,clock).date)+(event.time?.let { " · "+it.format(DateTimeFormatter.ofPattern("HH:mm",Locale.ROOT)) } ?: "")
     fun shortDate(date:LocalDate):String {

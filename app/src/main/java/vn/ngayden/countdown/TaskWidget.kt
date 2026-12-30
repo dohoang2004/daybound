@@ -40,7 +40,7 @@ internal object TaskWidget {
 
     fun view(context:Context,id:Int,events:List<Event>,size:SizeF,config:WidgetConfig,maxPixels:Int,drawn:MutableList<Bitmap>):RemoteViews {
         val tasks=tasks(events);val plan=WidgetScenes.plan(tasks,size.width,size.height)
-        val density=WidgetEngine.hostDensity(context.resources.displayMetrics.density)
+        val density=WidgetEngine.hostDensity(context.resources.displayMetrics.density,WidgetEngine.slotScale(size.height))
         fun app(kind:String,fill:Intent.()->Unit)=PendingIntent.getActivity(context,id,Intent(context,MainActivity::class.java)
             .setData(Uri.parse("ngayden://widget/$id/$kind")).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP).apply(fill),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

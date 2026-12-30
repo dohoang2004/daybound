@@ -71,9 +71,9 @@ object WidgetRenderer {
     fun isDawnPalette(e:Event):Boolean = e.palette==DAWN_PALETTE_INDEX && e.colorStart==null && e.colorEnd==null && e.colorMid==null
     /** Near-duplicate indices hidden from the picker while kept in [palettes] so existing events keep rendering identically. */
     val HIDDEN_PALETTES=setOf(7,9,11)
-    /** [scene] and [glass]: a poster widget drawn as one place in the landscape (Q-153). */
-    data class Plan(val slots:List<Slot>,val style:WidgetStyle,val hidden:Int,val footer:RectF?,val scene:WidgetScenes.Scene?=null,val glass:Int=0) {
-        val label get()=scene?.takeIf { it!=WidgetScenes.Scene.LAND && it!=WidgetScenes.Scene.CARDS }?.label ?: style.label
+    /** [scene], [glass] and [sceneLayout]: a poster widget drawn as one place in the landscape (Q-153, Q-255..Q-257, Q-263). */
+    data class Plan(val slots:List<Slot>,val style:WidgetStyle,val hidden:Int,val footer:RectF?,val scene:WidgetScenes.Scene?=null,val glass:Int=0,val sceneLayout:WidgetScenes.SceneLayout?=null,val timelineEvents:List<Event> = emptyList()) {
+        val label get()=sceneLayout?.label ?: scene?.takeIf { it!=WidgetScenes.Scene.LAND && it!=WidgetScenes.Scene.CARDS }?.label ?: style.label
         val count get()=slots.size
     }
     enum class Role { FEATURE,COMPACT }
@@ -1161,7 +1161,7 @@ object WidgetRenderer {
             return
         }
         val pal=DawnArt.paletteFor(event)
-        val photo=if(event.photoEnabled) PhotoStorage.bitmap(context,event.photo) else null
+        val photo=if(event.photoEnabled && event.photoFile.isNotBlank()) PhotoStorage.bitmap(context,event.photoFile) else null
         val photoBg=photo!=null && event.photoAsBackground
         val progress=Countdown.progress(event,clock)
         if(photoBg && photo!=null) {
@@ -1472,8 +1472,8 @@ object WidgetRenderer {
         return PosterCount(n.toString(),Lang.unit(if(live) CountUnit.HOURS else CountUnit.DAYS,n),occ.past && n>0,
             if(live && (e.liveLastDay || e.display==DisplayMode.LIVE)) occ.instant.toEpochMilli() else null)
     }
-    internal fun posterText(plan:Plan,w:Float,h:Float,day:Boolean,clock:Clock,rain:Boolean=false):List<PosterText> =
-        WidgetScenes.texts(plan,w,h,if(rain) WidgetTheme.RAIN else if(day) WidgetTheme.DAY else WidgetTheme.NIGHT,clock)
+    internal fun posterText(plan:Plan,w:Float,h:Float,day:Boolean,clock:Clock,rain:Boolean=false,context:Context?=null):List<PosterText> =
+        WidgetScenes.texts(plan,w,h,if(rain) WidgetTheme.RAIN else if(day) WidgetTheme.DAY else WidgetTheme.NIGHT,clock,context)
 
     /** The square beside the editor: the widget itself. */
     internal fun editorPoster(event:Event,side:Float,pixels:Int,config:WidgetConfig,context:Context?=null):Bitmap {
@@ -1823,7 +1823,7 @@ object WidgetRenderer {
             val bodyWidth=(w-padLeft-padRight).coerceAtLeast(1f)
             val candidateIconW=if(e.icon.isNotBlank() && w>=90 && h>=78) 22f else 0f
             val titleGap=if(h<110f) 2f else if(h<=140f) 3f else 6f
-            val framedPhoto=includePhotoFrame && e.photoEnabled && e.photo.isNotBlank() && !e.photoAsBackground && h>100
+            val framedPhoto=includePhotoFrame && e.photoEnabled && e.photoFile.isNotBlank() && !e.photoAsBackground && h>100
             val countRight=if(framedPhoto) w-minOf(54f,w*.30f)-max(20f,padRight+5f) else w-padRight
             val countW=(countRight-padLeft).coerceAtLeast(1f)
             val dateTextMinW=if(e.showDate) paint(minText,Color.WHITE).measureText(date) else 0f
@@ -2131,7 +2131,7 @@ object WidgetRenderer {
         val effNumberFont=if(isDawn && numberFont==NumberFont.DEFAULT) NumberFont.LIGHT else numberFont
         val dawnBarGradient=if(isDawn || progressBar==ProgressStyle.CONSTELLATION) DawnArt.ACCENT_GRADIENT else null
         val minText=minTextSize(context)
-        val photo=if(!seamless && event.photoEnabled) PhotoStorage.bitmap(context,event.photo) else null
+        val photo=if(!seamless && event.photoEnabled && event.photoFile.isNotBlank()) PhotoStorage.bitmap(context,event.photoFile) else null
         val photoBg=photo!=null && event.photoAsBackground
         val lightSurface=isLightSurface(theme,bgColor)
         val fg=when {

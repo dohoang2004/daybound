@@ -67,7 +67,7 @@ object ReferenceUi {
     internal fun glassBlurRadius(level:Int)=(30+level.coerceIn(0,100)*.7f).toInt()
     internal fun glassGroupAlpha(level:Int)=.10f+level.coerceIn(0,100)*.0012f
     internal fun glassElevatedAlpha(level:Int)=.12f+level.coerceIn(0,100)*.0012f
-    private fun resolveTheme(context:Context,choice:AppTheme):AppTheme {
+    internal fun resolveTheme(context:Context,choice:AppTheme):AppTheme {
         val mode=context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         return choice.resolve(mode==Configuration.UI_MODE_NIGHT_YES)
     }
@@ -558,6 +558,8 @@ object ReferenceUi {
         window.decorView.postDelayed(Runnable { resting.remove(window);if(window.decorView.isAttachedToWindow) mode(0) }.also { resting[window]=it },ms)
     }
     fun duration()=if(ValueAnimator.areAnimatorsEnabled()) 260L else 0L
+    /** Effective motion duration: 0 when animations are disabled or on low-tier devices. */
+    internal fun motion(ms:Long):Long = if(duration()==0L || DeviceTier.low) 0L else ms
     /** One curve for everything that settles into place, one for everything that leaves; res/interpolator holds the same two. */
     val EASE_OUT=android.view.animation.PathInterpolator(.2f,.9f,.1f,1f)
     val EASE_IN=android.view.animation.PathInterpolator(.4f,0f,.9f,.45f)
@@ -627,26 +629,31 @@ object ReferenceUi {
             if(sheet!=null) sheetShot=shot
             activity.recreate()
         }
-        val shot=runCatching { Bitmap.createBitmap(decor.width,decor.height,Bitmap.Config.ARGB_8888) }.getOrNull() ?: return go(null)
+        val shot=runCatching { Bitmap.createBitmap((decor.width/2).coerceAtLeast(1),(decor.height/2).coerceAtLeast(1),Bitmap.Config.ARGB_8888) }.getOrNull() ?: return go(null)
         runCatching {
             android.view.PixelCopy.request(window,shot,{ result ->
-                go(if(result==android.view.PixelCopy.SUCCESS) shot else capture(decor,true))
+                go(if(result==android.view.PixelCopy.SUCCESS) shot else capture(decor,false))
             },android.os.Handler(android.os.Looper.getMainLooper()))
-        }.onFailure { go(capture(decor,true)) }
+        }.onFailure { go(capture(decor,false)) }
     }
     /** Runs [change] under a picture of the screen as it was, which then fades: one layout melts into the next instead of jumping there. */
     fun melt(activity:Activity,change:()->Unit) {
         val window=activity.window;val decor=window.decorView
-        val shot=if(duration()==0L || DeviceTier.low || decor.width<=0 || decor.height<=0) null else runCatching { Bitmap.createBitmap(decor.width,decor.height,Bitmap.Config.ARGB_8888) }.getOrNull()
+        val shot=if(duration()==0L || DeviceTier.low || decor.width<=0 || decor.height<=0) null else runCatching {
+            Bitmap.createBitmap((decor.width/3).coerceAtLeast(1),(decor.height/3).coerceAtLeast(1),Bitmap.Config.ARGB_8888)
+        }.getOrNull()
         if(shot==null) { change();return }
         runCatching {
             android.view.PixelCopy.request(window,shot,{ result ->
-                if(!activity.isDestroyed && !activity.isFinishing) { if(result==android.view.PixelCopy.SUCCESS) { quick(window,500L);fadeAway(decor as ViewGroup,shot) };change() }
+                if(!activity.isDestroyed && !activity.isFinishing) {
+                    change()
+                    if(result==android.view.PixelCopy.SUCCESS) { quick(window,500L);fadeAway(decor as ViewGroup,shot) }
+                }
             },android.os.Handler(android.os.Looper.getMainLooper()))
         }.onFailure { change() }
     }
     /** Call once the recreated activity has its content. */
-    fun arrive(activity:Activity) { val shot=homeShot;homeShot=null;if(shot!=null) fadeAway(activity.window.decorView as ViewGroup,shot) }
+    fun arrive(activity:Activity) { val shot=homeShot;homeShot=null;if(shot!=null) { quick(activity.window,420L);fadeAway(activity.window.decorView as ViewGroup,shot) } }
     fun dropShots() {
         // Home and sheet share one picture, so one side must not recycle what the other still draws.
         homeShot=null;sheetShot=null
@@ -840,12 +847,14 @@ object ReferenceUi {
     /** Q-254: a tab page stands on the scene of the first day, its view lowered to the foot of the hill —
      * du-man.html's sc(C, -400, D?20:-130, D?320:270): the picture starts 400 dp up and fades into the ground
      * between 20 and 320 dp at night, -130 and 270 dp by day. No blur: the bitmap stays light for weak phones. */
-    internal fun addTabScene(panel:FrameLayout,body:LinearLayout,hero:Event) {
+    internal fun addTabScene(panel:FrameLayout,body:LinearLayout,hero:Event,offsetDp:Float=-400f,fadeStartDp:Float?=null,fadeEndDp:Float?=null) {
         val inset=dp(panel.context,20f)
         body.setPadding(inset,body.paddingTop,inset,body.paddingBottom)
         val day=theme==AppTheme.LIGHT
         panel.setBackgroundColor(SceneArt.ground(day))
-        panel.addView(SceneView(panel.context,day,offsetDp=-400f,fadeStartDp=if(day) -130f else 20f,fadeEndDp=if(day) 270f else 320f).apply {
+        val fStart=fadeStartDp ?: if(day) -130f else 20f
+        val fEnd=fadeEndDp ?: if(day) 270f else 320f
+        panel.addView(SceneView(panel.context,day,offsetDp=offsetDp,fadeStartDp=fStart,fadeEndDp=fEnd).apply {
             tag="tab_scene";importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
             bind(hero,day)
         },FrameLayout.LayoutParams(-1,-1))
@@ -893,22 +902,45 @@ object ReferenceUi {
     }
     internal fun pageInsets(page:FrameLayout,top:Int,bottom:Int)=formInsets(page,page.findViewWithTag("settings_header_bar"),page.findViewWithTag(SHEET_BODY),top,bottom)
 
-    /** A page inside a page (Q-217): the same sky, header and glass cards as the event form, without the eclipse, which belongs to the four main pages. */
-    fun sheet(context:Context,title:String,build:(LinearLayout,()->Unit)->Unit):Dialog {
+    /** A page inside a page (Q-217): the same sky, header and glass cards as the event form, without the eclipse, which belongs to the four main pages.
+     * When [hero] is given (c2-7 Nhìn lại), wears the shared scene backdrop and large title matching the main tabs. */
+    fun sheet(context:Context,title:String,hero:Event?=null,onShare:(()->Unit)?=null,build:(LinearLayout,()->Unit)->Unit):Dialog {
         if(context is Activity) hideKeyboard(context)
         val dialog=Sheet(context)
         val outer=FrameLayout(context)
+        val scenic=hero!=null
+        val circleBorder=if(theme==AppTheme.LIGHT) SEPARATOR else Color.argb(30,255,255,255)
         val bar=LinearLayout(context).apply { gravity=Gravity.CENTER_VERTICAL;setPadding(dp(context,16f),dp(context,8f),dp(context,16f),dp(context,8f)) }
-        bar.addView(CircleAction(context,"‹",Color.TRANSPARENT,TEXT,if(theme==AppTheme.LIGHT) SEPARATOR else Color.argb(30,255,255,255)).apply { text=tr("Quay lại");setOnClickListener { dialog.handleBack() } },LinearLayout.LayoutParams(dp(context,40f),dp(context,40f)))
-        bar.addView(text(context,title,TEXT_PAGE_TITLE,bold=true).apply { tag=TAG_PAGE_TITLE;gravity=Gravity.CENTER;fitLine(this) },LinearLayout.LayoutParams(0,-2,1f).apply { marginStart=dp(context,8f);marginEnd=dp(context,8f) })
-        bar.addView(headerButton(context,tr("Xong")) { dialog.dismiss() }.apply {
-            // The arrow already leads back; a button stands here only when there is something to apply, see [setDone].
-            tag="reference_done";visibility=View.GONE
-        },LinearLayout.LayoutParams(-2,dp(context,48f)))
-        styleFormHeader(bar)
+        bar.addView(CircleAction(context,"‹",Color.TRANSPARENT,TEXT,circleBorder).apply { text=tr("Quay lại");setOnClickListener { dialog.handleBack() } },LinearLayout.LayoutParams(dp(context,40f),dp(context,40f)))
+        if(scenic) {
+            bar.addView(View(context).apply { importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO },LinearLayout.LayoutParams(0,1,1f))
+            if(onShare!=null) {
+                val shareBtn=FrameLayout(context).apply {
+                    tag="lookback_share";contentDescription=tr("Chia sẻ");isClickable=true;isFocusable=true
+                    background=GradientDrawable().apply { shape=GradientDrawable.OVAL;setColor(Color.TRANSPARENT);setStroke(dp(context,1f),circleBorder) }
+                    addView(android.widget.ImageView(context).apply {
+                        setImageResource(R.drawable.ic_line_share);setColorFilter(TEXT);importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    },FrameLayout.LayoutParams(dp(context,20f),dp(context,20f),Gravity.CENTER))
+                    setOnClickListener { press(this);onShare() }
+                }
+                bar.addView(shareBtn,LinearLayout.LayoutParams(dp(context,40f),dp(context,40f)))
+            }
+        } else {
+            bar.addView(text(context,title,TEXT_PAGE_TITLE,bold=true).apply { tag=TAG_PAGE_TITLE;gravity=Gravity.CENTER;fitLine(this) },LinearLayout.LayoutParams(0,-2,1f).apply { marginStart=dp(context,8f);marginEnd=dp(context,8f) })
+            bar.addView(headerButton(context,tr("Xong")) { dialog.dismiss() }.apply {
+                // The arrow already leads back; a button stands here only when there is something to apply, see [setDone].
+                tag="reference_done";visibility=View.GONE
+            },LinearLayout.LayoutParams(-2,dp(context,48f)))
+            styleFormHeader(bar)
+        }
         val scroll=ScrollView(context).apply { tag="sheet_scroll";isFillViewport=true;isVerticalScrollBarEnabled=false;clipToPadding=false }
         val barHeightPx=dp(context,60f)
-        val body=LinearLayout(context).apply { tag=SHEET_BODY;orientation=LinearLayout.VERTICAL;setPadding(dp(context,16f),dp(context,16f),dp(context,16f),dp(context,32f));isFocusableInTouchMode=true }
+        val body=LinearLayout(context).apply { tag=SHEET_BODY;orientation=LinearLayout.VERTICAL;setPadding(dp(context,16f),dp(context,if(scenic) 4f else 16f),dp(context,16f),dp(context,32f));isFocusableInTouchMode=true }
+        if(scenic) {
+            body.addView(text(context,title,32f,TEXT,bold=true).apply {
+                tag=TAG_PAGE_TITLE;maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END
+            },LinearLayout.LayoutParams(-1,-2))
+        }
         scroll.addView(body,FrameLayout.LayoutParams(-1,-2))
         scroll.isVerticalFadingEdgeEnabled=true;scroll.setFadingEdgeLength(dp(context,18f))
         val column=LinearLayout(context).apply {
@@ -916,7 +948,20 @@ object ReferenceUi {
             addView(bar,LinearLayout.LayoutParams(-1,barHeightPx))
             addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         }
-        val panel=FrameLayout(context).apply { setBackgroundColor(formSkyColor);addFormSky(this,body,orb=false,low=true);addView(column,FrameLayout.LayoutParams(-1,-1)) }
+        val panel=FrameLayout(context).apply {
+            if(scenic) {
+                val day=theme==AppTheme.LIGHT
+                if(SceneArt.hasPicture(context,hero!!)) addTabScene(this,body,hero,offsetDp=-290f,fadeStartDp=if(day) 48f else 64f,fadeEndDp=if(day) 190f else 220f)
+                else {
+                    addFormSky(this,body,orb=false,low=true)
+                    setBackgroundColor(SceneArt.ground(day))
+                    body.setPadding(dp(context,20f),body.paddingTop,dp(context,20f),body.paddingBottom)
+                }
+            } else {
+                setBackgroundColor(formSkyColor);addFormSky(this,body,orb=false,low=true)
+            }
+            addView(column,FrameLayout.LayoutParams(-1,-1))
+        }
         dialog.content=panel
         outer.addView(panel,FrameLayout.LayoutParams(-1,-1))
         if(Build.VERSION.SDK_INT>=30) outer.setOnApplyWindowInsetsListener { v,insets ->
@@ -1070,25 +1115,84 @@ object ReferenceUi {
         }
         mark(selected);parent.addView(box,LinearLayout.LayoutParams(-1,-2))
     }
+    /** Q-258 #3: container that slides a single accent selection pill across cells with zero allocations in onDraw. */
+    internal open class SlidingPillLayout(context:Context,private val pillRadiusDp:Float):LinearLayout(context) {
+        private val pillPaint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style=android.graphics.Paint.Style.FILL }
+        private val pillRect=android.graphics.RectF()
+        internal var pillLeft=0f; private set
+        internal var pillRight=0f; private set
+        internal var pillShown=false; private set
+        private var selectedIndex=-1
+        private var slideAnim:ValueAnimator?=null
+        init { setWillNotDraw(false) }
+
+        fun selectPill(index:Int,animate:Boolean=true) {
+            selectedIndex=index
+            slideAnim?.cancel();slideAnim=null
+            if(index !in 0 until childCount) { pillShown=false;invalidate();return }
+            val target=getChildAt(index)
+            if(target.width<=0) { pillShown=false;invalidate();return }
+            val toL=target.left.toFloat();val toR=target.right.toFloat()
+            val ms=if(animate && pillShown && isLaidOut) motion(240L) else 0L
+            if(ms==0L) {
+                pillLeft=toL;pillRight=toR;pillShown=true;invalidate();return
+            }
+            val fromL=pillLeft;val fromR=pillRight
+            pillShown=true
+            slideAnim=ValueAnimator.ofFloat(0f,1f).apply {
+                duration=ms;interpolator=EASE_OUT
+                addUpdateListener {
+                    val f=it.animatedValue as Float
+                    pillLeft=fromL+(toL-fromL)*f
+                    pillRight=fromR+(toR-fromR)*f
+                    invalidate()
+                }
+                start()
+            }
+        }
+
+        override fun onLayout(changed:Boolean,l:Int,t:Int,r:Int,b:Int) {
+            super.onLayout(changed,l,t,r,b)
+            if(slideAnim?.isRunning!=true && selectedIndex in 0 until childCount) {
+                val target=getChildAt(selectedIndex)
+                if(target.width>0) { pillLeft=target.left.toFloat();pillRight=target.right.toFloat();pillShown=true }
+            }
+        }
+
+        override fun onDetachedFromWindow() { slideAnim?.cancel();slideAnim=null;super.onDetachedFromWindow() }
+
+        override fun onDraw(canvas:Canvas) {
+            super.onDraw(canvas)
+            if(!pillShown || pillRight<=pillLeft || selectedIndex !in 0 until childCount) return
+            val target=getChildAt(selectedIndex)
+            val r=minOf(dp(context,pillRadiusDp).toFloat(),target.height/2f)
+            pillPaint.color=ACCENT
+            pillRect.set(pillLeft,target.top.toFloat(),pillRight,target.bottom.toFloat())
+            canvas.drawRoundRect(pillRect,r,r,pillPaint)
+        }
+    }
     /** One of a few (Q-217): the chosen cell is filled like the tiles of the widget settings. [side]: the margin to the edges, 16 inside a card.
      * [radius]/[boxRadius]/[tags]: the light switcher of the settings page (c2-8) wears full pills and the tags of the themes. */
     fun segments(parent:LinearLayout,options:List<String>,selected:Int,side:Float=16f,bottom:Float=12f,radius:Float=R_TILE,boxRadius:Float=R_CARD,tags:List<String>?=null,onPick:(Int)->Unit):LinearLayout {
         val context=parent.context
-        val box=LinearLayout(context).apply { background=shape(context,QUIET,boxRadius);setPadding(dp(context,4f),dp(context,4f),dp(context,4f),dp(context,4f)) }
+        val box=SlidingPillLayout(context,radius).apply { background=shape(context,QUIET,boxRadius);setPadding(dp(context,4f),dp(context,4f),dp(context,4f),dp(context,4f)) }
         val cells=mutableListOf<TextView>()
-        fun mark(on:Int)=cells.forEachIndexed { i,cell ->
-            cell.isSelected=i==on
-            cell.background=if(i==on) shape(context,ACCENT,radius) else null;cell.setTextColor(if(i==on) ON_ACCENT else TEXT)
-            cell.typeface=Typeface.create(if(i==on) "sans-serif-medium" else "sans-serif",Typeface.NORMAL)
+        fun mark(on:Int,animate:Boolean) {
+            cells.forEachIndexed { i,cell ->
+                cell.isSelected=i==on
+                cell.background=null;cell.setTextColor(if(i==on) ON_ACCENT else TEXT)
+                cell.typeface=Typeface.create(if(i==on) "sans-serif-medium" else "sans-serif",Typeface.NORMAL)
+            }
+            box.selectPill(on,animate)
         }
         options.forEachIndexed { i,label ->
             val cell=text(context,label,14f,TEXT).apply {
                 tag=tags?.getOrNull(i) ?: "segment_$i";gravity=Gravity.CENTER;maxLines=1;setPadding(dp(context,4f),0,dp(context,4f),0);minHeight=dp(context,44f);minWidth=dp(context,44f);isFocusable=true
-                setOnClickListener { if(!isSelected) { press(this);mark(i);onPick(i) } }
+                setOnClickListener { if(!isSelected) { press(this);mark(i,animate=true);onPick(i) } }
             }
             cells+=cell;box.addView(cell,LinearLayout.LayoutParams(if(options.size>3) -2 else 0,dp(context,44f),1f)) // many cells: each as wide as its word needs
         }
-        mark(selected)
+        mark(selected,animate=false)
         parent.addView(box,LinearLayout.LayoutParams(-1,-2).apply { setMargins(dp(context,side),dp(context,4f),dp(context,side),dp(context,bottom)) })
         // All words of the row in one size: 14, or 12 when they do not fit.
         val shared=options.size>3
@@ -1132,36 +1236,115 @@ object ReferenceUi {
         parent.addView(row,LinearLayout.LayoutParams(-1,-2))
         return box
     }
+    internal const val TICK_CLOSE_MS=240L
+    internal const val TICK_OPEN_MS=180L
+    /** Q-258 #5: shared zero-alloc eclipse-closing tick with one crisp gleam pulse on completion. */
+    internal fun drawEclipseTick(
+        canvas:Canvas,
+        cx:Float,
+        cy:Float,
+        radius:Float,
+        at:Float,
+        gleam:Float,
+        ringColor:Int,
+        d:Float,
+        paint:android.graphics.Paint,
+        path:android.graphics.Path
+    ) {
+        val baseStroke=1.6f*d
+        paint.alpha=255
+        paint.style=android.graphics.Paint.Style.STROKE
+        paint.strokeWidth=baseStroke
+        paint.color=ringColor
+        canvas.drawCircle(cx,cy,(radius-baseStroke/2f).coerceAtLeast(0.5f),paint)
+        if(at>0f) {
+            val close=(at/0.72f).coerceIn(0f,1f)
+            paint.color=ACCENT
+            if(close>=0.99f) {
+                paint.style=android.graphics.Paint.Style.FILL
+                canvas.drawCircle(cx,cy,radius,paint)
+            } else {
+                val strokeW=baseStroke+(radius-baseStroke)*close
+                val ringR=(radius-strokeW/2f).coerceAtLeast(0.5f)
+                paint.style=android.graphics.Paint.Style.STROKE
+                paint.strokeWidth=strokeW
+                canvas.drawCircle(cx,cy,ringR,paint)
+            }
+            val mark=((at-0.52f)/0.48f).coerceIn(0f,1f)
+            if(mark>0f) {
+                val x0=cx-radius*0.36f;val y0=cy+radius*0.04f
+                val x1=cx-radius*0.10f;val y1=cy+radius*0.32f
+                val x2=cx+radius*0.40f;val y2=cy-radius*0.28f
+                val s1=(mark/0.42f).coerceIn(0f,1f)
+                path.reset()
+                path.moveTo(x0,y0)
+                path.lineTo(x0+(x1-x0)*s1,y0+(y1-y0)*s1)
+                if(mark>0.42f) {
+                    val s2=((mark-0.42f)/0.58f).coerceIn(0f,1f)
+                    path.lineTo(x1+(x2-x1)*s2,y1+(y2-y1)*s2)
+                }
+                paint.style=android.graphics.Paint.Style.STROKE
+                paint.strokeWidth=2.1f*d
+                paint.strokeCap=android.graphics.Paint.Cap.ROUND
+                paint.strokeJoin=android.graphics.Paint.Join.ROUND
+                paint.color=ON_ACCENT
+                canvas.drawPath(path,paint)
+            }
+            if(gleam>0f && gleam<1f) {
+                val pulse=kotlin.math.sin(Math.PI*gleam).toFloat().coerceAtLeast(0f)
+                val gleamR=radius+3.5f*d*gleam
+                paint.style=android.graphics.Paint.Style.STROKE
+                paint.strokeWidth=1.25f*d
+                paint.color=if(theme==AppTheme.LIGHT) ACCENT else 0xFFFFE9CF.toInt()
+                paint.alpha=(195*pulse).toInt()
+                canvas.drawCircle(cx,cy,gleamR,paint)
+                paint.alpha=255
+            }
+        }
+    }
     /** A choice with a round tick at the end of its row, or [atStart] for things to do. */
     internal fun tickBox(context:Context,atStart:Boolean=false)=CheckBox(context).apply {
         buttonDrawable=null;background=rowBackground();gravity=Gravity.CENTER_VERTICAL
         val tick=Tick(context)
         setCompoundDrawablesRelativeWithIntrinsicBounds(tick.takeIf { atStart },null,tick.takeIf { !atStart },null);compoundDrawablePadding=dp(context,12f)
     }
-    private class Tick(context:Context):android.graphics.drawable.Drawable() {
-        private val u=dp(context,24f)/24f;private val p=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-        private val mark=android.graphics.Path().apply { moveTo(7.6f,12.4f);lineTo(10.8f,15.5f);lineTo(16.5f,9f) }
-        private var goal=-1f;private var at=0f;private var run:ValueAnimator?=null
+    internal class Tick(context:Context):android.graphics.drawable.Drawable() {
+        private val d=context.resources.displayMetrics.density
+        private val u=dp(context,24f)/24f
+        private val p=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        private val mark=android.graphics.Path()
+        private var goal=-1f
+        internal var at=0f; private set
+        internal var gleam=0f; private set
+        private var run:ValueAnimator?=null
         override fun getIntrinsicWidth()=(24*u).toInt()
         override fun getIntrinsicHeight()=(24*u).toInt()
         override fun isStateful()=true
         override fun onStateChange(state:IntArray):Boolean {
             val to=if(android.R.attr.state_checked in state) 1f else 0f
             if(to==goal) return false
-            val first=goal<0f;goal=to;run?.cancel()
-            if(first || duration()==0L) at=to
-            else run=ValueAnimator.ofFloat(at,to).apply { duration=170;interpolator=EASE_OUT;addUpdateListener { at=it.animatedValue as Float;invalidateSelf() };start() }
+            val first=goal<0f;goal=to;run?.cancel();run=null
+            val ms=if(first) 0L else motion(if(to>0.5f) TICK_CLOSE_MS else TICK_OPEN_MS)
+            if(ms==0L) { at=to;gleam=0f;invalidateSelf();return true }
+            val closing=to>0.5f
+            run=ValueAnimator.ofFloat(at,to).apply {
+                duration=ms;interpolator=if(closing) EASE_OUT else EASE_IN
+                addUpdateListener {
+                    at=it.animatedValue as Float
+                    gleam=if(closing) ((it.animatedFraction-0.55f)/0.45f).coerceIn(0f,1f) else 0f
+                    invalidateSelf()
+                }
+                addListener(object:AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation:Animator) { if(run===animation) { gleam=0f;invalidateSelf() } }
+                })
+                start()
+            }
             invalidateSelf();return true
         }
         override fun draw(c:Canvas) {
-            c.save();c.translate(bounds.left.toFloat(),bounds.top.toFloat());c.scale(u,u)
-            p.style=android.graphics.Paint.Style.STROKE;p.strokeWidth=1.5f;p.color=LINE_MUTED;c.drawCircle(12f,12f,10f,p)
-            if(at>0f) {
-                p.style=android.graphics.Paint.Style.FILL;p.color=ACCENT;p.alpha=(255*at).toInt();c.drawCircle(12f,12f,10.75f*(.6f+.4f*at),p)
-                p.style=android.graphics.Paint.Style.STROKE;p.strokeWidth=2f;p.strokeCap=android.graphics.Paint.Cap.ROUND;p.strokeJoin=android.graphics.Paint.Join.ROUND
-                p.color=ON_ACCENT;p.alpha=(255*at).toInt();c.drawPath(mark,p)
-            }
-            c.restore()
+            val cx=bounds.exactCenterX();val cy=bounds.exactCenterY()
+            val radius=10f*u
+            drawEclipseTick(c,cx,cy,radius,at,gleam,LINE_MUTED,d,p,mark)
         }
         override fun setAlpha(alpha:Int) {}
         override fun setColorFilter(cf:android.graphics.ColorFilter?) {}
@@ -1335,62 +1518,148 @@ object ReferenceUi {
     }
     internal fun formSwitch(context:Context,checked:Boolean)=buildSwitch(context,checked)
     internal fun rowSwitch(context:Context,checked:Boolean)=buildSwitch(context,checked)
-    private fun buildSwitch(context:Context,checked:Boolean):Switch = Switch(context,null,0,R.style.BareSwitch).apply { // the theme's own thumb and track are pictures, decoded for every switch
-        isChecked=checked
-        showText=false
-        switchMinWidth=dp(context,51f)
-        splitTrack=false
-        trackTintList=null
-        thumbTintList=null
-        // Keep Switch's touch handling, checked state and accessibility. Draw the knob in the track
-        // so Android's minimum width of two thumb widths cannot stretch the 51 dp pill.
-        thumbDrawable=shape(context,Color.TRANSPARENT,0f).apply { setSize(dp(context,24f),dp(context,31f)) }
-        trackDrawable=object:GradientDrawable() {
-            private val ink=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-            private val evaluator=android.animation.ArgbEvaluator()
-            private var position=if(checked) 1f else 0f
-            private var target=position
-            private var motion:ValueAnimator?=null
-            init { setSize(dp(context,51f),dp(context,31f)) }
-            override fun isStateful()=true
-            override fun onStateChange(stateSet:IntArray):Boolean {
-                val next=if(android.R.attr.state_checked in stateSet) 1f else 0f
-                if(next==target) return false
-                target=next
-                motion?.cancel()
-                if(!isLaidOut || duration()==0L) position=next else {
-                    motion=ValueAnimator.ofFloat(position,next).apply {
-                        duration=if(LiquidGlass.level>0) 360L else 200L
-                        interpolator=EASE_OUT
-                        addUpdateListener { position=it.animatedValue as Float;invalidateSelf() }
-                        start()
-                    }
-                }
-                invalidateSelf()
-                return true
+    internal fun blendColor(t:Float,from:Int,to:Int):Int {
+        val f=t.coerceIn(0f,1f)
+        val a=(Color.alpha(from)+(Color.alpha(to)-Color.alpha(from))*f).toInt()
+        val r=(Color.red(from)+(Color.red(to)-Color.red(from))*f).toInt()
+        val g=(Color.green(from)+(Color.green(to)-Color.green(from))*f).toInt()
+        val b=(Color.blue(from)+(Color.blue(to)-Color.blue(from))*f).toInt()
+        return Color.argb(a,r,g,b)
+    }
+    /** Q-258 #1: switch track + knob that swells horizontally on press, shrinks on release, and slides with the finger even when glass is off. */
+    internal class SwitchKnobDrawable(private val context:Context,checked:Boolean):GradientDrawable() {
+        private val ink=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        internal var position=if(checked) 1f else 0f; private set
+        internal var press=0f; private set
+        internal var dragging=false
+        private var target=position
+        private var moveAnim:ValueAnimator?=null
+        private var pressAnim:ValueAnimator?=null
+        internal var attached=false
+        init { setSize(dp(context,51f),dp(context,31f)) }
+        override fun isStateful()=true
+        fun press(down:Boolean,animate:Boolean=true) {
+            val to=if(down) 1f else 0f
+            pressAnim?.cancel();pressAnim=null
+            val ms=if(animate) motion(if(down) 180L else 150L) else 0L
+            if(ms==0L) { press=to;invalidateSelf();return }
+            pressAnim=ValueAnimator.ofFloat(press,to).apply {
+                duration=ms;interpolator=EASE_OUT
+                addUpdateListener { press=it.animatedValue as Float;invalidateSelf() }
+                start()
             }
-            override fun draw(canvas:Canvas) {
-                val r=bounds.height()/2f
-                val x=bounds.left+r+(bounds.width()-2*r)*position
-                val off=if(theme==AppTheme.LIGHT) 0x40787880 else 0x66888893
-                ink.color=evaluator.evaluate(position,off,ACCENT) as Int
-                canvas.drawRoundRect(bounds.left.toFloat(),bounds.top.toFloat(),bounds.right.toFloat(),bounds.bottom.toFloat(),r,r,ink)
-                ink.color=evaluator.evaluate(position,Color.WHITE,ON_ACCENT) as Int
-                // Q-143: on its way across, the knob swells into a clear lens with a lit rim.
-                val swell=if(motion?.isRunning==true && LiquidGlass.level>0) kotlin.math.sin(Math.PI*position).toFloat().coerceAtLeast(0f) else 0f
-                val knob=r-dp(context,2f)
-                val w=knob*(1f+.5f*swell);val h=knob*(1f+.22f*swell)
-                ink.alpha=(255*(1f-.72f*swell)).toInt()
+        }
+        fun dragTo(pos:Float) {
+            dragging=true;moveAnim?.cancel();moveAnim=null
+            position=pos.coerceIn(0f,1f);target=position;invalidateSelf()
+        }
+        fun settle(checked:Boolean,animate:Boolean=true) {
+            dragging=false
+            val next=if(checked) 1f else 0f
+            target=next;moveAnim?.cancel();moveAnim=null
+            val ms=if(animate && attached) motion(220L) else 0L
+            if(ms==0L) { position=next;invalidateSelf();return }
+            moveAnim=ValueAnimator.ofFloat(position,next).apply {
+                duration=ms;interpolator=EASE_OUT
+                addUpdateListener { position=it.animatedValue as Float;invalidateSelf() }
+                start()
+            }
+        }
+        fun stop() { moveAnim?.cancel();moveAnim=null;pressAnim?.cancel();pressAnim=null }
+        override fun onStateChange(stateSet:IntArray):Boolean {
+            if(dragging) return false
+            val next=if(android.R.attr.state_checked in stateSet) 1f else 0f
+            if(next==target && moveAnim?.isRunning!=true) return false
+            settle(next==1f,animate=attached)
+            return true
+        }
+        override fun draw(canvas:Canvas) {
+            val r=bounds.height()/2f
+            if(r<=0f) return
+            val off=if(theme==AppTheme.LIGHT) 0x40787880 else 0x66888893
+            ink.color=blendColor(position,off,ACCENT)
+            canvas.drawRoundRect(bounds.left.toFloat(),bounds.top.toFloat(),bounds.right.toFloat(),bounds.bottom.toFloat(),r,r,ink)
+            val travelStretch=if(moveAnim?.isRunning==true) kotlin.math.sin(Math.PI*position).toFloat().coerceAtLeast(0f)*0.45f else 0f
+            val swell=maxOf(press,travelStretch)
+            val knob=r-dp(context,2f)
+            val w=knob*(1f+0.32f*swell)
+            val h=knob*(1f+(if(LiquidGlass.level>0) 0.14f else 0.04f)*swell)
+            val pad=r-knob
+            val minX=bounds.left+pad+w
+            val maxX=(bounds.right-pad-w).coerceAtLeast(minX)
+            val x=minX+(maxX-minX)*position
+            ink.color=blendColor(position,Color.WHITE,ON_ACCENT)
+            if(LiquidGlass.level>0 && swell>0.05f) ink.alpha=(255*(1f-0.55f*swell)).toInt()
+            canvas.drawRoundRect(x-w,bounds.exactCenterY()-h,x+w,bounds.exactCenterY()+h,h,h,ink)
+            ink.alpha=255
+            if(LiquidGlass.level>0 && swell>0.05f) {
+                ink.color=Color.WHITE;ink.alpha=(210*swell).toInt()
+                ink.style=android.graphics.Paint.Style.STROKE;ink.strokeWidth=dp(context,1f).toFloat()
                 canvas.drawRoundRect(x-w,bounds.exactCenterY()-h,x+w,bounds.exactCenterY()+h,h,h,ink)
-                if(swell>0f) {
-                    ink.color=Color.WHITE;ink.alpha=(210*swell).toInt()
-                    ink.style=android.graphics.Paint.Style.STROKE;ink.strokeWidth=dp(context,1f).toFloat()
-                    canvas.drawRoundRect(x-w,bounds.exactCenterY()-h,x+w,bounds.exactCenterY()+h,h,h,ink)
-                    ink.style=android.graphics.Paint.Style.FILL
-                }
+                ink.style=android.graphics.Paint.Style.FILL;ink.alpha=255
             }
         }
     }
+    internal class MotionSwitch(context:Context,checked:Boolean):Switch(context,null,0,R.style.BareSwitch) {
+        internal val knob=SwitchKnobDrawable(context,checked)
+        private val slop=minOf(android.view.ViewConfiguration.get(context).scaledTouchSlop,dp(context,6f))
+        private val travel=dp(context,24f).toFloat().coerceAtLeast(1f)
+        private var downX=0f;private var downY=0f;private var startPos=0f;private var moved=false
+        init {
+            isChecked=checked
+            showText=false
+            switchMinWidth=dp(context,51f)
+            splitTrack=false
+            trackTintList=null
+            thumbTintList=null
+            thumbDrawable=shape(context,Color.TRANSPARENT,0f).apply { setSize(dp(context,24f),dp(context,31f)) }
+            trackDrawable=knob
+        }
+        override fun onAttachedToWindow() { super.onAttachedToWindow();knob.attached=true }
+        override fun onDetachedFromWindow() { knob.attached=false;knob.stop();super.onDetachedFromWindow() }
+        @android.annotation.SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(ev:android.view.MotionEvent):Boolean {
+            if(!isEnabled) return super.onTouchEvent(ev)
+            when(ev.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    downX=ev.x;downY=ev.y;startPos=knob.position;moved=false
+                    knob.press(true)
+                    isPressed=true
+                    return true
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    val dx=ev.x-downX;val dy=ev.y-downY
+                    if(!moved && kotlin.math.abs(dx)>slop && kotlin.math.abs(dx)>=kotlin.math.abs(dy)) {
+                        moved=true
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                    }
+                    if(moved) knob.dragTo(startPos+dx/travel)
+                    return true
+                }
+                android.view.MotionEvent.ACTION_UP -> {
+                    isPressed=false
+                    knob.press(false)
+                    if(moved) {
+                        val want=knob.position>=0.5f
+                        knob.dragging=false
+                        if(isChecked!=want) isChecked=want else knob.settle(want)
+                    } else {
+                        performClick()
+                    }
+                    moved=false
+                    return true
+                }
+                android.view.MotionEvent.ACTION_CANCEL -> {
+                    isPressed=false;moved=false
+                    knob.press(false)
+                    knob.settle(isChecked)
+                    return true
+                }
+            }
+            return super.onTouchEvent(ev)
+        }
+    }
+    private fun buildSwitch(context:Context,checked:Boolean):Switch = MotionSwitch(context,checked)
     fun toggle(parent:LinearLayout,label:String,checked:Boolean,icon:String="",subtitle:String="",onChange:(Boolean)->Unit):Switch {
         divider(parent)
         val context=parent.context
@@ -1499,6 +1768,36 @@ object ReferenceUi {
         view.maxLines=1;view.ellipsize=android.text.TextUtils.TruncateAt.END
         view.setAutoSizeTextTypeUniformWithConfiguration(11,(view.textSize/view.resources.displayMetrics.scaledDensity).toInt().coerceAtLeast(12),1,android.util.TypedValue.COMPLEX_UNIT_SP)
     }
+    /** Q-258 #2: rounded pill fill sweeping left-to-right during a 900 ms hold-to-delete press; zero allocs in draw. */
+    internal class HoldFillDrawable:android.graphics.drawable.Drawable() {
+        private val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style=android.graphics.Paint.Style.FILL }
+        private val clip=android.graphics.Path()
+        private val rect=android.graphics.RectF()
+        internal var progress=0f
+            set(value) { val clamped=value.coerceIn(0f,1f);if(field!=clamped) { field=clamped;invalidateSelf() } }
+        override fun onBoundsChange(bounds:android.graphics.Rect) {
+            rect.set(bounds)
+            val r=rect.height()/2f
+            clip.reset();clip.addRoundRect(rect,r,r,android.graphics.Path.Direction.CW)
+        }
+        override fun draw(canvas:Canvas) {
+            if(rect.isEmpty) return
+            val r=rect.height()/2f
+            paint.color=if(theme==AppTheme.LIGHT) 0xFF9C302E.toInt() else 0xFF7A2224.toInt()
+            canvas.drawRoundRect(rect,r,r,paint)
+            if(progress>0f) {
+                canvas.save();canvas.clipPath(clip)
+                paint.color=DANGER
+                canvas.drawRect(rect.left,rect.top,rect.left+rect.width()*progress,rect.bottom,paint)
+                canvas.restore()
+            }
+        }
+        override fun setAlpha(alpha:Int) { paint.alpha=alpha }
+        override fun setColorFilter(cf:android.graphics.ColorFilter?) { paint.colorFilter=cf }
+        @Suppress("OVERRIDE_DEPRECATION") override fun getOpacity()=android.graphics.PixelFormat.TRANSLUCENT
+    }
+    internal const val HOLD_DELETE_MS=900L
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
     fun confirm(
         context:Context,
         title:String,
@@ -1508,12 +1807,80 @@ object ReferenceUi {
         onCancel:()->Unit={},
         extraLabel:String?=null,
         onExtra:(()->Unit)?=null,
+        holdToConfirm:Boolean=false,
         onConfirm:()->Unit
     ):Dialog =
         // One question with two answers: a small sheet, not a page of its own.
         bottomSheet(context,title,positive,onCancel,onConfirm,ask=true,extra=if(extraLabel!=null && onExtra!=null) extraLabel to onExtra else null) { body,dialog ->
             if(message.isNotBlank()) body.addView(text(context,message,14f,MUTED).apply { gravity=Gravity.CENTER;setLineSpacing(dp(context,3f).toFloat(),1f) },LinearLayout.LayoutParams(-1,-2))
-            if(destructive) dialog.window?.decorView?.findViewWithTag<Button>("sheet_done")?.apply { background=shape(context,DANGER,ROUND);setTextColor(Color.WHITE) }
+            if(destructive) dialog.window?.decorView?.findViewWithTag<Button>("sheet_done")?.apply {
+                setTextColor(Color.WHITE)
+                if(!holdToConfirm) {
+                    background=shape(context,DANGER,ROUND)
+                } else {
+                    val fill=HoldFillDrawable()
+                    background=fill
+                    var holding=false;var startMs=0L;var retractAnim:ValueAnimator?=null;var doneFired=false
+                    val slop=android.view.ViewConfiguration.get(context).scaledTouchSlop
+                    fun stopAll() { holding=false;retractAnim?.cancel();retractAnim=null }
+                    fun retract() {
+                        holding=false
+                        retractAnim?.cancel();retractAnim=null
+                        val ms=motion(180L)
+                        if(ms==0L) { fill.progress=0f;return }
+                        retractAnim=ValueAnimator.ofFloat(fill.progress,0f).apply {
+                            duration=ms;interpolator=EASE_OUT
+                            addUpdateListener { fill.progress=it.animatedValue as Float }
+                            start()
+                        }
+                    }
+                    lateinit var tick:Runnable
+                    tick=Runnable {
+                        if(!holding || !isAttachedToWindow || !dialog.isShowing || doneFired) return@Runnable
+                        val elapsed=android.os.SystemClock.uptimeMillis()-startMs
+                        val p=(elapsed/HOLD_DELETE_MS.toFloat()).coerceIn(0f,1f)
+                        fill.progress=p
+                        if(p>=1f) {
+                            holding=false;doneFired=true
+                            performHapticFeedback(if(Build.VERSION.SDK_INT>=30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS)
+                            performClick()
+                        } else {
+                            postDelayed(tick,16L)
+                        }
+                    }
+                    addOnAttachStateChangeListener(object:View.OnAttachStateChangeListener {
+                        override fun onViewAttachedToWindow(v:View) {}
+                        override fun onViewDetachedFromWindow(v:View) { removeCallbacks(tick);stopAll() }
+                    })
+                    setOnTouchListener { v,ev ->
+                        when(ev.actionMasked) {
+                            android.view.MotionEvent.ACTION_DOWN -> {
+                                if(!doneFired) {
+                                    retractAnim?.cancel();retractAnim=null
+                                    removeCallbacks(tick)
+                                    holding=true;startMs=android.os.SystemClock.uptimeMillis()
+                                    v.isPressed=true
+                                    fill.progress=0f
+                                    postDelayed(tick,16L)
+                                }
+                                true
+                            }
+                            android.view.MotionEvent.ACTION_MOVE -> {
+                                if(holding && (ev.x<-slop || ev.x>v.width+slop || ev.y<-slop || ev.y>v.height+slop)) {
+                                    removeCallbacks(tick);v.isPressed=false;retract()
+                                }
+                                true
+                            }
+                            android.view.MotionEvent.ACTION_UP,android.view.MotionEvent.ACTION_CANCEL -> {
+                                v.isPressed=false
+                                if(holding) { removeCallbacks(tick);retract() }
+                                true
+                            }
+                            else -> false
+                        }
+                    }
+                }
+            }
         }
     fun showMessage(context:Context,title:String,message:String):Dialog = sheet(context,title) { body,_ -> note(body,message);(body.getChildAt(0) as TextView).setTextColor(TEXT) } // it starts on the sky
     /** One line to type. With [offers] it is a short word: large, in the middle, and a few ready ones below it. */
@@ -1885,17 +2252,31 @@ object ReferenceUi {
         }
         mark();parent.addView(box,LinearLayout.LayoutParams(-1,-2));return box
     }
-    /** Units side by side in one track, any number of them on (Q-223). */
-    fun track(parent:LinearLayout,names:List<String>,on:(Int)->Boolean,onPick:(Int)->Unit):LinearLayout {
+    /** Units side by side in one track, any number of them on (Q-223). When [single] is true, the pill slides to the chosen cell. */
+    fun track(parent:LinearLayout,names:List<String>,on:(Int)->Boolean,single:Boolean=false,onPick:(Int)->Unit):LinearLayout {
         val context=parent.context;val inset=dp(context,4f);val room=sheetRoom(context)-2*inset;val least=dp(context,36f).toFloat()
         val size=listOf(TEXT_BODY,TEXT_SUBTITLE).firstOrNull { sp -> widths(context,names,sp).map { maxOf(it+2*dp(context,5f),least) }.sum()<=room-dp(context,8f) } ?: return picks(parent,names,4,on,onPick)
         val cells=mutableListOf<TextView>()
-        fun mark()=cells.forEachIndexed { i,cell -> dress(cell,on(i),R_TILE,Color.TRANSPARENT) }
-        val box=Marked(context,::mark).apply { background=shape(context,QUIET,R_CARD);setPadding(inset,inset,inset,inset) }
-        names.forEachIndexed { i,label -> word(context,label,"pick_$i",size) { onPick(i);mark() }.let { cells+=it;it.minWidth=least.toInt();box.addView(it,LinearLayout.LayoutParams(-2,dp(context,40f),1f)) } }
-        mark();parent.addView(box,LinearLayout.LayoutParams(-1,-2));return box
+        lateinit var box:Marked
+        fun mark(animate:Boolean) {
+            if(single) {
+                val chosen=cells.indices.firstOrNull { on(it) } ?: -1
+                cells.forEachIndexed { i,cell ->
+                    val active=i==chosen
+                    cell.isSelected=active;cell.background=null;cell.setTextColor(if(active) ON_ACCENT else TEXT)
+                    cell.typeface=Typeface.create(if(active) "sans-serif-medium" else "sans-serif",Typeface.NORMAL)
+                }
+                box.selectPill(chosen,animate)
+            } else {
+                box.selectPill(-1,false)
+                cells.forEachIndexed { i,cell -> dress(cell,on(i),R_TILE,Color.TRANSPARENT) }
+            }
+        }
+        box=Marked(context,{ mark(animate=true) },R_TILE).apply { background=shape(context,QUIET,R_CARD);setPadding(inset,inset,inset,inset) }
+        names.forEachIndexed { i,label -> word(context,label,"pick_$i",size) { onPick(i);mark(animate=true) }.let { cells+=it;it.minWidth=least.toInt();box.addView(it,LinearLayout.LayoutParams(-2,dp(context,40f),1f)) } }
+        mark(animate=false);parent.addView(box,LinearLayout.LayoutParams(-1,-2));return box
     }
-    private class Marked(context:Context,val mark:()->Unit):LinearLayout(context)
+    private class Marked(context:Context,val mark:()->Unit,radiusDp:Float=R_TILE):SlidingPillLayout(context,radiusDp)
     /** Shows the choices of [box] as they are now, after something else changed them. */
     fun remark(box:LinearLayout) { (box as Marked).mark() }
     /** A small choice that stands alone, at the end of a heading: 30 high to look at, 44 to touch. */

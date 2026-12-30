@@ -2,7 +2,7 @@
     android:minWidth="180dp" android:minHeight="40dp"
     android:targetCellWidth="3" android:targetCellHeight="1"
     android:minResizeWidth="110dp" android:minResizeHeight="40dp"
-    android:maxResizeWidth="700dp" android:maxResizeHeight="800dp"
+    android:maxResizeWidth="700dp" android:maxResizeHeight="470dp"
     android:resizeMode="horizontal|vertical" android:updatePeriodMillis="10800000"
     android:previewImage="@drawable/widget_preview_3x1" android:previewLayout="@layout/widget_preview_3x1"
     android:initialLayout="@layout/widget_countdown"

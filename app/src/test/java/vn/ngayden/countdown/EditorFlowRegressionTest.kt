@@ -53,10 +53,12 @@ class EditorFlowRegressionTest {
 
     @Test fun dateAndExtraDatesUseMonthGridAndOnlyApplyAfterConfirmation() {
         Robolectric.buildActivity(EventEditorActivity::class.java).setup().use { controller ->
-            val decor=controller.get().window.decorView
-            views(decor).filterIsInstance<EditText>().first().setText("Các ngày đã chọn")
+            val activity=controller.get()
+            activity.window.decorView.findViewWithTag<EditText>("editor_title_input").setText("Các ngày đã chọn")
+            activity.window.decorView.findViewWithTag<View>("editor_more_toggle").performClick();settle()
+            val decor=activity.window.decorView
             val initial=LocalDate.now().plusDays(14)
-            views(decor).first { it.tag=="editor_row_date" }.performClick()
+            decor.findViewWithTag<View>("editor_row_date").performClick()
             var calendar=root(dialog())
             assertTrue(views(calendar).none { it is NumberPicker })
             val heading=views(calendar).first { it.contentDescription=="Chọn tháng và năm" }
@@ -67,24 +69,22 @@ class EditorFlowRegressionTest {
             calendar.findViewWithTag<View>("calendar_$chosen").performClick()
             calendar.findViewWithTag<View>("sheet_done").performClick() // confirms selected date
             settle()
-            views(decor).first { it.tag=="editor_more_toggle" }.performClick()
-            views(decor).first { it.tag=="editor_row_extra_dates" }.performClick()
-            click(root(dialog()),"Các mốc ngày bổ sung")
+            decor.findViewWithTag<View>("editor_row_extra_dates").performClick()
             calendar=root(dialog())
             val extra=chosen.withDayOfMonth(20)
             calendar.findViewWithTag<View>("calendar_$extra").performClick()
             calendar.findViewWithTag<View>("reference_done").performClick()
             settle()
-            views(decor).first { it.tag=="editor_row_date" }.performClick()
+            decor.findViewWithTag<View>("editor_row_date").performClick()
             val cancelSheet=root(dialog())
             cancelSheet.findViewWithTag<View>("calendar_${chosen.withDayOfMonth(18)}").performClick()
             cancelSheet.findViewWithTag<View>("sheet_cancel").performClick() // cancel restores previous date
             settle()
-            val slider=views(decor).filterIsInstance<Switch>().first { it.tag=="editor_toggle_time" }
+            val slider=decor.findViewWithTag<Switch>("editor_toggle_time")
             assertTrue(slider.switchMinWidth>=50*context.resources.displayMetrics.density)
             slider.performClick()
             assertTrue(slider.isChecked)
-            views(decor).first { it.tag=="editor_save" }.performClick()
+            decor.findViewWithTag<View>("editor_save").performClick()
             val event=EventStore(context).events().single { it.title=="Các ngày đã chọn" }
             assertEquals(chosen,event.date)
             assertEquals(listOf(extra),event.extraDates)
@@ -92,38 +92,39 @@ class EditorFlowRegressionTest {
         }
     }
 
-    @Test fun horizontalPreviewAndUnsavedTextSurviveRecreationAndCancelDoesNotSave() {
+    @Test fun chosenSceneAndUnsavedTextSurviveRecreationAndCancelDoesNotSave() {
         Robolectric.buildActivity(EventEditorActivity::class.java).setup().use { controller ->
-            val activity=controller.get();val decor=activity.window.decorView
-            decor.measure(View.MeasureSpec.makeMeasureSpec(1179,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(2556,View.MeasureSpec.EXACTLY));decor.layout(0,0,1179,2556)
-            views(decor).filterIsInstance<EditText>().first().setText("Bản nháp chưa lưu")
-            views(decor).first { it.tag=="editor_row_widget_bg" }.performClick();settle()
-            views(ReferenceUi.lastMenu!!.contentView).first { it.tag=="editor_wbg_DAY" }.performClick();settle()
-            assertEquals(WidgetTheme.DAY.label,(views(decor).first { it.tag=="editor_row_widget_bg" } as LineRow).value)
+            val activity=controller.get()
+            activity.window.decorView.findViewWithTag<EditText>("editor_title_input").setText("Bản nháp chưa lưu")
+            activity.window.decorView.findViewWithTag<View>("editor_more_toggle").performClick();settle()
+            activity.window.decorView.findViewWithTag<View>("editor_scene_SEA").performClick();settle()
+            assertTrue(activity.window.decorView.findViewWithTag<View>("editor_scene_SEA").isSelected)
             controller.recreate()
             val recreated=controller.get().window.decorView
-            assertEquals("Bản nháp chưa lưu",views(recreated).filterIsInstance<EditText>().first().text.toString())
-            assertEquals(WidgetTheme.DAY.label,(views(recreated).first { it.tag=="editor_row_widget_bg" } as LineRow).value)
-            views(recreated).first { it.tag=="editor_close" }.performClick()
+            assertEquals("Bản nháp chưa lưu",recreated.findViewWithTag<EditText>("editor_title_input").text.toString())
+            assertTrue(recreated.findViewWithTag<View>("editor_scene_SEA").isSelected)
+            recreated.findViewWithTag<View>("editor_close").performClick();settle()
+            controller.get().window.decorView.findViewWithTag<View>("editor_close").performClick();settle()
             assertFalse(EventStore(context).events().any { it.title=="Bản nháp chưa lưu" })
         }
     }
 
     @Test fun repeatCustomAndIndependentUnitSwitchesAreSavedAfterRecreation() {
         Robolectric.buildActivity(EventEditorActivity::class.java).setup().use { controller ->
-            val decor=controller.get().window.decorView
-            views(decor).filterIsInstance<EditText>().first().setText("Lịch có định dạng riêng")
-            views(decor).first { it.tag=="editor_row_repeat" }.performClick();settle()
+            val activity=controller.get()
+            activity.window.decorView.findViewWithTag<EditText>("editor_title_input").setText("Lịch có định dạng riêng")
+            activity.window.decorView.findViewWithTag<View>("editor_more_toggle").performClick();settle()
+            val decor=activity.window.decorView
+            decor.findViewWithTag<View>("editor_row_repeat").performClick();settle()
             views(ReferenceUi.lastMenu!!.contentView).first { it.tag=="repeat_opt_CUSTOM" }.performClick()
             val custom=dialog();val pickers=views(root(custom)).filterIsInstance<NumberPicker>()
             pickers[0].value=2;pickers[1].value=3
             click(root(custom),"Xong")
-            views(decor).first { it.tag=="editor_more_toggle" }.performClick()
-            views(decor).first { it.tag=="editor_row_format" }.performClick()
+            decor.findViewWithTag<View>("editor_row_format").performClick()
             val formatting=dialog();val units=root(formatting).findViewWithTag<ViewGroup>("counting_units")
             for(unit in listOf(CountUnit.WEEKS,CountUnit.YEARS)) units.findViewWithTag<View>("pick_${unit.ordinal}").performClick()
             click(root(formatting),"Xong")
-            controller.recreate();views(controller.get().window.decorView).first { it.tag=="editor_save" }.performClick()
+            controller.recreate();controller.get().window.decorView.findViewWithTag<View>("editor_save").performClick()
             val event=EventStore(context).events().first { it.title=="Lịch có định dạng riêng" }
             assertEquals(RepeatUnit.MONTHS,event.repeat);assertEquals(2,event.interval)
             assertEquals(DisplayMode.CUSTOM,event.display)
@@ -134,26 +135,23 @@ class EditorFlowRegressionTest {
     @Test fun reminderSheetRequiresDoneAndCanKeepSeveralOffsets() {
         Robolectric.buildActivity(EventEditorActivity::class.java).setup().use { controller ->
             val decor=controller.get().window.decorView
-            views(decor).filterIsInstance<EditText>().first().setText("Nhắc nhiều lần")
-            views(decor).first { it.tag=="editor_toggle_notify" }.performClick();settle()
-            views(decor).first { it.tag=="editor_row_reminders" }.performClick();val reminder=dialog()
+            decor.findViewWithTag<EditText>("editor_title_input").setText("Nhắc nhiều lần")
+            decor.findViewWithTag<View>("editor_chip_reminders").performClick();settle()
+            val reminder=dialog()
+            root(reminder).findViewWithTag<View>("editor_toggle_notify").performClick();settle()
             for(name in listOf("3 ngày","1 ngày")) views(root(reminder)).filterIsInstance<TextView>().first { it.text.toString()==name }.performClick()
             click(root(reminder),"Xong")
-            views(decor).first { it.tag=="editor_save" }.performClick()
+            decor.findViewWithTag<View>("editor_save").performClick()
             assertEquals(listOf(86400L,259200L),EventStore(context).events().first { it.title=="Nhắc nhiều lần" }.reminders)
         }
     }
 
-    @Test fun previewPagerAndCircleActionWorkViaPerformClickAndTouch() {
+    @Test fun sceneHeaderAndCircleActionWorkViaPerformClickAndTouch() {
         Robolectric.buildActivity(EventEditorActivity::class.java).setup().use { controller ->
             val decor=controller.get().window.decorView
             decor.measure(View.MeasureSpec.makeMeasureSpec(1179,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(2556,View.MeasureSpec.EXACTLY));decor.layout(0,0,1179,2556)
             settle()
-            val card=views(decor).first { it.tag=="editor_preview_card" } as ViewGroup
-            val image=card.getChildAt(0) as ImageView
-            awaitArtwork()
-            assertNotNull("2x2 preview bitmap must be rendered",image.drawable)
-            assertTrue(image.contentDescription.toString().isNotBlank())
+            assertNotNull("Add screen must mount editor_scene",decor.findViewWithTag<View>("editor_scene"))
 
             var clicks=0
             val action=CircleAction(controller.get(),"+",android.graphics.Color.BLUE).apply { setOnClickListener { clicks++ } }
@@ -171,33 +169,6 @@ class EditorFlowRegressionTest {
             action.dispatchTouchEvent(MotionEvent.obtain(0,30,MotionEvent.ACTION_UP,300f,300f,0))
             settle()
             assertEquals(2,clicks)
-        }
-    }
-
-    @Test fun moreOptionsCollapseForNewEventPersistForSavedAndActionBarShowsFourButtons() {
-        Robolectric.buildActivity(EventEditorActivity::class.java).setup().use { controller ->
-            val decor=controller.get().window.decorView
-            assertEquals(View.GONE,views(decor).first { it.tag=="editor_more_group" }.visibility)
-            assertNull(views(decor).firstOrNull { it.tag=="editor_action_bar" })
-        }
-        val saved=EventStore(context).save(Event(0,"Credit card payment due",LocalDate.now().plusDays(5),repeat=RepeatUnit.MONTHS))
-        val intent=android.content.Intent(context,EventEditorActivity::class.java).putExtra("event_id",saved.id)
-        Robolectric.buildActivity(EventEditorActivity::class.java,intent).setup().use { controller ->
-            val decor=controller.get().window.decorView
-            val title=views(decor).filterIsInstance<TextView>().single { it.tag==ReferenceUi.TAG_PAGE_TITLE }
-            assertEquals(tr("Sửa sự kiện"),title.text.toString())
-            assertNotNull(views(decor).firstOrNull { it.tag=="editor_action_share" })
-            assertNotNull(views(decor).firstOrNull { it.tag=="editor_action_duplicate" })
-            assertNotNull(views(decor).firstOrNull { it.tag=="editor_action_archive" })
-            assertNotNull(views(decor).firstOrNull { it.tag=="editor_action_delete" })
-            assertEquals(View.GONE,views(decor).first { it.tag=="editor_more_group" }.visibility)
-            views(decor).first { it.tag=="editor_more_toggle" }.performClick()
-            assertEquals(View.VISIBLE,views(decor).first { it.tag=="editor_more_group" }.visibility)
-            assertTrue(EventStore(context).editorMoreExpanded())
-        }
-        Robolectric.buildActivity(EventEditorActivity::class.java,intent).setup().use { controller ->
-            val decor=controller.get().window.decorView
-            assertEquals(View.VISIBLE,views(decor).first { it.tag=="editor_more_group" }.visibility)
         }
     }
 }

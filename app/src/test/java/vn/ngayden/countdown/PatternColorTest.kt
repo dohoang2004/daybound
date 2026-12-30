@@ -39,17 +39,4 @@ class PatternColorTest {
             val before=greens(null);val after=greens(Color.GREEN);assertTrue("$theme $pattern: $before -> $after",after>before+20)
         }
     }
-    @Test fun theRowComesWithThePattern() {
-        val store=EventStore(context);val saved=store.save(event.copy(id=0,pattern=0))
-        Robolectric.buildActivity(EventEditorActivity::class.java,Intent(context,EventEditorActivity::class.java).putExtra("event_id",saved.id)).setup().use { form ->
-            val root=form.get().window.decorView;fun settle()=shadowOf(Looper.getMainLooper()).idle()
-            val row=root.findViewWithTag<LineRow>("editor_row_pattern_color");assertEquals(View.GONE,row.visibility)
-            root.findViewWithTag<View>("editor_row_pattern").performClick();settle();ReferenceUi.lastMenu!!.contentView.findViewWithTag<View>("editor_pat_2").performClick();settle()
-            assertEquals(View.VISIBLE,row.visibility);assertEquals("Tự động",row.value)
-            row.performClick();settle();ShadowDialog.getLatestDialog().window!!.decorView.run { findViewWithTag<View>("color_dot_12").performClick();findViewWithTag<View>("sheet_done").performClick() };settle()
-            assertEquals(ColorPicker.hex(ColorPicker.dots[12]),row.value)
-            root.findViewWithTag<View>("editor_save").performClick()
-            assertEquals(ColorPicker.dots[12],EventStore(context).events().single { it.id==saved.id }.patternColor)
-        }
-    }
 }

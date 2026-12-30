@@ -104,6 +104,126 @@ internal object Sheets {
         val said=and(if(times.size>3) times.take(2)+tr("%s lần nữa",times.size-2) else times)
         return if(plain) tr("Báo %s ngày %s",time,said) else tr("Báo %s",said)
     }
+    /** Merged event reminder sheet (s4-4-3): Notify toggle, offsets + alert hour (when on), and Milestone toggle (when eligible). */
+    fun eventReminders(
+        context:Context,
+        event:Event,
+        onRequestPermission:()->Unit,
+        onDone:(notify:Boolean,reminders:List<Long>,remindAt:LocalTime?,milestones:Boolean)->Unit
+    ):android.app.Dialog {
+        var notifyOn=event.notify
+        var milestonesOn=event.milestones
+        val on=event.reminders.filter { it>0L }.toMutableSet()
+        var hour=event.remindAt
+        val added=on.toMutableSet()
+        val dayOnly=event.time==null
+        // BUG-28: a new future event defaults to COUNT_UP; don't offer milestones until past, saved, or FIRST_DAY.
+        val showMilestones=Countdown.occurrence(event).past || event.milestones ||
+            event.after==AfterPolicy.FIRST_DAY || (event.id!=0L && event.after==AfterPolicy.COUNT_UP)
+        return ReferenceUi.bottomSheet(context,tr("Nhắc trước"),onDone={ onDone(notifyOn,on.sorted(),hour,milestonesOn) },keepOnBack=true) { body,_ ->
+            fun dp(v:Float)=ReferenceUi.dp(context,v)
+            val topGroup=ReferenceUi.lineGroup(body)
+            val detailsBox=LinearLayout(context).apply { orientation=LinearLayout.VERTICAL }
+            lateinit var syncVis:()->Unit
+            ReferenceUi.lineToggle(topGroup,tr("Thông báo"),notifyOn,R.drawable.ic_line_bell) { enabled ->
+                notifyOn=enabled
+                syncVis()
+                if(enabled) onRequestPermission()
+            }.apply { tag="editor_toggle_notify" }
+
+            val line=ReferenceUi.result(detailsBox)
+            fun show() { line.text=remindersLine(event,on,hour) }
+            fun host()=LinearLayout(context).apply { orientation=LinearLayout.VERTICAL;detailsBox.addView(this,LinearLayout.LayoutParams(-1,-2)) }
+            val before=host()
+            fun offers() {
+                before.removeAllViews()
+                val offsets=((if(dayOnly) DAYS_BEFORE else TIME_BEFORE)+added).distinct().sorted().toMutableList()
+                for(spare in SPARE) if(offsets.size>9 && spare !in on && spare !in added) offsets.remove(spare)
+                ReferenceUi.picks(before,offsets.map(::offsetName)+tr("Khác…"),on={ offsets.getOrNull(it) in on }) { i ->
+                    val offset=offsets.getOrNull(i)
+                    if(offset==null) ownOffset(context,dayOnly) { own -> added+=own;on+=own;offers();show() }
+                    else { if(!on.remove(offset)) on+=offset;show() }
+                }.tag="reminder_picks"
+            }
+            offers()
+            if(dayOnly) {
+                ReferenceUi.lineSection(detailsBox,tr("Lúc"),topDp=16f)
+                val times=host()
+                fun hours() {
+                    times.removeAllViews();val now=hour ?: ReminderPlanner.DAY_ALERT;val list=(ALERT_TIMES+now).distinct().sorted()
+                    ReferenceUi.picks(times,list.map(::clock)+"…",list.size+1,{ list.getOrNull(it)==(hour ?: ReminderPlanner.DAY_ALERT) }) { i ->
+                        val time=list.getOrNull(i)
+                        if(time==null) ReferenceUi.time(context,tr("Giờ báo"),now) { hour=it;hours();show() } else { hour=time.takeIf { it!=ReminderPlanner.DAY_ALERT };show() }
+                    }.apply { tag="reminder_times";findViewWithTag<android.view.View>("pick_${list.size}").contentDescription=tr("Giờ khác…") }
+                }
+                hours()
+            }
+            show()
+            body.addView(detailsBox,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(12f) })
+            syncVis={ detailsBox.visibility=if(notifyOn) android.view.View.VISIBLE else android.view.View.GONE }
+            syncVis()
+
+            if(showMilestones) {
+                val mileGroup=ReferenceUi.lineGroup(body).apply { (layoutParams as LinearLayout.LayoutParams).topMargin=dp(16f) }
+                ReferenceUi.lineToggle(mileGroup,tr("Báo mốc tròn"),milestonesOn,R.drawable.ic_line_star,tr("100, 365, 1000 ngày… và mỗi năm")) { enabled ->
+                    milestonesOn=enabled
+                    if(enabled) onRequestPermission()
+                }.apply { tag="editor_toggle_milestones" }
+            }
+            body.addView(android.widget.Space(context),LinearLayout.LayoutParams(1,dp(4f)))
+        }
+    }
+
+    /** Merged event skipping sheet (s4-4-3): Workdays-only switch at top + weekday & date exclusions. */
+    fun eventSkipping(
+        context:Context,
+        event:Event,
+        onDone:(weekdays:Set<Int>,dates:Set<LocalDate>,skipHolidays:Boolean)->Unit
+    ):android.app.Dialog {
+        val days=event.excludedWeekdays.toMutableSet()
+        var single=event.excludedDates
+        var skipHols=event.skipHolidays
+        return ReferenceUi.bottomSheet(context,tr("Bỏ qua ngày"),onDone={ onDone(days.toSet(),single,skipHols) },keepOnBack=true) { body,_ ->
+            fun dp(v:Float)=ReferenceUi.dp(context,v)
+            val line=ReferenceUi.result(body)
+            fun count(e:Event)=Countdown.components(e.copy(display=DisplayMode.CUSTOM,units=setOf(CountUnit.DAYS))).firstOrNull()?.value ?: 0L
+            fun show() {
+                val whole=count(event.copy(excludedWeekdays=emptySet(),excludedDates=emptySet(),skipHolidays=false))
+                val kept=count(event.copy(excludedWeekdays=days.toSet(),excludedDates=single,skipHolidays=skipHols))
+                line.text=if(whole==kept) skippingName(days,single).let { if(days.isEmpty() && single.isEmpty() && !skipHols) tr("Đếm mọi ngày") else tr("Bỏ %s",it) }
+                    else tr("Đếm %s ngày, bỏ %s ngày",kept,whole-kept)
+            }
+            var syncing=false
+            lateinit var track:LinearLayout
+            val workdaysGroup=ReferenceUi.lineGroup(body).apply { (layoutParams as LinearLayout.LayoutParams).bottomMargin=dp(12f) }
+            val workdaysSwitch=ReferenceUi.lineToggle(workdaysGroup,tr("Chỉ tính ngày làm việc"),skipHols && 6 in days && 7 in days,R.drawable.ic_line_cal) { enabled ->
+                if(syncing) return@lineToggle
+                skipHols=enabled
+                if(enabled) { days+=6;days+=7 } else { days-=6;days-=7 }
+                ReferenceUi.remark(track)
+                show()
+            }.apply { tag="editor_toggle_workdays" }
+
+            ReferenceUi.lineSection(body,tr("Không tính các thứ"),topDp=4f)
+            track=ReferenceUi.track(body,WEEK.map { tr(it) },{ it+1 in days }) { i ->
+                if(!days.remove(i+1)) days+=i+1
+                val isWorkdays=skipHols && 6 in days && 7 in days
+                if(6 !in days || 7 !in days) skipHols=false
+                if(workdaysSwitch.isChecked!=isWorkdays) {
+                    syncing=true;workdaysSwitch.isChecked=isWorkdays;syncing=false
+                }
+                show()
+            }.apply { tag="skip_weekdays" }
+            ReferenceUi.lineSection(body,tr("Không tính các ngày"),tr("Chỉ áp dụng cho sự kiện này. Tháng/năm dùng lịch thực; đồng hồ trực tiếp dùng thời gian thực."),topDp=20f)
+            fun name()=if(single.isEmpty()) tr("Chọn ngày") else tr("%s ngày",single.size)
+            lateinit var pick:TextView
+            ReferenceUi.picks(body,listOf(name()),1) {
+                CalendarMonthPicker.show(context,tr("Ngày không tính"),single.minOrNull() ?: LocalDate.now(),single,multiple=true) { single=it;pick.text=name();show() }
+            }.apply { tag="skip_dates";pick=findViewWithTag("pick_0") }
+            show()
+        }
+    }
+
     /** The calls before [event] and, for a day without a time, the hour of all of them. [event]: null in the settings. */
     fun reminders(context:Context,event:Event?,current:List<Long>,at:LocalTime?,onDone:(List<Long>,LocalTime?)->Unit) {
         val on=current.filter { it>0L }.toMutableSet();var hour=at;val added=on.toMutableSet();val dayOnly=event?.time==null

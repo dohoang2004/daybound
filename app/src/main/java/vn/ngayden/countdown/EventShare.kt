@@ -25,7 +25,8 @@ import org.json.JSONObject
 object EventShare {
     private const val PREFIX="ngayden://event?data="
     fun payload(event:Event):String {
-        val json=EventCodec.encode(event.copy(id=0,photo="",icon=event.iconText,notify=false,archived=false)).toString().toByteArray(Charsets.UTF_8)
+        val keptPhoto=if(event.chosenScene.isNotEmpty()) event.photo else ""
+        val json=EventCodec.encode(event.copy(id=0,photo=keptPhoto,icon=event.iconText,notify=false,archived=false)).toString().toByteArray(Charsets.UTF_8)
         require(json.size<=16_384) { tr("Sự kiện quá dài cho mã QR. Hãy dùng tệp sao lưu.") }
         val output=ByteArrayOutputStream();DeflaterOutputStream(output).use { it.write(json) }
         val value=PREFIX+Base64.encodeToString(output.toByteArray(),Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
@@ -43,7 +44,9 @@ object EventShare {
         val raw=parsing { InflaterInputStream(ByteArrayInputStream(zipped)).use { input ->
             val data=PhotoStorage.readBounded(input,16_384);data.toString(Charsets.UTF_8)
         } }
-        return parsing { EventCodec.decode(JSONObject(raw)) }.copy(id=0,photo="",notify=false,archived=false).also { require(it.title.isNotBlank()) }
+        return parsing { EventCodec.decode(JSONObject(raw)) }.let { decoded ->
+            decoded.copy(id=0,photo=if(decoded.chosenScene.isNotEmpty()) decoded.photo else "",notify=false,archived=false)
+        }.also { require(it.title.isNotBlank()) }
     }
     fun qr(event:Event,size:Int=600):Bitmap {
         val matrix=QRCodeWriter().encode(payload(event),BarcodeFormat.QR_CODE,size,size,mapOf(EncodeHintType.MARGIN to 4,EncodeHintType.CHARACTER_SET to "UTF-8"))
@@ -126,7 +129,7 @@ object EventShare {
         val w=bw.toFloat();val h=bh.toFloat()
         val paint=Paint(Paint.ANTI_ALIAS_FLAG)
         val (startColor,endColor)=WidgetRenderer.colors(event)
-        val photo=if(event.photoEnabled && event.photo.isNotBlank()) PhotoStorage.bitmap(context,event.photo) else null
+        val photo=if(event.photoEnabled && event.photoFile.isNotBlank()) PhotoStorage.bitmap(context,event.photoFile) else null
         if(photo!=null && event.photoAsBackground) {
             val ratio=maxOf(w/photo.width,h/photo.height)
             val pw=photo.width*ratio;val ph=photo.height*ratio
@@ -210,7 +213,7 @@ object EventShare {
         val rx=26f
         val dateText=Countdown.displayDate(event,clock)
         val copy=DawnArt.stampCounter(event,clock)
-        val photo=if(event.photoEnabled && event.photo.isNotBlank()) PhotoStorage.bitmap(context,event.photo) else null
+        val photo=if(event.photoEnabled && event.photoFile.isNotBlank()) PhotoStorage.bitmap(context,event.photoFile) else null
 
         c.save()
         c.translate(sx,sy)
@@ -609,8 +612,12 @@ object EventShare {
         } else root }
         val event=parsing { EventCodec.decode(obj) }
         require(event.title.isNotBlank()) { tr("Sự kiện cần có tên") }
-        val photoData=root.optJSONObject("photos")?.optString(event.photo).orEmpty()
-        val photo=if(photoData.isNotBlank()) PhotoStorage.importBytes(context,Base64.decode(photoData,Base64.DEFAULT)) else ""
+        val photoData=event.photoFile.takeIf { it.isNotBlank() }?.let { root.optJSONObject("photos")?.optString(it) }.orEmpty()
+        val photo=when {
+            photoData.isNotBlank() -> PhotoStorage.importBytes(context,Base64.decode(photoData,Base64.DEFAULT))
+            event.chosenScene.isNotEmpty() -> event.photo
+            else -> ""
+        }
         val iconData=event.iconImage.takeIf { it.isNotBlank() }?.let { root.optJSONObject("photos")?.optString(it) }.orEmpty()
         val icon=if(iconData.isNotBlank()) Event.ICON_IMAGE+PhotoStorage.importBytes(context,Base64.decode(iconData,Base64.DEFAULT),png=true) else event.iconText
         return event.copy(id=0,photo=photo,icon=icon,notify=false,archived=false)

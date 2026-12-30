@@ -39,9 +39,12 @@ class TaskWidgetTest {
         assertEquals(4,WidgetEngine.withTasks(listOf(trip),config).size)
         assertEquals(2,WidgetEngine.withTasks(listOf(trip,trip.copy(id=8)),config).size)
         assertEquals(1,WidgetEngine.withTasks(listOf(trip.copy(checklist=emptyList())),config).size)
-        for(theme in listOf(WidgetTheme.NIGHT,WidgetTheme.DAY,WidgetTheme.LEGACY)) for((w,h) in listOf(131f to 308f,198f to 134f,202f to 221f,276f to 308f)) {
+        for(theme in listOf(WidgetTheme.NIGHT,WidgetTheme.DAY,WidgetTheme.LEGACY)) for((w,h) in listOf(131f to 308f,198f to 134f,347f to 172f,202f to 221f,276f to 308f)) {
             val shown=WidgetEngine.withTasks(listOf(trip),config.copy(theme=theme))
-            assertTrue("$theme $w×$h",WidgetRenderer.plan(shown,w,h,config.copy(theme=theme),context).slots.size>1)
+            val slots=WidgetRenderer.plan(shown,w,h,config.copy(theme=theme),context).slots
+            // Q-256: 3×2 scenic widget (198×134 @ 640dpi) has no list; Legacy keeps its old list.
+            if(theme.scenic && w<300f && h<180f) assertEquals("$theme $w×$h (3×2 scenic has no list)",1,slots.size)
+            else assertTrue("$theme $w×$h",slots.size>1)
             val image=WidgetRenderer.render(shown,w,h,config.copy(theme=theme),context)
             File("build/test-evidence/viec").apply { mkdirs() }.resolve("$theme-${w.toInt()}x${h.toInt()}.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG,100,it) }
         }

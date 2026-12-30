@@ -33,9 +33,9 @@ class ExploreTest {
 
     @Test fun everyFeatureIsOneTapAway() {
         val opens=mapOf("sentence" to "QuickAddActivity","holidays" to "editor_quick_holidays","workdays" to "editor_toggle_workdays","milestones" to "editor_toggle_milestones","study" to "editor_row_study")
-        val sheets=setOf("notes","month","leave","archive","lookback","moment","stamp","tasks_widget","tasks_repeat");val tabs=mapOf("tasks" to TabBar.TASKS,"scenes" to TabBar.WIDGETS)
-        val doors=mapOf("weather" to "settings_weather","morning" to "settings_reminders","sync" to "settings_calendar_sync");val seen=mutableSetOf<String>()
-        for(key in opens.keys+sheets+tabs.keys+doors.keys) Robolectric.buildActivity(MainActivity::class.java).setup().use { main ->
+        val sheets=setOf("notes","month","leave","archive","lookback","moment","stamp","tasks_widget","tasks_repeat","widgets_guide");val tabs=mapOf("tasks" to TabBar.TASKS,"scenes" to TabBar.WIDGETS)
+        val doors=mapOf("weather" to "settings_weather","morning" to "settings_reminders","sync" to "settings_calendar_sync");val actions=setOf("widgets_refresh");val seen=mutableSetOf<String>()
+        for(key in opens.keys+sheets+tabs.keys+doors.keys+actions) Robolectric.buildActivity(MainActivity::class.java).setup().use { main ->
             val activity=main.get();settle()
             activity.window.decorView.findViewWithTag<View>("tab_bar").let { bar -> (0 until (bar as ViewGroup).childCount).map(bar::getChildAt)[TabBar.SETTINGS].performClick() };settle()
             openTab(activity).findViewWithTag<View>("settings_explore").performClick();settle()
@@ -49,8 +49,9 @@ class ExploreTest {
                 val row=openTab(activity).findViewWithTag<View>(door);val group=row.parent as ViewGroup
                 assertEquals("$key is unfolded",1f,(group.getChildAt(group.indexOfChild(row)+1) as Fold).part,.001f) }
             if(key in sheets && key!="tasks_widget") assertNotSame("$key opens a page",page,ShadowDialog.getLatestDialog())
+            if(key in actions) assertEquals(tr("Đã làm mới widget"),org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
         }
-        assertEquals(opens.keys+sheets+tabs.keys+doors.keys+"tile",seen)
+        assertEquals(opens.keys+sheets+tabs.keys+doors.keys+actions+"tile",seen)
         assertTrue("The dot goes once the page was seen",EventStore(context).explored())
     }
 
@@ -59,9 +60,12 @@ class ExploreTest {
         for(tag in listOf("editor_quick_holidays","editor_toggle_workdays","editor_toggle_milestones","editor_row_study"))
             Robolectric.buildActivity(EventEditorActivity::class.java,android.content.Intent(context,EventEditorActivity::class.java).putExtra("show_row",tag)).setup().use { form ->
                 ShadowDialog.reset();settle(1200)
-                val row=form.get().window.decorView.findViewWithTag<View>(tag)
-                assertNotNull(tag,row);assertTrue("$tag is on the page",row.isShown)
-                if(tag in setOf("editor_quick_holidays","editor_row_study")) assertTrue("$tag opens its sheet",ShadowDialog.getLatestDialog()?.isShowing==true)
+                val sheet=ShadowDialog.getLatestDialog()
+                assertTrue("$tag opens its sheet",sheet?.isShowing==true)
+                val target=form.get().window.decorView.findViewWithTag<View>(tag)
+                    ?: sheet!!.window!!.decorView.findViewWithTag<View>(tag)
+                assertNotNull(tag,target);assertTrue("$tag is shown",target.isShown)
+                sheet?.dismiss()
                 @Suppress("DEPRECATION") form.get().onBackPressed()
             }
         assertEquals("Looking around saves nothing",before,EventStore(context).events())

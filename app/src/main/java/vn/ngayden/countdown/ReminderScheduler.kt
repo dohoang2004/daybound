@@ -119,10 +119,13 @@ object ReminderScheduler {
     private fun putOff(prefs:SharedPreferences,events:List<Event>)=prefs.getStringSet(SNOOZED,emptySet())!!.mapNotNull { line ->
         line.substringBefore(' ').toLongOrNull()?.let { ReminderPlanner.again(events,line.substringAfter(' '),Instant.ofEpochMilli(it)) }
     }
+    internal var clock:Clock?=null
+    internal fun currentClock():Clock=clock ?: Clock.systemDefaultZone()
+    private fun nowMs():Long=currentClock().millis()
     internal fun snooze(context:Context,card:String,minutes:Long) {
         val prefs=context.getSharedPreferences("reminder_delivery",Context.MODE_PRIVATE)
         val kept=prefs.getStringSet(SNOOZED,emptySet())!!.filterNot { it.substringAfter(' ')==card }
-        prefs.edit().putStringSet(SNOOZED,(kept+"${System.currentTimeMillis()+minutes*60_000L} $card").toSet()).apply()
+        prefs.edit().putStringSet(SNOOZED,(kept+"${nowMs()+minutes*60_000L} $card").toSet()).apply()
         context.getSystemService(NotificationManager::class.java).let { if(":task:" in card) it.cancel(TASK_TAG,card.hashCode()) else it.cancel(card.hashCode()) }
         rescheduleNow(context)
     }
@@ -132,7 +135,7 @@ object ReminderScheduler {
     }
     fun rescheduleNow(context:Context) {
         val prefs=context.getSharedPreferences("reminder_delivery",Context.MODE_PRIVATE)
-        val now=System.currentTimeMillis()
+        val now=nowMs()
         if(!prefs.contains("checked")) prefs.edit().putLong("checked",now).apply()
         val store=EventStore(context);val events=store.events()+store.inbox()
         syncActiveLiveNotifications(context,events,Instant.ofEpochMilli(now))
@@ -190,7 +193,7 @@ object ReminderScheduler {
 
     fun dispatch(context:Context) {
         val prefs=context.getSharedPreferences("reminder_delivery",Context.MODE_PRIVATE)
-        val now=System.currentTimeMillis();val from=maxOf(prefs.getLong("checked",now),now-6*60*60*1000L)
+        val now=nowMs();val from=maxOf(prefs.getLong("checked",now),now-6*60*60*1000L)
         val delivered=prefs.getStringSet("delivered",emptySet())!!.toMutableSet()
         val activeLive=prefs.getStringSet("active_live_ids",emptySet())!!.toMutableSet()
         val events=EventStore(context).let { it.events()+it.inbox() }

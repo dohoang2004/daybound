@@ -33,8 +33,6 @@ class ScaleTest {
         ExceptionEntry("ReferenceUi.kt","coerceAtLeast(dp(context,48f))","chừa tối thiểu 48dp dưới thanh trạng thái cho bảng kéo lên"),
         ExceptionEntry("MainActivity.kt","edgeBottom+dp(TabBar.HEIGHT.toInt()+24)","đệm đáy trang chủ né thanh tab nổi cao 60dp"),
         ExceptionEntry("MainActivity.kt","dp(TabBar.HEIGHT.toInt()+24)","đệm đáy trang chủ né thanh tab nổi cao 60dp"),
-        ExceptionEntry("EventEditorActivity.kt","marginStart=dp(52)","thụt đường kẻ thẳng mép chữ sau icon"),
-        ExceptionEntry("EventEditorActivity.kt","marginStart=dp(54)","thụt đường kẻ thẳng mép chữ sau icon trong mục mở rộng"),
         ExceptionEntry("WidgetConfigureActivity.kt","marginStart=dp(54)","thụt đường kẻ thẳng mép chữ sau icon")
     )
 

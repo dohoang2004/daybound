@@ -66,14 +66,18 @@ class WorkdaysTest {
         val intent=Intent(context,EventEditorActivity::class.java).putExtra("event_id",saved.id)
         Robolectric.buildActivity(EventEditorActivity::class.java,intent).setup().use { c ->
             val decor=c.get().window.decorView
-            views(decor).first { it.tag=="editor_more_toggle" }.performClick()
-            val sw=views(decor).first { it.tag=="editor_toggle_workdays" } as Switch
+            decor.findViewWithTag<View>("editor_row_modifiers").performClick()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            val sheet=org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView
+            val sw=sheet.findViewWithTag<Switch>("editor_toggle_workdays")
             assertFalse(sw.isChecked)
             sw.performClick() // turns ON -> adds 6,7 and skipHolidays=true while keeping 5
             assertTrue(sw.isChecked)
             sw.performClick() // turns OFF -> removes 6,7 and skipHolidays=false while keeping 5
             assertFalse(sw.isChecked)
-            views(decor).first { it.tag=="editor_save" }.performClick()
+            sheet.findViewWithTag<View>("sheet_done").performClick()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            decor.findViewWithTag<View>("editor_save").performClick()
         }
         val after=store.events().single { it.id==saved.id }
         assertEquals(setOf(5),after.excludedWeekdays)

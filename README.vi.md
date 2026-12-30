@@ -4,15 +4,15 @@
 
 # Daybound: đếm ngược ngày quan trọng cho Android
 
-Daybound đếm tới những ngày đáng nhớ (sinh nhật, Tết, chuyến đi, kỳ thi) và nhắc những việc phải xong trước đó. Mỗi widget là một phong cảnh: ngày càng gần, nhật thực càng khép lại.
+Daybound đếm tới những ngày đáng nhớ (sinh nhật, Tết, chuyến đi, kỳ thi) và nhắc những việc phải xong trước đó. Mỗi ngày mở ra bằng một khung cảnh riêng, còn widget Dòng thời gian cho thấy các ngày sắp tới đứng ở đâu trên cùng một trục mảnh.
 
-Chạy trên **Android 8.0 trở lên**. Không quảng cáo, không thuê bao, không cần đăng ký tài khoản. Dữ liệu nằm trên máy của bạn; bản sao lưu tự động (tắt được) vào thẳng tài khoản Google của bạn. File cài khoảng 1,4 MB.
+Chạy trên **Android 8.0 trở lên**. Không quảng cáo, không thuê bao, không cần đăng ký tài khoản. Dữ liệu nằm trên máy của bạn; bản sao lưu tự động (tắt được) vào thẳng tài khoản Google của bạn. File cài khoảng 2,0 MB.
 
-| Nền Đêm | Nền Ngày | Nền Mưa | Việc cần làm |
+| Nền Đêm | Nền Ngày | Trang của một ngày | Việc cần làm |
 | :---: | :---: | :---: | :---: |
-| ![Trang chủ nền Đêm](docs/screenshots/trang-chu-dem.jpg) | ![Trang chủ nền Ngày](docs/screenshots/trang-chu-ngay.jpg) | ![Trang chủ nền Mưa](docs/screenshots/trang-chu-mua.jpg) | ![Trang Việc](docs/screenshots/viec.jpg) |
+| ![Trang chủ nền Đêm](docs/screenshots/trang-chu-dem.jpg) | ![Trang chủ nền Ngày](docs/screenshots/trang-chu-ngay.jpg) | ![Trang của một ngày](docs/screenshots/sua-su-kien.jpg) | ![Trang Việc](docs/screenshots/viec.jpg) |
 
-![Widget Đêm, Ngày, Mưa, Kính lỏng, Legacy và Việc cần làm](docs/screenshots/widget.jpg)
+![Widget Dòng thời gian Đêm, Ngày, Mưa, Kính lỏng, Legacy và Việc cần làm](docs/screenshots/widget.jpg)
 
 Hình chụp trên máy ảo với dữ liệu mẫu.
 
@@ -29,16 +29,16 @@ Bốn thẻ ở đáy màn hình: **Sự kiện**, **Việc**, **Widget**, **Cà
 
 ### 1. Thêm sự kiện
 
-| Nút + | Gõ nhanh một câu | Sửa sự kiện |
+| Nút + | Gõ nhanh một câu | Trang của một ngày |
 | :---: | :---: | :---: |
-| ![Menu của nút cộng](docs/screenshots/nut-them.jpg) | ![Gõ nhanh một câu](docs/screenshots/go-mot-cau.jpg) | ![Màn sửa sự kiện](docs/screenshots/sua-su-kien.jpg) |
+| ![Menu của nút cộng](docs/screenshots/nut-them.jpg) | ![Gõ nhanh một câu](docs/screenshots/go-mot-cau.jpg) | ![Trang của một ngày](docs/screenshots/sua-su-kien.jpg) |
 
 - **Gõ nhanh một câu:** "họp mai 9h", "sinh nhật Lan 20/5", "giỗ ông 12/3 âm". App tự tách tên, ngày, giờ.
 - **Từ ghi chú:** dán danh sách từ Google Keep, Docs, Samsung Notes. Mỗi dòng thành một việc có hạn.
 - **Nhập từ lịch**, **Từ tệp hoặc ảnh QR:** lấy sự kiện có sẵn.
-- **Thêm sự kiện:** điền đủ chi tiết: màu, icon, ảnh, hoạ tiết, lặp lại, âm lịch, nhắc trước.
+- **Thêm sự kiện:** lịch tháng nằm ngay trên trang cùng cảnh tự chọn theo dịp; chạm **Thêm chi tiết** cho lặp lại, âm lịch, nhắc trước.
 
-Ở trang chủ, giữ một sự kiện để chia sẻ, ghi việc hoặc lưu trữ; vuốt sang trái ra nút nhanh.
+Ở trang chủ, chạm một ngày để mở trang riêng của ngày đó; giữ để chia sẻ, ghi việc hoặc lưu trữ; vuốt sang trái ra nút nhanh.
 
 ### 2. Việc cần làm
 
@@ -67,18 +67,18 @@ Vào thẻ **Việc**, chạm **+** rồi gõ. Việc này là **việc riêng**
 
 <img src="docs/screenshots/trang-widget.jpg" alt="Trang Widget" width="280">
 
-1. Thẻ **Widget** → **Thêm widget**, hoặc giữ chỗ trống ngoài màn hình chính → **Tiện ích** → **Daybound**.
-2. Tám cỡ từ 2×1 đến 4×4, cộng widget **Việc cần làm** tích xong ngay ngoài màn hình chính.
-3. Chạm một widget trong thẻ **Widget** để đổi nền (Đêm, Ngày, Mưa, Legacy…), bố cục, chọn sự kiện.
-4. **Kính lỏng:** chọn 25, 50, 75 hoặc 100 % để hình nền máy lộ qua widget, hoặc Tắt. Chữ và số vẫn nét.
+1. Thẻ **Widget** → **Thêm vào màn hình chính**, hoặc giữ chỗ trống ngoài màn hình chính → **Tiện ích** → **Daybound**.
+2. Đủ cỡ từ 2×1 đến 5×5 (widget Dòng thời gian Đêm, Ngày, Mưa), widget Legacy, cộng widget **Việc cần làm** tích xong ngay ngoài màn hình chính.
+3. Chạm một widget trong thẻ **Widget** để đổi nền, bố cục, chọn sự kiện; ngày còn xa tự đổi sang tuần, tháng hoặc năm.
+4. **Kính lỏng:** bật/tắt đồng bộ cả app và widget trong **Cài đặt** (hoặc chỉnh mức riêng cho từng widget). Chữ và số vẫn nét.
 
 ### 4. Cài đặt và các tính năng khác
 
-| Cài đặt | Khám phá tính năng | Ảnh động để chia sẻ |
+| Cài đặt | Khám phá | Ảnh động để chia sẻ |
 | :---: | :---: | :---: |
-| ![Cài đặt](docs/screenshots/cai-dat.jpg) | ![Trang Khám phá tính năng](docs/screenshots/kham-pha.jpg) | <img src="docs/screenshots/tem.gif" alt="Tem đếm ngược dạng ảnh động" width="260"> |
+| ![Cài đặt](docs/screenshots/cai-dat.jpg) | ![Trang Khám phá](docs/screenshots/kham-pha.jpg) | <img src="docs/screenshots/tem.gif" alt="Tem đếm ngược dạng ảnh động" width="260"> |
 
-**Cài đặt → Khám phá tính năng** liệt kê những việc app làm được, chạm dòng nào mở đúng chỗ đó. Đáng thử:
+**Cài đặt → Khám phá** liệt kê những việc app làm được, chạm dòng nào mở đúng chỗ đó. Đáng thử:
 
 - **Thời tiết:** trời của đúng ngày sự kiện, lấy từ Open-Meteo hai lần mỗi ngày (tắt sẵn).
 - **Tóm tắt buổi sáng:** sự kiện, việc và thời tiết trong ngày gộp thành một thông báo im lặng.
@@ -109,6 +109,14 @@ App chỉ hỏi khi bạn dùng tới, từ chối thì phần còn lại vẫn 
 | Mạng | Thời tiết (khi bạn bật): gửi vị trí làm tròn khoảng 11 km. Báo có bản mới (tắt được): mỗi tuần hỏi GitHub một lần, không gửi gì về bạn |
 
 Bản sao lưu tự động do Android gửi vào tài khoản Google của máy, không qua máy chủ nào của Daybound. Tắt ở **Cài đặt → Dữ liệu**; lần sao lưu kế tiếp sẽ thay bản cũ bằng một tệp rỗng.
+
+## Có gì mới ở 0.3.0
+
+- **Mỗi ngày một cảnh:** trang chủ và trang của từng ngày nay mở ra bằng bức tranh đúng với dịp bạn đang chờ — Tết, sinh nhật, kỳ thi, chuyến đi, ngày cưới — hoặc ảnh riêng bạn chọn. Chạm bất kỳ ngày nào (từ app, widget hay thông báo) sẽ vào thẳng trang riêng của ngày đó với đủ việc cần làm, ghi chú, địa điểm và nút chia sẻ.
+- **Widget Dòng thời gian:** vẽ lại toàn bộ widget kiểu mới (Đêm đen trung tính, Ngày trắng sạch, Mưa xanh đêm) từ 2×1 tới 5×5. Một trục mảnh cho thấy các ngày sắp tới đứng ở đâu trên dòng thời gian, số đậm rõ, ngày còn xa tự đổi sang tuần/tháng/năm. Widget Việc cần làm và widget Legacy giữ nguyên.
+- **Gọn hơn và mượt hơn:** trang Việc xếp theo từng ngày, màn Thêm một ngày có lịch ngay trên trang, Cài đặt rút gọn còn đúng những mục hay dùng với một hàng Ánh sáng (Tự động / Đêm / Ngày) và một công tắc Kính lỏng cho cả app lẫn widget. Các thao tác chạm — giữ để xóa, mở ô tìm, tích xong việc, mở trang ngày — đều có chuyển động gọn và tự nhiên.
+- **Nhìn lại cùng ngôn ngữ cảnh:** con tem các ngày đã tới nay nằm trên cùng nền trời với toàn bộ app.
+- **Sửa & tối ưu:** đổi Ánh sáng Đêm/Ngày mượt tại chỗ, xoay máy khi đang gõ việc không mất chữ, widget một hàng hiển thị đúng cỡ và bỏ qua vẽ lại thừa khi số liệu chưa đổi.
 
 ## Có gì mới ở 0.2.7
 

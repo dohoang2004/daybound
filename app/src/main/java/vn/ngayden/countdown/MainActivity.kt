@@ -113,6 +113,47 @@ class MainActivity:Screen() {
     private var calObserver:ContentObserver?=null
     private var syncSheetRefresh:((Boolean)->Unit)?=null
     private var pendingSyncAction:(()->Unit)?=null
+    private var pendingThemeRecreate:Runnable?=null
+    private fun cancelPendingThemeRecreate() {
+        pendingThemeRecreate?.let { window.decorView.removeCallbacks(it) }
+        pendingThemeRecreate=null
+    }
+    /** Q-258 #3 (s4-5 A): let the sliding pill finish (up to 240 ms) before recreating; instant when motion is off. */
+    private fun applyLightSwitchInPlace() {
+        if(isDestroyed || isFinishing || store.shownTheme()==ReferenceUi.appTheme) return
+        ReferenceUi.melt(this) {
+            ReferenceUi.applyTheme(this)
+            showHome(deferHiddenHome=tab!=TabBar.DAYS)
+        }
+    }
+    private fun scheduleThemeRecreate() {
+        cancelPendingThemeRecreate()
+        val nextTheme=store.shownTheme()
+        if(nextTheme==ReferenceUi.appTheme) return
+        val delay=ReferenceUi.motion(240L)
+        if(delay==0L) { applyLightSwitchInPlace();return }
+        // Pre-warm the target theme's baked tab backdrop off the UI thread during the 240 ms pill slide.
+        val hero=tabHero()
+        val targetDay=ReferenceUi.resolveTheme(this,nextTheme)==AppTheme.LIGHT
+        val widthPx=window.decorView.width
+        val density=resources.displayMetrics.density
+        if(hero!=null && widthPx>0) {
+            val appCtx=applicationContext
+            ArtworkQueue.worker.execute {
+                if(SceneArt.hasPicture(appCtx,hero)) {
+                    val fStart=if(targetDay) -130f else 20f
+                    val fEnd=if(targetDay) 270f else 320f
+                    SceneArt.loadBaked(appCtx,hero,targetDay,widthPx,density,-400f,fStart,fEnd)
+                }
+            }
+        }
+        val run=Runnable {
+            pendingThemeRecreate=null
+            applyLightSwitchInPlace()
+        }
+        pendingThemeRecreate=run
+        window.decorView.postDelayed(run,delay)
+    }
     private val debouncedObserverSync=Runnable {
         if(!isDestroyed && !isFinishing && !CalendarSync.isRecentSelfWrite()) {
             CalendarSync.sync(this,"Thay đổi từ lịch") { res ->
@@ -185,9 +226,20 @@ class MainActivity:Screen() {
                 isWidgetEventsIntent(intent) -> contextWidgetId=widgetIdFrom(intent)
                 !intent.getBooleanExtra("open_import_calendar",false) -> openMoment()
             }
-        } else state.getLong("arrival_id").takeIf { it!=0L }?.let { openMoment(it) }
+        } else {
+            state.getLong("arrival_id").takeIf { it!=0L }?.let { openMoment(it) }
+            TaskSheet.readState(state)?.let { restored ->
+                window.decorView.post {
+                    if(!isDestroyed && !isFinishing) {
+                        store.find(restored.eventId)?.let { ev ->
+                            showChecklistSheet(ev,typing=restored.typing,restore=restored) { showHome() }
+                        }
+                    }
+                }
+            }
+        }
         if(state==null && moment?.isShowing!=true) V7PosterView.open(window) else V7PosterView.settle()
-        showHome();ReferenceUi.arrive(this);justCreated=true
+        showHome(deferHiddenHome=state!=null && tab!=TabBar.DAYS);ReferenceUi.arrive(this);justCreated=true
         window.decorView.post {
             if(!isDestroyed && !isFinishing) {
                 // Rendering every widget takes ~100 ms: never on the UI thread, it froze each theme change.
@@ -232,6 +284,7 @@ class MainActivity:Screen() {
         activeV7Poster?.takeIf { it.visibility==View.VISIBLE }?.prepareArtwork()
     }
     override fun onPause() {
+        cancelPendingThemeRecreate()
         unregisterCalendarObserver()
         super.onPause()
     }
@@ -253,7 +306,9 @@ class MainActivity:Screen() {
         out.putInt("context_widget_id",contextWidgetId)
         out.putString("import_start",importStart.toString());out.putString("import_end",importEnd.toString())
         importCalendars?.let { out.putLongArray("import_calendars",it.toLongArray()) }
-        out.putStringArrayList("import_selection",ArrayList(importSelection));super.onSaveInstanceState(out)
+        out.putStringArrayList("import_selection",ArrayList(importSelection))
+        TaskSheet.saveState(this,out)
+        super.onSaveInstanceState(out)
     }
     override fun onNewIntent(intent:Intent) {
         super.onNewIntent(intent);setIntent(intent)
@@ -279,7 +334,7 @@ class MainActivity:Screen() {
         }
         return super.dispatchTouchEvent(event)
     }
-    override fun onDestroy() { moment?.dismiss();activeV7Poster?.releaseArtwork();activeV7Poster=null;unregisterCalendarObserver();syncSheetRefresh=null;pendingSyncAction=null;mainSheets.toList().forEach { it.second.setOnDismissListener(null);it.second.dismiss() };mainSheets.clear();super.onDestroy() }
+    override fun onDestroy() { cancelPendingThemeRecreate();moment?.dismiss();activeV7Poster?.releaseArtwork();activeV7Poster=null;unregisterCalendarObserver();syncSheetRefresh=null;pendingSyncAction=null;mainSheets.toList().forEach { it.second.setOnDismissListener(null);it.second.dismiss() };mainSheets.clear();super.onDestroy() }
     /** Q-164: everything a day can come from, in one menu; the most used stands next to the thumb. */
     private fun addChooser(anchor:View) { ReferenceUi.menu(this,anchor,listOf(
         ReferenceUi.Action(tr("Từ tệp hoặc ảnh QR"),icon=R.drawable.ic_line_doc) { startActivity(Intent(this,EventEditorActivity::class.java).putExtra("pick_import",true)) },
@@ -289,9 +344,17 @@ class MainActivity:Screen() {
         ReferenceUi.Action(tr("Thêm sự kiện"),icon=R.drawable.ic_line_plus) { editor() })) }
     private fun quickAdd() { launchingChild=true;startActivity(Intent(this,QuickAddActivity::class.java)) }
     private fun pickIcsFile() { startActivityForResult(IcsImport.openDocumentIntent(),63) }
-    private fun openDay(id:Long,widgetId:Int=AppWidgetManager.INVALID_APPWIDGET_ID) {
+    private fun openDay(id:Long,widgetId:Int=AppWidgetManager.INVALID_APPWIDGET_ID,thumb:SceneThumbView?=null) {
         ReferenceUi.hideKeyboard(this);openRow?.close()
-        startActivity(DayActivity.intent(this,id,widgetId),android.app.ActivityOptions.makeCustomAnimation(this,android.R.anim.fade_in,android.R.anim.fade_out).toBundle())
+        val useMorph=thumb!=null && thumb.width>0 && thumb.height>0 && ReferenceUi.motion(280L)>0L
+        val rect=if(useMorph) {
+            val loc=IntArray(2).also { thumb!!.getLocationOnScreen(it) }
+            intArrayOf(loc[0],loc[1],loc[0]+thumb.width,loc[1]+thumb.height)
+        } else null
+        val launch=DayActivity.intent(this,id,widgetId,rect,if(useMorph) thumb?.boundCacheKey else null)
+        val opts=if(useMorph) android.app.ActivityOptions.makeCustomAnimation(this,0,0).toBundle()
+            else android.app.ActivityOptions.makeCustomAnimation(this,android.R.anim.fade_in,android.R.anim.fade_out).toBundle()
+        startActivity(launch,opts)
     }
     private fun editor(id:Long=0,widgetId:Int=AppWidgetManager.INVALID_APPWIDGET_ID) {
         ReferenceUi.hideKeyboard(this);openRow?.close()
@@ -301,7 +364,7 @@ class MainActivity:Screen() {
     }
     private var settingsSample:Event?=null
     private lateinit var settingsWidgetTheme:WidgetTheme
-    private fun showHome() {
+    private fun showHome(deferHiddenHome:Boolean=false) {
         activeV7Poster?.releaseArtwork();activeV7Poster=null
         noteScroll()
         settingsWidgetTheme=store.defaultWidgetTheme()
@@ -327,117 +390,55 @@ class MainActivity:Screen() {
         val pages=FrameLayout(this).apply { tag="tab_pages";addView(root,FrameLayout.LayoutParams(-1,-1)) }
         container.addView(pages,FrameLayout.LayoutParams(-1,-1))
         val tabPages=arrayOfNulls<View>(TabBar.SIZE).also { it[TabBar.DAYS]=root }
-        val dock=FrameLayout(this)
+        val dock=FrameLayout(this).apply { clipChildren=false;clipToPadding=false }
         var edgeTop=0;var edgeBottom=0
         fun clearOfDock(page:View?) { if(page!==root && page is FrameLayout) ReferenceUi.pageInsets(page,edgeTop,edgeBottom+dp(TabBar.HEIGHT.toInt()-4)) }
 
-        val scrollContent=FrameLayout(this).apply { setBackgroundColor(ground) }
-        val poster=V7PosterView(this@MainActivity,isLight).apply { tag="v7_poster";visibility=View.GONE }
-        activeV7Poster=poster
-        scrollContent.addView(poster,FrameLayout.LayoutParams(-1,-2))
-        val sceneView=SceneView(this@MainActivity,isLight,offsetDp=-46f,fadeStartDp=290f,fadeEndDp=590f).apply { tag="home_scene" }
-        val sceneHeightPx=maxOf(resources.displayMetrics.heightPixels,dp(768))
-        scrollContent.addView(sceneView,FrameLayout.LayoutParams(-1,sceneHeightPx))
-        if(ReferenceUi.rain) scrollContent.addView(RainView(this@MainActivity),FrameLayout.LayoutParams(-1,-1))
-
-        val scrollBody=LinearLayout(this).apply {
-            orientation=LinearLayout.VERTICAL
-            clipChildren=false;clipToPadding=false
-            setPadding(dp(20),0,dp(20),0)
+        /** BUG-109: scale hero scene height on short screens (e.g. 1080×1920) and large text so TabBar never covers the hero subtitle. */
+        fun heroBottomDp():Float {
+            val dm=resources.displayMetrics
+            val screenHDp=dm.heightPixels/dm.density
+            val fontScale=resources.configuration.fontScale.coerceIn(1f,1.5f)
+            return (screenHDp-(188f+96f*fontScale)).coerceIn(220f,HERO_BOTTOM_DP)
         }
-        val searchTopSpacer=View(this).apply {
-            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            visibility=View.GONE
+        val heroHeightDp=heroBottomDp()
+        val heroRatio=heroHeightDp/HERO_BOTTOM_DP
+        var homeBuilt=false
+        lateinit var poster:V7PosterView
+        lateinit var sceneView:SceneView
+        lateinit var searchTopSpacer:View
+        lateinit var list:LinearLayout
+        lateinit var scroll:ScrollView
+        lateinit var topBar:LinearLayout
+        lateinit var searchButton:CircleAction
+        lateinit var searchRow:LinearLayout
+        lateinit var search:EditText
+        lateinit var closeButton:CircleAction
+        fun updateScrollBounds() {
+            if(!homeBuilt) return
+            val lp=scroll.layoutParams as FrameLayout.LayoutParams
+            val wantMargin=if(searching) edgeBottom+dp(64) else 0
+            if(lp.bottomMargin!=wantMargin) { lp.bottomMargin=wantMargin;scroll.layoutParams=lp }
+            val wantPad=if(searching) dp(8) else edgeBottom+dp(TabBar.HEIGHT.toInt()+24)
+            if(scroll.paddingBottom!=wantPad) scroll.setPadding(0,0,0,wantPad)
         }
-        scrollBody.addView(searchTopSpacer,LinearLayout.LayoutParams(-1,dp(64)))
-        val list=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;clipToOutline=false;clipChildren=false;clipToPadding=false }
-        scrollBody.addView(list,LinearLayout.LayoutParams(-1,-2))
-        scrollContent.addView(scrollBody,FrameLayout.LayoutParams(-1,-2))
-
-        val scroll=ScrollView(this).apply {
-            isVerticalScrollBarEnabled=false
-            isFillViewport=true
-            overScrollMode=View.OVER_SCROLL_IF_CONTENT_SCROLLS
-            clipToPadding=false
-            setBackgroundColor(ground)
-            setPadding(0,0,0,dp(TabBar.HEIGHT.toInt()+24))
-            addView(scrollContent,FrameLayout.LayoutParams(-1,-2))
+        fun applyHomeInsets() {
+            if(!homeBuilt) return
+            topBar.setPadding(dp(16),edgeTop+dp(12),dp(16),dp(8))
+            searchTopSpacer.layoutParams=(searchTopSpacer.layoutParams as LinearLayout.LayoutParams).apply { height=edgeTop+dp(64) }
+            updateScrollBounds()
         }
-        root.addView(scroll,FrameLayout.LayoutParams(-1,-1))
-
-        val topBar=LinearLayout(this).apply {
-            tag="home_top_bar"
-            orientation=LinearLayout.HORIZONTAL
-            gravity=Gravity.CENTER_VERTICAL
-            setPadding(dp(16),dp(12),dp(16),dp(8))
-        }
-        val actionSize=dp(48)
-        val searchButton=CircleAction(this,"⌕",circleBg,pageInk,circleBorder).apply {
-            tag="home_search_open"
-            text=tr("Tìm sự kiện")
-            contentDescription=tr("Tìm sự kiện")
-        }
-        val menuButton=CircleAction(this,"•••",circleBg,pageInk,circleBorder).apply {
-            tag="home_menu"
-            text="Menu"
-            contentDescription=tr("Tuỳ chọn")
-            setOnClickListener {
-                ReferenceUi.press(this)
-                ReferenceUi.hideKeyboard(this@MainActivity);openRow?.close()
-                ReferenceUi.menu(this@MainActivity,this,listOf(
-                    ReferenceUi.Action(tr("Xem theo tháng")) { showMonth() },
-                    ReferenceUi.Action(tr("Nhìn lại")) { showLookBack() },
-                    ReferenceUi.Action(tr("Lưu trữ")) { showArchive() },
-                    ReferenceUi.Action(tr("Khám phá tính năng")) { explore() }
-                ))
-            }
-        }
-        topBar.addView(View(this).apply { importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO },LinearLayout.LayoutParams(0,1,1f))
-        topBar.addView(searchButton,LinearLayout.LayoutParams(actionSize,actionSize))
-        topBar.addView(menuButton,LinearLayout.LayoutParams(actionSize,actionSize).apply { marginStart=dp(8) })
-        root.addView(topBar,FrameLayout.LayoutParams(-1,-2,Gravity.TOP))
 
         if(Build.VERSION.SDK_INT>=30) container.setOnApplyWindowInsetsListener { v,insets ->
             val bars=insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
             val keyboard=insets.getInsets(WindowInsets.Type.ime()).bottom
             v.setPadding(bars.left,0,bars.right,keyboard)
             edgeTop=bars.top;edgeBottom=if(keyboard>0) 0 else bars.bottom
-            topBar.setPadding(dp(16),edgeTop+dp(12),dp(16),dp(8))
-            searchTopSpacer.layoutParams=(searchTopSpacer.layoutParams as LinearLayout.LayoutParams).apply { height=edgeTop+dp(64) }
-            scroll.setPadding(0,0,0,edgeBottom+dp(TabBar.HEIGHT.toInt()+24))
+            applyHomeInsets()
             (dock.layoutParams as FrameLayout.LayoutParams).let { if(it.bottomMargin!=edgeBottom+dp(8)) { it.bottomMargin=edgeBottom+dp(8);dock.layoutParams=it } }
             tabPages.forEach(::clearOfDock)
             insets
         } else container.fitsSystemWindows=true
-
-        val searchPill=LinearLayout(this).apply {
-            tag="home_search_glass"
-            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
-            background=GradientDrawable().apply {
-                setColor(if(isLight) Color.WHITE else ReferenceUi.CONTROL)
-                cornerRadius=ReferenceUi.dp(this@MainActivity,ReferenceUi.ROUND).toFloat()
-                setStroke(dp(1),ReferenceUi.SEPARATOR)
-            }
-            setPadding(dp(16),0,dp(12),0)
-        }
-        LiquidGlass.apply(searchPill,24f,if(isLight) 0xC8FFFFFF.toInt() else 0xC82A2B36.toInt(),if(isLight) Color.WHITE else ReferenceUi.CONTROL,pages)
-        searchPill.addView(SearchGlyphView(this,ReferenceUi.MUTED),LinearLayout.LayoutParams(dp(18),dp(18)).apply { marginEnd=dp(8) })
-        val search=field(query,tr("Tìm sự kiện")).apply { tag="home_search_input";background=null;setPadding(0,0,0,0);textSize=14f;imeOptions=EditorInfo.IME_ACTION_SEARCH }
-        searchPill.addView(search,LinearLayout.LayoutParams(0,-1,1f))
-        LiquidGlass.touch(searchPill,search)
-        searchPill.setOnClickListener {
-            search.requestFocus()
-            getSystemService(android.view.inputmethod.InputMethodManager::class.java)
-                .showSoftInput(search,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
-        }
-        search.setOnFocusChangeListener { _,focused -> if(focused) openRow?.close() }
-        search.setOnEditorActionListener { _,action,_ -> if(action==EditorInfo.IME_ACTION_SEARCH) { ReferenceUi.hideKeyboard(this);true } else false }
-        val searchRow=LinearLayout(this).apply { gravity=Gravity.CENTER_VERTICAL }
-        searchRow.addView(searchPill,LinearLayout.LayoutParams(0,dp(48),1f))
-        val closeButton=CircleAction(this,"×",Color.TRANSPARENT,if(isLight) ReferenceUi.TEXT else Color.WHITE,0).apply { tag="home_search_close";text=tr("Đóng tìm kiếm") }
-        LiquidGlass.apply(closeButton,24f,if(isLight) 0xC8FFFFFF.toInt() else 0xC82A2B36.toInt(),if(isLight) Color.WHITE else ReferenceUi.CONTROL,pages)
-        LiquidGlass.touch(closeButton)
-        searchRow.addView(closeButton,LinearLayout.LayoutParams(dp(48),dp(48)).apply { marginStart=dp(8) })
 
         val barRow=LinearLayout(this)
         val tabs=TabBar(this,pages,isLight) { index -> barRow.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);showTab(index,true) }
@@ -450,31 +451,200 @@ class MainActivity:Screen() {
         LiquidGlass.touch(addBtn)
         barRow.addView(addBtn,LinearLayout.LayoutParams(dp(TabBar.HEIGHT.toInt()),-1).apply { marginStart=dp(8) })
         dock.addView(barRow,FrameLayout.LayoutParams(-1,dp(TabBar.HEIGHT.toInt())))
-        dock.addView(searchRow,FrameLayout.LayoutParams(-1,-2,Gravity.CENTER_VERTICAL))
         container.addView(dock,FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM).apply { setMargins(dp(16),0,dp(16),dp(8)) })
 
-        /** The search field takes the place of the bar while it is in use. */
-        fun search(open:Boolean,animate:Boolean=true) {
-            searching=open
-            val (shown,hidden)=if(open) searchRow to barRow else barRow to searchRow
-            val ms=if(animate) ReferenceUi.duration() else 0L
-            shown.visibility=View.VISIBLE
-            for(v in listOf(shown,hidden)) v.animate().cancel()
-            if(ms==0L) { shown.alpha=1f;shown.scaleX=1f;hidden.visibility=View.GONE }
-            else {
-                shown.alpha=0f;shown.scaleX=.94f;shown.animate().alpha(1f).scaleX(1f).setDuration(ms).setInterpolator(ReferenceUi.EASE_OUT).withEndAction(null)
-                hidden.animate().alpha(0f).setDuration(ms/2).withEndAction { hidden.visibility=View.GONE }
+        var onSearchToggle:(()->Unit)?=null
+        var onSearchTextChange:((String)->Unit)?=null
+        lateinit var toggleSearch:(Boolean,Boolean,Boolean)->Unit
+        fun ensureHomeViews() {
+            if(homeBuilt) return
+            homeBuilt=true
+            val scrollContent=FrameLayout(this).apply { setBackgroundColor(ground) }
+            poster=V7PosterView(this@MainActivity,isLight).apply { tag="v7_poster";visibility=View.GONE }
+            activeV7Poster=poster
+            scrollContent.addView(poster,FrameLayout.LayoutParams(-1,-2))
+            sceneView=SceneView(this@MainActivity,isLight,offsetDp=-46f,fadeStartDp=290f*heroRatio,fadeEndDp=(heroHeightDp+46f).coerceAtMost(590f)).apply { tag="home_scene" }
+            val sceneHeightPx=maxOf(resources.displayMetrics.heightPixels,dp(768))
+            scrollContent.addView(sceneView,FrameLayout.LayoutParams(-1,sceneHeightPx))
+            if(ReferenceUi.rain) scrollContent.addView(RainView(this@MainActivity),FrameLayout.LayoutParams(-1,-1))
+
+            val scrollBody=LinearLayout(this).apply {
+                orientation=LinearLayout.VERTICAL
+                clipChildren=false;clipToPadding=false
+                setPadding(dp(20),0,dp(20),0)
             }
-            if(!open) { ReferenceUi.hideKeyboard(this);if(search.text.isNotEmpty()) search.setText("");search.clearFocus() }
-            onBack(if(open) { { search(false) } } else if(tab!=TabBar.DAYS) { { showTab(TabBar.DAYS,true) } } else null)
+            searchTopSpacer=View(this).apply {
+                importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                visibility=View.GONE
+            }
+            scrollBody.addView(searchTopSpacer,LinearLayout.LayoutParams(-1,dp(64)))
+            list=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;clipToOutline=false;clipChildren=false;clipToPadding=false }
+            scrollBody.addView(list,LinearLayout.LayoutParams(-1,-2))
+            scrollContent.addView(scrollBody,FrameLayout.LayoutParams(-1,-2))
+
+            scroll=ScrollView(this).apply {
+                tag="home_scroll"
+                isVerticalScrollBarEnabled=false
+                isFillViewport=true
+                overScrollMode=View.OVER_SCROLL_IF_CONTENT_SCROLLS
+                clipToPadding=false
+                setBackgroundColor(ground)
+                setPadding(0,0,0,dp(TabBar.HEIGHT.toInt()+24))
+                addView(scrollContent,FrameLayout.LayoutParams(-1,-2))
+            }
+            root.addView(scroll,FrameLayout.LayoutParams(-1,-1))
+
+            topBar=LinearLayout(this).apply {
+                tag="home_top_bar"
+                orientation=LinearLayout.HORIZONTAL
+                gravity=Gravity.CENTER_VERTICAL
+                setPadding(dp(16),dp(12),dp(16),dp(8))
+            }
+            val actionSize=dp(48)
+            searchButton=CircleAction(this,"⌕",circleBg,pageInk,circleBorder).apply {
+                tag="home_search_open"
+                text=tr("Tìm sự kiện")
+                contentDescription=tr("Tìm sự kiện")
+            }
+            val menuButton=CircleAction(this,"•••",circleBg,pageInk,circleBorder).apply {
+                tag="home_menu"
+                text="Menu"
+                contentDescription=tr("Tuỳ chọn")
+                setOnClickListener {
+                    ReferenceUi.press(this)
+                    ReferenceUi.hideKeyboard(this@MainActivity);openRow?.close()
+                    ReferenceUi.menu(this@MainActivity,this,listOf(
+                        ReferenceUi.Action(tr("Xem theo tháng")) { showMonth() },
+                        ReferenceUi.Action(tr("Nhìn lại")) { showLookBack() },
+                        ReferenceUi.Action(tr("Lưu trữ")) { showArchive() },
+                        ReferenceUi.Action(tr("Khám phá tính năng")) { explore() }
+                    ))
+                }
+            }
+            topBar.addView(View(this).apply { importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO },LinearLayout.LayoutParams(0,1,1f))
+            topBar.addView(searchButton,LinearLayout.LayoutParams(actionSize,actionSize))
+            topBar.addView(menuButton,LinearLayout.LayoutParams(actionSize,actionSize).apply { marginStart=dp(8) })
+            root.addView(topBar,FrameLayout.LayoutParams(-1,-2,Gravity.TOP))
+
+            val searchPill=LinearLayout(this).apply {
+                tag="home_search_glass"
+                orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
+                background=GradientDrawable().apply {
+                    setColor(if(isLight) Color.WHITE else ReferenceUi.CONTROL)
+                    cornerRadius=ReferenceUi.dp(this@MainActivity,ReferenceUi.ROUND).toFloat()
+                    setStroke(dp(1),ReferenceUi.SEPARATOR)
+                }
+                setPadding(dp(16),0,dp(12),0)
+            }
+            LiquidGlass.apply(searchPill,24f,if(isLight) 0xC8FFFFFF.toInt() else 0xC82A2B36.toInt(),if(isLight) Color.WHITE else ReferenceUi.CONTROL,pages)
+            searchPill.addView(SearchGlyphView(this,ReferenceUi.MUTED),LinearLayout.LayoutParams(dp(18),dp(18)).apply { marginEnd=dp(8) })
+            search=field(query,tr("Tìm sự kiện")).apply { tag="home_search_input";background=null;setPadding(0,0,0,0);textSize=14f;imeOptions=EditorInfo.IME_ACTION_SEARCH }
+            searchPill.addView(search,LinearLayout.LayoutParams(0,-1,1f))
+            LiquidGlass.touch(searchPill,search)
+            searchPill.setOnClickListener {
+                search.requestFocus()
+                getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+                    .showSoftInput(search,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+            }
+            search.setOnFocusChangeListener { _,focused -> if(focused) openRow?.close() }
+            search.setOnEditorActionListener { _,action,_ -> if(action==EditorInfo.IME_ACTION_SEARCH) { ReferenceUi.hideKeyboard(this);true } else false }
+            search.addTextChangedListener(object:android.text.TextWatcher {
+                override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
+                override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) { onSearchTextChange?.invoke(s.toString()) }
+                override fun afterTextChanged(s:android.text.Editable?) {}
+            })
+            searchRow=LinearLayout(this).apply { tag="home_search_row";gravity=Gravity.CENTER_VERTICAL;visibility=View.GONE }
+            searchRow.addView(searchPill,LinearLayout.LayoutParams(0,dp(48),1f))
+            closeButton=CircleAction(this,"×",Color.TRANSPARENT,if(isLight) ReferenceUi.TEXT else Color.WHITE,0).apply { tag="home_search_close";text=tr("Đóng tìm kiếm") }
+            LiquidGlass.apply(closeButton,24f,if(isLight) 0xC8FFFFFF.toInt() else 0xC82A2B36.toInt(),if(isLight) Color.WHITE else ReferenceUi.CONTROL,pages)
+            LiquidGlass.touch(closeButton)
+            searchRow.addView(closeButton,LinearLayout.LayoutParams(dp(48),dp(48)).apply { marginStart=dp(8) })
+            dock.addView(searchRow,FrameLayout.LayoutParams(-1,-2,Gravity.CENTER_VERTICAL))
+
+            searchButton.setOnClickListener { openRow?.close();toggleSearch(true,true,true) }
+            closeButton.setOnClickListener { toggleSearch(false,true,false) }
+            applyHomeInsets()
         }
-        searchButton.setOnClickListener {
-            ReferenceUi.press(it);openRow?.close();search(true);search.requestFocus()
-            getSystemService(android.view.inputmethod.InputMethodManager::class.java).showSoftInput(search,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+
+        /** Q-258 #4: the magnifier expands into the search bar; IME opens only after expansion settles, and close shrinks back to the magnifier. */
+        val locBtn=IntArray(2);val locDock=IntArray(2)
+        var searchToken=0
+        fun searchOrigin():Triple<Float,Float,Pair<Float,Float>> {
+            if(!homeBuilt || searchButton.width<=0 || dock.width<=0) return Triple(0f,0f,0.88f to 0.94f)
+            searchButton.getLocationInWindow(locBtn)
+            dock.getLocationInWindow(locDock)
+            val dx=(locBtn[0]+searchButton.width/2f)-(locDock[0]+dock.width/2f)
+            val dy=(locBtn[1]+searchButton.height/2f)-(locDock[1]+dock.height/2f)
+            val sx=(searchButton.width.toFloat()/dock.width.coerceAtLeast(1)).coerceIn(0.14f,0.5f)
+            val sy=(searchButton.height.toFloat()/dock.height.coerceAtLeast(1)).coerceIn(0.6f,1f)
+            return Triple(dx,dy,sx to sy)
         }
-        closeButton.setOnClickListener { ReferenceUi.press(it);search(false) }
+        fun showSearchKeyboard() {
+            if(!homeBuilt || isDestroyed || isFinishing || !searching || !search.isAttachedToWindow) return
+            search.requestFocus()
+            getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+                ?.showSoftInput(search,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+        }
+        fun resetSearchTransforms() {
+            if(!homeBuilt) return
+            searchRow.translationX=0f;searchRow.translationY=0f;searchRow.scaleX=1f;searchRow.scaleY=1f;searchRow.alpha=1f
+        }
+        toggleSearch={ open,animate,focusKeyboard ->
+            if(open) ensureHomeViews()
+            searching=open
+            updateScrollBounds()
+            val token=++searchToken
+            if(!homeBuilt) {
+                barRow.visibility=View.VISIBLE;barRow.alpha=1f;barRow.scaleX=1f
+                onBack(if(tab!=TabBar.DAYS) { { showTab(TabBar.DAYS,true) } } else null)
+            } else {
+                for(v in listOf(searchRow,barRow,searchButton)) v.animate().cancel()
+                if(open) {
+                    onSearchToggle?.invoke()
+                    val ms=if(animate) ReferenceUi.motion(260L) else 0L
+                    searchRow.visibility=View.VISIBLE
+                    if(ms==0L) {
+                        resetSearchTransforms()
+                        barRow.alpha=1f;barRow.visibility=View.GONE
+                        searchButton.alpha=0f
+                        if(focusKeyboard) showSearchKeyboard()
+                    } else {
+                        val (dx,dy,scales)=searchOrigin()
+                        searchRow.pivotX=dock.width/2f;searchRow.pivotY=dock.height/2f
+                        searchRow.translationX=dx;searchRow.translationY=dy
+                        searchRow.scaleX=scales.first;searchRow.scaleY=scales.second;searchRow.alpha=0.25f
+                        searchRow.animate().translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).alpha(1f)
+                            .setDuration(ms).setInterpolator(ReferenceUi.EASE_OUT)
+                            .withEndAction { if(searching && searchToken==token && focusKeyboard) showSearchKeyboard() }.start()
+                        searchButton.animate().alpha(0f).setDuration(ms/2).setInterpolator(ReferenceUi.EASE_OUT).start()
+                        barRow.animate().alpha(0f).setDuration(ms/2).withEndAction { if(searching) barRow.visibility=View.GONE }.start()
+                    }
+                } else {
+                    val hadText=search.text.isNotEmpty()
+                    ReferenceUi.hideKeyboard(this);if(hadText) search.setText("");search.clearFocus()
+                    if(!hadText) onSearchToggle?.invoke()
+                    val ms=if(animate) ReferenceUi.motion(190L) else 0L
+                    barRow.visibility=View.VISIBLE
+                    if(ms==0L) {
+                        barRow.alpha=1f;barRow.scaleX=1f
+                        searchRow.visibility=View.GONE;resetSearchTransforms()
+                        searchButton.alpha=1f
+                    } else {
+                        val (dx,dy,scales)=searchOrigin()
+                        barRow.alpha=0f;barRow.animate().alpha(1f).setDuration(ms).setInterpolator(ReferenceUi.EASE_OUT).withEndAction(null).start()
+                        searchButton.animate().alpha(1f).setDuration(ms).setInterpolator(ReferenceUi.EASE_OUT).start()
+                        searchRow.pivotX=dock.width/2f;searchRow.pivotY=dock.height/2f
+                        searchRow.animate().translationX(dx).translationY(dy).scaleX(scales.first).scaleY(scales.second).alpha(0f)
+                            .setDuration(ms).setInterpolator(ReferenceUi.EASE_IN)
+                            .withEndAction { if(!searching) { searchRow.visibility=View.GONE;resetSearchTransforms() } }.start()
+                    }
+                }
+                onBack(if(open) { { toggleSearch(false,true,false) } } else if(tab!=TabBar.DAYS) { { showTab(TabBar.DAYS,true) } } else null)
+            }
+        }
         if(pendingFocusSearch) tab=TabBar.DAYS
-        setContentView(container);container.requestApplyInsets()
+        val lazyHome=deferHiddenHome && tab!=TabBar.DAYS && !searching && !pendingFocusSearch
+        if(!lazyHome) ensureHomeViews()
         /** Runs [work] once nothing moves and nobody waits: the opening arc has the processor to itself. */
         fun still(wait:Long,tries:Int=20,work:()->Unit) {
             container.postDelayed({
@@ -497,6 +667,7 @@ class MainActivity:Screen() {
         }
         val focusSearch=pendingFocusSearch
         if(focusSearch) {
+            ensureHomeViews()
             pendingFocusSearch=false;searchRow.visibility=View.VISIBLE
             search.requestFocus()
             // On a cold start the window isn't focused yet and an immediate show is dropped.
@@ -546,7 +717,7 @@ class MainActivity:Screen() {
                     }
                 }
             },LinearLayout.LayoutParams(-1,-2))
-            if(query.isBlank() && sorted.isNotEmpty()) {
+            if(!searching && query.isBlank() && sorted.isNotEmpty()) {
                 val lookBackDays=LookBack.days(savedAll)
                 val hasPast=lookBackDays.isNotEmpty() || sorted.any { Countdown.occurrence(it).past }
                 if(hasPast) {
@@ -570,7 +741,7 @@ class MainActivity:Screen() {
                     },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(12) })
                 }
             }
-            val picks=if(query.isNotEmpty() || sorted.isEmpty() || store.soonHidden()) emptyList() else HomeSoon.picks(sorted)
+            val picks=if(searching || query.isNotEmpty() || sorted.isEmpty() || store.soonHidden()) emptyList() else HomeSoon.picks(sorted)
             if(picks.isEmpty()) return
             fun event(pick:QuickPick)=QuickPicks.applyTo(store.newEvent(),pick)
             var adding=false
@@ -587,7 +758,7 @@ class MainActivity:Screen() {
                 },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(16) })
         }
         fun bindBackdropForHero(hero:Event?) {
-            val isSearching=query.isNotBlank()
+            val isSearching=searching || query.isNotBlank()
             if(isSearching) {
                 poster.visibility=View.GONE
                 sceneView.visibility=View.GONE
@@ -606,9 +777,9 @@ class MainActivity:Screen() {
                 return
             }
             sceneView.visibility=View.VISIBLE
-            sceneView.offsetDp=SceneArt.homeOffsetDp(this,hero)
-            sceneView.fadeStartDp=290f
-            sceneView.fadeEndDp=590f
+            sceneView.offsetDp=SceneArt.homeOffsetDp(this,hero)*heroRatio
+            sceneView.fadeStartDp=290f*heroRatio
+            sceneView.fadeEndDp=(heroHeightDp+46f).coerceAtMost(590f)
             val hasPic=SceneArt.hasPicture(this,hero)
             if(hasPic) {
                 poster.visibility=View.GONE
@@ -624,6 +795,7 @@ class MainActivity:Screen() {
         val made=IntArray(TabBar.SIZE) { -1 } // App.changes when the page was made
         var tasksDueChanges=-1;var tasksDue=false
         fun populate(reload:Boolean=false) {
+            ensureHomeViews()
             openRow?.close(false);openRow=null
             if(reload) {
                 made[TabBar.DAYS]=App.changes
@@ -643,7 +815,7 @@ class MainActivity:Screen() {
             }
             if(events.isNotEmpty() && filterHome!=null) {
                 if(list.getChildAt(0)?.tag !in setOf("home_hero_card","home_upcoming_list")) list.removeAllViews()
-                bindBackdropForHero(if(query.isBlank()) events.first() else null)
+                bindBackdropForHero(if(searching || query.isBlank().not()) null else events.first())
                 filterHome!!(events)
                 footer { populate(reload=true) }
                 return
@@ -667,12 +839,14 @@ class MainActivity:Screen() {
                     list.addView(emptyHomeBlock(isLight,pageInk,pageMuted) { populate(reload=true) },LinearLayout.LayoutParams(-1,-2))
                 }
             } else {
-                bindBackdropForHero(if(query.isBlank()) events.first() else null)
+                bindBackdropForHero(if(searching || query.isBlank().not()) null else events.first())
                 val applyFilter=filterHome ?: populateSceneHome(list,sorted,isLight,pageInk,pageMuted) { populate(reload=true) }.also { filterHome=it }
                 applyFilter(events)
             }
             footer { populate(reload=true) }
         }
+        onSearchToggle={ if(homeBuilt) { populate();scroll.scrollTo(0,0) } }
+        onSearchTextChange={ text -> query=text;populate();scroll.scrollTo(0,0) }
         fun build(index:Int):View = when(index) {
             TabBar.TASKS -> tasksPage()
             TabBar.WIDGETS -> widgetsPage()
@@ -705,12 +879,12 @@ class MainActivity:Screen() {
         }
         showTab={ index,animate ->
             val old=tabPages[tab]
-            if(index==tab && old!=null && animate) (if(index==TabBar.DAYS) scroll else old.findViewWithTag<ScrollView>("sheet_scroll")).smoothScrollTo(0,0)
+            if(index==tab && old!=null && animate) (if(index==TabBar.DAYS) { if(homeBuilt) scroll else null } else old.findViewWithTag<ScrollView>("sheet_scroll"))?.smoothScrollTo(0,0)
             else {
-                openRow?.close();if(searching) search(false)
+                openRow?.close();if(searching) toggleSearch(false,true,false)
                 val step=index-tab
                 // What was ticked or added on another page shows on the one you come back to; skip full rebuild when nothing changed.
-                if(index==TabBar.DAYS) { if(animate && made[TabBar.DAYS]!=App.changes) populate(reload=true) }
+                if(index==TabBar.DAYS) { ensureHomeViews();if(made[TabBar.DAYS]!=App.changes) populate(reload=true) }
                 else if(tabPages[index]==null || index==TabBar.TASKS && made[index]!=App.changes) make(index)
                 else if(index==TabBar.SETTINGS && made[index]!=App.changes) { made[index]=App.changes;settingsFolds?.again() }
                 val new=tabPages[index]!!
@@ -737,15 +911,14 @@ class MainActivity:Screen() {
             }
         }
         if(!DeviceTier.low) ready(listOf(TabBar.TASKS,TabBar.SETTINGS,TabBar.WIDGETS))
-        search(query.isNotEmpty() || focusSearch,animate=false)
+        toggleSearch(query.isNotEmpty() || focusSearch,false,false)
         if(tab==TabBar.DAYS) { tabs.select(tab,false);place(tab) } else showTab(tab,false)
-        if(searching) onBack { search(false) }
+        if(searching) onBack { toggleSearch(false,true,false) }
+        setContentView(container);container.requestApplyInsets()
         built=stamp()
-        populate(reload=true);search.addTextChangedListener(object:android.text.TextWatcher {
-            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
-            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) { query=s.toString();populate();scroll.scrollTo(0,0) }
-            override fun afterTextChanged(s:android.text.Editable?) {}
-        })
+        // When rebuilding directly on Settings/Tasks/Widgets (e.g. Light switch), defer hidden Home until after idle so it never janks the crossfade.
+        if(!lazyHome) populate(reload=true)
+        else still(1_800L) { ensureHomeViews();if(made[TabBar.DAYS]!=App.changes) populate(reload=true) }
     }
 
     /** Scene-first home list: hero block + flat rows with 52 dp cropped scene tiles and one optional "Đã qua" section header. */
@@ -786,9 +959,9 @@ class MainActivity:Screen() {
 
         var heroId:Long?=null
         return { matches ->
-            val searching=query.isNotBlank()
+            val inSearch=searching || query.isNotBlank()
             val hero=matches.first()
-            if(searching) {
+            if(inSearch) {
                 heroId=null
                 if(parent.getChildAt(0)?.tag=="home_hero_card") parent.removeViewAt(0)
             } else if(hero.id!=heroId || parent.getChildAt(0)?.tag!="home_hero_card") {
@@ -797,12 +970,12 @@ class MainActivity:Screen() {
                 val card=sceneHeroCard(hero,ink,subInk,changed)
                 parent.addView(card,0,LinearLayout.LayoutParams(-1,-2))
             }
-            val ids=(if(searching) matches else matches.drop(1)).mapTo(hashSetOf()) { it.id }
+            val ids=(if(inSearch) matches else matches.drop(1)).mapTo(hashSetOf()) { it.id }
             val visible=linkedSetOf<View>()
             var addedPastHeader=false
             for((id,row) in rowViews) {
                 if(id !in ids) continue
-                if(!searching && pastFlags[id]==true && !addedPastHeader) {
+                if(!inSearch && pastFlags[id]==true && !addedPastHeader) {
                     addedPastHeader=true
                     visible.add(pastHeader)
                 }
@@ -814,9 +987,9 @@ class MainActivity:Screen() {
                 if(view.parent==null) container.addView(view,index,LinearLayout.LayoutParams(-1,-2))
             }
             if(visible.isEmpty()) parent.removeView(container)
-            else if(container.parent==null) parent.addView(container,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(if(searching) 0 else 20) })
+            else if(container.parent==null) parent.addView(container,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(if(inSearch) 0 else 20) })
             else (container.layoutParams as LinearLayout.LayoutParams).let { lp ->
-                val wantTop=dp(if(searching) 0 else 20)
+                val wantTop=dp(if(inSearch) 0 else 20)
                 if(lp.topMargin!=wantTop) { lp.topMargin=wantTop;container.layoutParams=lp }
             }
         }
@@ -837,12 +1010,14 @@ class MainActivity:Screen() {
         val countFrame=FrameLayout(this).apply {
             clipChildren=false;clipToPadding=false
         }
-        val numberView=HeroNumberView(this,digitMaxSp=176f,wordMaxSp=64f,ink=ink,alignEnd=false).apply {
+        val heroBottomDp=(resources.displayMetrics.heightPixels/density-(188f+96f*resources.configuration.fontScale.coerceIn(1f,1.5f))).coerceIn(220f,HERO_BOTTOM_DP)
+        val heroRatio=(heroBottomDp/HERO_BOTTOM_DP).coerceIn(0.65f,1f)
+        val numberView=HeroNumberView(this,digitMaxSp=176f*heroRatio,wordMaxSp=64f*heroRatio,ink=ink,alignEnd=false).apply {
             tag="home_hero_number"
             setCount(numText)
         }
         countFrame.addView(numberView,FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM or Gravity.START))
-        card.addView(countFrame,LinearLayout.LayoutParams(-1,(HERO_BOTTOM_DP*density).toInt()))
+        card.addView(countFrame,LinearLayout.LayoutParams(-1,(heroBottomDp*density).toInt()))
 
         val titleView=text(hero.title,28f,ink,bold=true).apply {
             tag="home_hero_title"
@@ -935,7 +1110,7 @@ class MainActivity:Screen() {
         swipe=SwipeEventRow(this,row,actions,Color.TRANSPARENT,Color.TRANSPARENT,
             onOpen={ current -> if(openRow!==current) openRow?.close();openRow=current;ReferenceUi.hideKeyboard(this) },
             onHold={ if(!it.isRevealed) showStampMenu(it,e,changed) },
-            onTap={ openDay(e.id) })
+            onTap={ openDay(e.id,thumb=thumb) })
         return swipe
     }
 
@@ -1053,9 +1228,10 @@ class MainActivity:Screen() {
     private fun showStampMenu(anchor:View,e:Event,changed:()->Unit) {
         EventActions.showMenu(this,store,anchor,e,onTasks={ showChecklistSheet(e,changed=changed) },onUpdated=changed)
     }
-    private fun showChecklistSheet(event:Event,typing:Boolean=false,changed:()->Unit) {
-        var current=event
-        TaskSheet.show(this,event,typing,::askNotifications) { items -> current=saveTasks(current,items);changed() }
+    private fun showChecklistSheet(event:Event,typing:Boolean=false,restore:TaskSheet.Draft?=null,changed:()->Unit) {
+        TaskSheet.flush() // a tick just made on the page belongs in the list that opens
+        var current=(if(event.id==Event.INBOX) store.inbox() else store.find(event.id)) ?: event
+        TaskSheet.show(this,current,typing,::askNotifications,restore=restore) { items -> current=saveTasks(current,items);changed() }
     }
     private fun saveTasks(event:Event,items:List<CheckItem>):Event = store.save(event.copy(checklist=items)).also {
         if(it.id!=Event.INBOX) CalendarSync.syncSingleEvent(this,it.id)
@@ -1065,6 +1241,7 @@ class MainActivity:Screen() {
     private fun tasksPage()=ReferenceUi.page(this,tr("Việc"),tabHero()) { body ->
         lateinit var fill:()->Unit
         fill={
+            TaskSheet.flush()
             TaskSheet.page(this,body,listOf(store.inbox())+openEvents(),{ event,item,next ->
                 store.find(event.id)?.let { fresh ->
                     val list=fresh.checklist.toMutableList();val at=list.indexOf(item)
@@ -1075,7 +1252,9 @@ class MainActivity:Screen() {
                 }
                 // A tick stays where it is, struck through, until you come back to this page.
                 if(next==null || next.done==item.done) { fill();if(next!=null && StudyPlan.time(next)!=null) askNotifications() }
-            },{ event,typing -> store.find(event.id)?.let { showChecklistSheet(it,typing) { fill() } } })
+            },{ event,typing -> store.find(event.id)?.let { showChecklistSheet(it,typing) { fill() } } },{ event,thumb ->
+                openDay(event.id,thumb=thumb)
+            })
         }
         fill()
     }
@@ -1140,11 +1319,11 @@ class MainActivity:Screen() {
         EventActions.confirmDelete(this,store,e,archived,changed)
     }
     private fun eventsChanged(reason:String) = EventActions.notifyChanged(this,reason)
-    private fun themedSheet(surface:String,title:String,applyOnBack:Boolean=true,onClosed:()->Unit={},build:(LinearLayout,()->Unit,(String,Boolean,()->Unit)->Unit)->Unit):Dialog {
+    private fun themedSheet(surface:String,title:String,applyOnBack:Boolean=true,hero:Event?=null,onShare:(()->Unit)?=null,onClosed:()->Unit={},build:(LinearLayout,()->Unit,(String,Boolean,()->Unit)->Unit)->Unit):Dialog {
         ReferenceUi.hideKeyboard(this);openRow?.close()
         var dialog:Dialog?=null
         var doneLabel:String?=null;var doneEnabled=true;var doneAction:(()->Unit)?=null
-        val result=ReferenceUi.sheet(this,title) { body,close ->
+        val result=ReferenceUi.sheet(this,title,hero=hero,onShare=onShare) { body,close ->
             build(body,close) { label,enabled,action ->
                 doneLabel=label;doneEnabled=enabled;doneAction=action
                 dialog?.let { ReferenceUi.setDone(it,label,enabled,applyOnBack,action) }
@@ -1167,7 +1346,14 @@ class MainActivity:Screen() {
                 { day -> startActivity(Intent(this,EventEditorActivity::class.java).putExtra("prefill_event",EventCodec.encode(store.newEvent().copy(date=day)).toString())) })
         }
     }
-    private fun showLookBack() { themedSheet("lookback",tr("Nhìn lại")) { body,_,_ -> LookBack.fill(this,body,LookBack.days(store.events())) } }
+    private fun showLookBack() {
+        val days=LookBack.days(store.events())
+        val hero=tabHero()?.takeIf { SceneArt.hasPicture(this,it) } ?: Event(0,"Đà Lạt",LocalDate.now())
+        val share=days.firstOrNull()?.let { first ->
+            { EventShare.showStamp(this,first.event.copy(date=first.date,time=null,repeat=RepeatUnit.NONE,extraDates=emptyList(),lunar=false,lasts=0),waited=first.waited,picture=first.picture) }
+        }
+        themedSheet("lookback",tr("Nhìn lại"),hero=hero,onShare=share) { body,_,_ -> LookBack.fill(this,body,days) }
+    }
     private fun showArchive() {
         themedSheet("archive",tr("Đã lưu trữ")) { body,_,_ ->
             body.setOnClickListener { openRow?.close() }
@@ -1268,11 +1454,24 @@ class MainActivity:Screen() {
         val tasks=preset==WidgetPreset.TASKS
         val events=store.selectedEvents(id,visibleEvents,tasks).let { if(tasks) it else WidgetEngine.withTasks(it,config) }
         val size=WidgetEngine.currentSize(this,id,preset)
-        val title=if(tasks) preset.label else WidgetEngine.sizeLabel(size)
-        val detail="${if(tasks) WidgetEngine.sizeLabel(size) else WidgetRenderer.plan(events,size.width,size.height,config,this).style.label} · ${if(config.ids.isEmpty()) tr("Tất cả") else tr("%s sự kiện",config.ids.size)}"
+        val (cols,rows)=WidgetEngine.cells(size.width,size.height)
+        val title=when {
+            tasks -> preset.label
+            config.theme==WidgetTheme.LEGACY -> "Legacy ${cols}×${rows}"
+            config.theme.scenic -> "${WidgetScenes.layoutOf(size.width,size.height).label} ${cols}×${rows}"
+            else -> "${config.theme.label} ${cols}×${rows}"
+        }
+        val detail=when {
+            tasks -> WidgetEngine.sizeLabel(size)
+            config.theme==WidgetTheme.LEGACY -> tr("Giữ nguyên như cũ")
+            config.ids.isEmpty() -> tr("Tự lấy ngày gần nhất")
+            config.ids.size==1 -> events.firstOrNull()?.title ?: tr("Chưa có sự kiện")
+            else -> tr("%s sự kiện",config.ids.size)
+        }
         val row=LinearLayout(this).apply {
             orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
-            setPadding(dp(12),dp(12),dp(16),dp(12))
+            minimumHeight=dp(68)
+            setPadding(0,dp(8),0,dp(8))
             tag="widget_item_$id";contentDescription="$title, $detail"
             isClickable=true;isFocusable=true
             setOnClickListener {
@@ -1281,33 +1480,76 @@ class MainActivity:Screen() {
                     .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID,id))
             }
         }
+        val thumbRadius=ReferenceUi.dp(this,ReferenceUi.R_TILE).toFloat()
+        val thumbSizePx=dp(52).coerceAtLeast(1)
         val thumbHost=FrameLayout(this).apply {
-            if(config.seeThrough()) {
-                setPadding(dp(4),dp(4),dp(4),dp(4))
-                background=ReferenceUi.wallpaper(context,ReferenceUi.R_THUMB)
+            clipToOutline=true
+            outlineProvider=object:android.view.ViewOutlineProvider() {
+                override fun getOutline(v:View,o:android.graphics.Outline) { o.setRoundRect(0,0,v.width,v.height,thumbRadius) }
             }
         }
+        val appDay=ReferenceUi.theme==AppTheme.LIGHT
         val thumb=ImageView(this).apply {
-            scaleType=ImageView.ScaleType.FIT_CENTER;tag="widget_thumb_$id"
+            scaleType=ImageView.ScaleType.CENTER_CROP;tag="widget_thumb_$id"
             importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
             post {
                 if(!isDestroyed && !isFinishing) {
                     ArtworkQueue.preview(this) {
-                        if(tasks) TaskWidget.render(events,size.width,size.height,config,this@MainActivity,60000)
-                        else WidgetRenderer.render(events,size.width,size.height,config,this@MainActivity,maxPixels=60000)
+                        widgetRowThumb(tasks,events,config,appDay,thumbSizePx)
                     }
                 }
             }
         }
         thumbHost.addView(thumb,FrameLayout.LayoutParams(-1,-1,Gravity.CENTER))
-        row.addView(thumbHost,LinearLayout.LayoutParams(dp(76),dp(58)).apply { marginEnd=dp(12) })
+        row.addView(thumbHost,LinearLayout.LayoutParams(thumbSizePx,thumbSizePx).apply { marginEnd=dp(12) })
         val labels=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
         labels.addView(text(title,16f).apply { typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL);maxLines=1;ellipsize=TextUtils.TruncateAt.END })
         labels.space(4)
-        labels.addView(text(detail,12f,muted).apply { maxLines=1;ellipsize=TextUtils.TruncateAt.END })
+        labels.addView(text(detail,14f,ReferenceUi.LINE_MUTED).apply { maxLines=1;ellipsize=TextUtils.TruncateAt.END })
         row.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
         row.addView(ChevronView(this,ReferenceUi.LINE_CHEVRON),LinearLayout.LayoutParams(dp(10),dp(14)).apply { marginStart=dp(8) })
         return row
+    }
+    /** c2-9: 52×52 dp square thumbnail for "Đang dùng" — pure scene artwork (no clipped text) for scenic widgets, colored number tile for Legacy/classic. */
+    private fun widgetRowThumb(tasks:Boolean,events:List<Event>,config:WidgetConfig,appDay:Boolean,sizePx:Int):android.graphics.Bitmap {
+        val s=sizePx.coerceAtLeast(1)
+        if(!tasks && config.theme.scenic) {
+            val widgetDay=WidgetRenderer.resolvedTheme(config.theme,this)==WidgetTheme.DAY
+            val hero=events.firstOrNull()
+            val bmp=if(hero!=null) SceneArt.loadThumb(this,hero,widgetDay,s)
+                else SceneArt.loadSceneThumb(this,StampArt.Scene.DAY,widgetDay,s)
+            if(bmp!=null) return bmp
+        }
+        val out=android.graphics.Bitmap.createBitmap(s,s,android.graphics.Bitmap.Config.ARGB_8888)
+        val c=android.graphics.Canvas(out)
+        val p=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.DITHER_FLAG)
+        val hero=events.firstOrNull()
+        val label:String
+        val ink:Int
+        if(tasks) {
+            val bg=if(appDay) 0xFFE6E0D6.toInt() else 0xFF1F2744.toInt()
+            p.color=bg;c.drawRect(0f,0f,s.toFloat(),s.toFloat(),p)
+            val openCount=StudyPlan.all(events).size
+            label=if(openCount>0) openCount.toString() else "✓"
+            ink=if(appDay) 0xFF1B1A22.toInt() else 0xFFF2F0EC.toInt()
+        } else {
+            val (start,end)=if(hero!=null) WidgetRenderer.colors(hero) else (0xFF4F9D7E.toInt() to 0xFF4F9D7E.toInt())
+            if(start==end) { p.color=start } else {
+                p.shader=android.graphics.LinearGradient(0f,0f,s.toFloat(),s.toFloat(),start,end,android.graphics.Shader.TileMode.CLAMP)
+            }
+            c.drawRect(0f,0f,s.toFloat(),s.toFloat(),p)
+            p.shader=null
+            label=hero?.let { DawnArt.stampCounter(it).main } ?: "0"
+            ink=if(Color.luminance(DawnArt.blend(start,end,0.5f))>0.36f) 0xFF1B1A22.toInt() else Color.WHITE
+        }
+        p.color=ink;p.typeface=DawnArt.semiboldTypeface;p.textAlign=android.graphics.Paint.Align.CENTER
+        var textSz=s*0.42f
+        p.textSize=textSz
+        val maxW=s*0.78f
+        while(textSz>s*0.20f && p.measureText(label)>maxW) { textSz-=1f;p.textSize=textSz }
+        val fm=p.fontMetrics
+        c.drawText(label,s/2f,s/2f-(fm.ascent+fm.descent)/2f,p)
+        return out
     }
     private fun pinWidget() {
         if(android.appwidget.AppWidgetManager.getInstance(this).isRequestPinAppWidgetSupported) WidgetPicker.show(this,tr("Chọn widget")) else help()
@@ -1346,6 +1588,10 @@ class MainActivity:Screen() {
             row("study",tr("Kế hoạch ôn"),tr("Chia bài theo ngày, báo khi chậm"),R.drawable.ic_line_doc) { form("editor_row_study") }
             section(tr("Khi ngày tới gần"))
             row("scenes",tr("Cảnh trên widget đổi dần"),tr("Nhật thực khép lại, mây tan"),R.drawable.ic_line_layers) { page(TabBar.WIDGETS) }
+            row("widgets_guide",tr("Cách thêm widget"),tr("Hướng dẫn ghim và kéo cỡ widget"),R.drawable.ic_line_help) { help() }
+            row("widgets_refresh",tr("Làm mới tất cả"),tr("Vẽ lại mọi widget ngoài màn hình chính"),R.drawable.ic_line_repeat) {
+                WidgetEngine.refreshSoon(this,"Làm mới thủ công",0);Toast.makeText(this,tr("Đã làm mới widget"),Toast.LENGTH_SHORT).show()
+            }
             row("weather",tr("Thời tiết"),tr("Trời của đúng ngày đó"),R.drawable.ic_line_cloud,Weather.config.on) { setting("settings_weather") }
             row("morning",tr("Tóm tắt buổi sáng"),tr("Gộp thành một thông báo"),R.drawable.ic_line_bell,store.morningSummary()) { setting("settings_reminders") }
             row("moment",tr("Khoảnh khắc ngày đến"),tr("Xem thử màn dán tem, đóng dấu"),R.drawable.ic_line_star) { moment?.dismiss();moment=ArrivalMoment.show(this,next) }
@@ -1368,93 +1614,94 @@ class MainActivity:Screen() {
     private fun help() {
         themedSheet("widget_guide",tr("Cách thêm widget")) { body,_,_ -> WidgetGuide.fill(this,body) { pinWidget() } }
     }
-    /** Q-162, Q-177: how widgets look, with a live sample on top. */
+    /** Q-254 / c2-9: live preview from the real widget renderer, primary Add button, active widgets flat list, and New widget background. */
     private fun widgetsPage()=ReferenceUi.page(this,"Widget",tabHero()) { body ->
-            val sample=android.widget.ImageView(this).apply { tag="widget_style_sample";scaleType=android.widget.ImageView.ScaleType.FIT_CENTER;contentDescription=tr("Xem trước") }
-            val stage=FrameLayout(this).apply {
-                // Stands in for a wallpaper, so glass has something to show.
-                background=ReferenceUi.wallpaper(context,ReferenceUi.R_CARD)
-                setPadding(dp(16),dp(16),dp(16),dp(16));addView(sample,FrameLayout.LayoutParams(-1,-1))
+            val isLight=ReferenceUi.theme==AppTheme.LIGHT
+            val previewRadius=ReferenceUi.dp(this,ReferenceUi.R_CARD).toFloat()
+            val sample=android.widget.ImageView(this).apply {
+                tag="widget_style_sample";scaleType=android.widget.ImageView.ScaleType.FIT_XY
+                contentDescription=tr("Xem trước")
+                clipToOutline=true
+                outlineProvider=object:android.view.ViewOutlineProvider() {
+                    override fun getOutline(v:View,o:android.graphics.Outline) { o.setRoundRect(0,0,v.width,v.height,previewRadius) }
+                }
             }
-            body.addView(stage,LinearLayout.LayoutParams(-1,dp(186)))
-            val shown=store.events().filter { Countdown.visible(it) }.let { Countdown.sorted(it).take(4) }.ifEmpty { listOf(Event(0,tr("Sự kiện mới"),LocalDate.now().plusDays(14))) }
+            val stage=FrameLayout(this).apply {
+                clipToOutline=false;clipChildren=false
+                addView(sample,FrameLayout.LayoutParams(-1,-1))
+                // Subtle hairline border matching c2-9.
+                foreground=GradientDrawable().apply {
+                    setColor(Color.TRANSPARENT);cornerRadius=previewRadius
+                    setStroke(dp(1),if(isLight) 0x1A000000 else 0x26FFFFFF)
+                }
+            }
+            body.addView(stage,LinearLayout.LayoutParams(-1,dp(178)).apply { topMargin=dp(4) })
+            val shown=store.events().filter { Countdown.visible(it) }.let { Countdown.sorted(it).take(6) }.ifEmpty { listOf(Event(0,tr("Sự kiện mới"),LocalDate.now().plusDays(14))) }
             fun refresh() {
                 val config=store.defaultWidgetConfig()
+                val translucent=config.seeThrough() || (config.theme.poster && config.liquid>0)
+                stage.background=if(translucent) ReferenceUi.wallpaper(this,ReferenceUi.R_CARD) else null
                 sample.post {
                     val w=sample.width;val h=sample.height;val d=resources.displayMetrics.density
-                    if(w>0 && h>0) ArtworkQueue.preview(sample,soft=true) { WidgetRenderer.render(shown,w/d,h/d,config,this) }
-                }
-            }
-            val group=ReferenceUi.lineGroup(body).apply { (layoutParams as LinearLayout.LayoutParams).topMargin=dp(16) }
-            lateinit var bgRow:LineRow
-            bgRow=ReferenceUi.lineSelectorRow(group,tr("Nền widget mới"),settingsWidgetTheme.label,R.drawable.ic_line_layers) {
-                ReferenceUi.choiceMenu(this,bgRow,pickableWidgetThemes(settingsWidgetTheme).map { target ->
-                    ReferenceUi.ChoiceMenuItem(title=target.label,selected=settingsWidgetTheme==target,tag="widget_bg_${target.name}",
-                        preview=ReferenceUi.widgetThemePreview(this,target,settingsSample,ReferenceUi.glassLevel)) {
-                        store.setDefaultWidgetTheme(target);settingsWidgetTheme=target
-                        bgRow.value=target.label;refresh()
-                    }
-                })
-            }.apply { tag="settings_widget_bg" }
-            // Q-153: one switch for every widget on the home screen, with the same steps as the glass inside the app.
-            fun saveGlass() { store.setWidgetGlass(WidgetEngine.active(this).map { it.second });WidgetEngine.refreshSoon(this,"Đổi kính widget");refresh() }
-            glassRow(group,tr("Kính lỏng"),"settings_widget",{ store.widgetGlass()>0 },
-                { tr(LiquidGlass.STEPS.first { it.first==store.widgetGlassStep() }.second) },{ store.chooseWidgetGlass(false);saveGlass() }) { done ->
-                val theme=settingsWidgetTheme.takeIf { it.poster } ?: WidgetTheme.AUTO
-                LiquidGlass.STEPS.map { (step,name) ->
-                    ReferenceUi.ChoiceMenuItem(tr(name),store.widgetGlass()>0 && step==store.widgetGlassStep(),"widget_liquid_$step",preview=ReferenceUi.widgetThemePreview(this,theme,settingsSample,liquid=step)) {
-                        store.chooseWidgetGlass(true,step);saveGlass();done()
+                    if(w>0 && h>0) ArtworkQueue.preview(sample,soft=true) {
+                        WidgetRenderer.render(shown,w/d,h/d,config,this)
                     }
                 }
             }
-            ReferenceUi.lineNote(body,tr("Nền áp dụng cho widget thêm sau này. Kính áp dụng cho mọi widget."))
+            val pinBtn=ReferenceUi.button(this,tr("Thêm vào màn hình chính"),main=true) { pinWidget() }.apply { tag="widgets_pin_button" }
+            body.addView(pinBtn,LinearLayout.LayoutParams(-1,dp(50)).apply { topMargin=dp(16) })
 
             val widgets=WidgetEngine.active(this)
             if(widgets.isNotEmpty()) {
-                ReferenceUi.lineSection(body,tr("Widget đang dùng"),topDp=20f)
-                val yours=ReferenceUi.lineGroup(body)
+                body.addView(text(tr("Đang dùng"),ReferenceUi.TEXT_BODY,ReferenceUi.LINE_MUTED).apply {
+                    tag="widgets_active_label";setPadding(0,dp(20),0,dp(8))
+                },LinearLayout.LayoutParams(-1,-2))
+                val yours=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;tag="widgets_active_list" }
+                body.addView(yours,LinearLayout.LayoutParams(-1,-2))
                 val visibleEvents=store.events().filter { Countdown.visible(it) }
                 fun add(from:Int,to:Int) = (from until minOf(to,widgets.size)).forEach { index ->
-                    if(index>0) divider(yours)
                     yours.addView(widgetRow(widgets[index].first,widgets[index].second,visibleEvents),LinearLayout.LayoutParams(-1,-2))
                 }
-                // Three fill the first screen; the rest join once the page has slid in, unless it opens further down.
-                val first=if(pageScroll[TabBar.WIDGETS]>0) widgets.size else 3
+                val first=if(pageScroll[TabBar.WIDGETS]>0) widgets.size else 4
                 add(0,first);if(widgets.size>first) yours.postDelayed({ if(!isDestroyed) add(first,widgets.size) },320L)
             }
-            val tools=ReferenceUi.lineGroup(body).apply { (layoutParams as LinearLayout.LayoutParams).topMargin=dp(16) }
-            ReferenceUi.lineRow(tools,tr("Cách thêm widget"),"",R.drawable.ic_line_help) { help() }.tag="widgets_guide"
-            Folds().add("advanced",ReferenceUi.lineRow(tools,tr("Nâng cao"),"",R.drawable.ic_line_sliders).apply { tag="settings_advanced" }) { advancedOptions(it,::refresh) }
-            if(widgets.isNotEmpty()) ReferenceUi.lineRow(tools,tr("Làm mới tất cả"),"",R.drawable.ic_line_repeat,chevron=false) {
-                WidgetEngine.refreshSoon(this,"Làm mới thủ công",0);Toast.makeText(this,tr("Đã làm mới widget"),Toast.LENGTH_SHORT).show()
-            }.tag="widgets_refresh"
-            refresh()
-    }
-    /** Q-162: units for far days, and the card of the Legacy widgets. */
-    private fun advancedOptions(body:LinearLayout,changed:()->Unit) {
-        fun usesLegacy()=settingsWidgetTheme==WidgetTheme.LEGACY || WidgetEngine.active(this).any { (_,id) -> store.config(id).theme==WidgetTheme.LEGACY }
-        ReferenceUi.lineSection(body,tr("Ngày còn xa hiện theo"),topDp=4f)
-        val units=ReferenceUi.lineGroup(body)
-        lateinit var example:TextView
-        fun far():String {
-            val day=LocalDate.now().plusDays(436);val far=Countdown.far(Event(0,"",day))
-            return tr("Ví dụ: %s → %s",Countdown.formatDate(day),far?.let { (n,unit,rest) -> "$n ${Lang.unit(unit,n)} $rest".trim() } ?: "436 ${Lang.unit(CountUnit.DAYS,436)}")
-        }
-        for((unit,name) in listOf(CountUnit.WEEKS to tr("Tuần"),CountUnit.MONTHS to tr("Tháng"),CountUnit.YEARS to tr("Năm")))
-            ReferenceUi.lineToggle(units,name,unit in Countdown.longUnits) { on ->
-                store.setLongUnit(unit,on);example.text=far();WidgetEngine.refreshSoon(this,"Đổi đơn vị");changed()
-            }.tag="advanced_${unit.name}"
-        example=ReferenceUi.lineNote(body,far())
 
-        // Only for those who have a Legacy widget.
-        val legacy=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;tag="widget_style_legacy";visibility=if(usesLegacy()) View.VISIBLE else View.GONE }
-        body.addView(legacy,LinearLayout.LayoutParams(-1,-2))
-        ReferenceUi.lineSection(legacy,tr("Thẻ Legacy"),topDp=20f)
-        val card=ReferenceUi.lineGroup(legacy)
-        card.addView(View(this),0,dp(8))
-        ReferenceUi.segments(card,listOf(tr("Tự động"),tr("Sáng"),tr("Tối")),store.legacyCard()) { mode ->
-            store.setLegacyCard(mode);WidgetEngine.refreshSoon(this,"Đổi nền Legacy");changed()
-        }.tag="advanced_card"
+            fun themeValue(t:WidgetTheme)=if(t==WidgetTheme.AUTO) tr("Theo cảnh của ngày") else t.label
+            lateinit var bgRow:LineRow
+            bgRow=LineRow(this,tr("Widget mới"),themeValue(settingsWidgetTheme),icon=0,chevron=true).apply {
+                tag="settings_widget_bg"
+                titleView.typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
+                setPadding(0,dp(4),0,dp(4))
+                setOnClickListener {
+                    ReferenceUi.press(this)
+                    ReferenceUi.choiceMenu(this@MainActivity,bgRow,pickableWidgetThemes(settingsWidgetTheme).map { target ->
+                        ReferenceUi.ChoiceMenuItem(title=target.label,selected=settingsWidgetTheme==target,tag="widget_bg_${target.name}",
+                            preview=ReferenceUi.widgetThemePreview(this@MainActivity,target,settingsSample,ReferenceUi.glassLevel)) {
+                            store.setDefaultWidgetTheme(target);settingsWidgetTheme=target
+                            bgRow.value=themeValue(target);refresh()
+                        }
+                    })
+                }
+            }
+            body.addView(bgRow,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(16) })
+            // Q-261: gone with the slimmer settings, missed at once. The app picks the unit until someone does.
+            fun unitName(unit:CountUnit?)=unit?.label?.replaceFirstChar { it.titlecase(Lang.locale) } ?: tr("Tự động")
+            lateinit var unitRow:LineRow
+            unitRow=LineRow(this,tr("Ngày còn xa hiện theo"),unitName(store.longUnit()),icon=0,chevron=true).apply {
+                tag="settings_far_units"
+                titleView.typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
+                setPadding(0,dp(4),0,dp(4))
+                setOnClickListener {
+                    ReferenceUi.press(this)
+                    ReferenceUi.choiceMenu(this@MainActivity,unitRow,listOf(null,CountUnit.DAYS,CountUnit.WEEKS,CountUnit.MONTHS,CountUnit.YEARS).map { unit ->
+                        ReferenceUi.ChoiceMenuItem(title=unitName(unit),selected=store.longUnit()==unit,tag="far_unit_${unit?.name ?: "AUTO"}") {
+                            store.setLongUnit(unit);unitRow.value=unitName(unit);refresh();WidgetEngine.refreshSoon(this@MainActivity,"Đổi đơn vị")
+                        }
+                    })
+                }
+            }
+            body.addView(unitRow,LinearLayout.LayoutParams(-1,-2))
+            refresh()
     }
     /** Q-254 / c2-8: the settings stand straight on the page — light switcher, one glass switch, then the doors,
      * grouped by empty space (12 dp, 20 dp) instead of boxes. Q-185: each door still opens in place. */
@@ -1490,8 +1737,8 @@ class MainActivity:Screen() {
                 if(store.appTheme()!=option) {
                     if(Weather.config.theme) Weather.save(this,Weather.config.copy(theme=false)) // picking a background keeps it
                     store.setAppTheme(option)
-                    WidgetEngine.refreshSoon(this,"Đổi nền app")
-                    ReferenceUi.recreate(this)
+                    WidgetEngine.refreshSoon(this,"Đổi nền app",wait=600L)
+                    scheduleThemeRecreate()
                 }
             }
             // 3. One switch for the glass of the app and of every widget (CAT-GIAM #38, 40-42; merges #32, 39).
@@ -1594,16 +1841,6 @@ class MainActivity:Screen() {
     private val pageScroll=IntArray(4)
     private fun noteScroll() { for(i in listOf(TabBar.WIDGETS,TabBar.SETTINGS)) window.decorView.findViewWithTag<View>("tab_page_$i")?.let { pageScroll[i]=it.findViewWithTag<View>("sheet_scroll").scrollY } }
     private var settingsFolds:Folds?=null
-    /** Q-223: one control for a line; "Tắt" is simply the first of the levels. */
-    private fun glassRow(parent:LinearLayout,title:String,key:String,on:()->Boolean,step:()->String,off:()->Unit,choices:(()->Unit)->List<ReferenceUi.ChoiceMenuItem>):LineRow {
-        lateinit var row:LineRow
-        fun show() { row.value=if(on()) step() else tr("Tắt") }
-        row=ReferenceUi.lineSelectorRow(parent,title,"",R.drawable.ic_line_glass) {
-            ReferenceUi.choiceMenu(this,row,listOf(ReferenceUi.ChoiceMenuItem(tr("Tắt"),!on(),key+"_off") { off();show() })+choices(::show))
-        }.apply { tag=key+"_level" }
-        show()
-        return row
-    }
 
     private var weatherLocated:(()->Unit)?=null
     private fun weatherOptions(body:LinearLayout) {

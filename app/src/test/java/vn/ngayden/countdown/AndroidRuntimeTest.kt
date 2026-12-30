@@ -166,7 +166,7 @@ class AndroidRuntimeTest {
                 capture(editor.get(),"app-editor.png")
                 editor.recreate()
                 assertEquals("Chuyến đi Đà Lạt",findInput(editor.get().window.decorView as ViewGroup)!!.text.toString())
-                findButton(editor.get().window.decorView as ViewGroup,"Lưu")!!.performClick()
+                findButton(editor.get().window.decorView as ViewGroup,"Thêm")!!.performClick()
                 assertTrue(EventStore(editor.get()).events().any { it.title=="Chuyến đi Đà Lạt" })
             }
         }

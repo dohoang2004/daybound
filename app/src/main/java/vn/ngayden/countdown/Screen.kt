@@ -76,6 +76,8 @@ open class Screen:Activity() {
     private var backHandler:(()->Unit)?=null
     /** This screen is opening another one itself. Android reports that as "the user is leaving" too. */
     protected var launchingChild=false
+    /** A tick still closing its circle is written before the screen is left or saved for a rotation. */
+    override fun onPause() { TaskSheet.flush();super.onPause() }
     override fun startActivityForResult(intent:android.content.Intent,requestCode:Int,options:android.os.Bundle?) { launchingChild=true;super.startActivityForResult(intent,requestCode,options) }
     override fun onUserLeaveHint() { super.onUserLeaveHint();if(!launchingChild) leftByUser=true }
     override fun onResume() { super.onResume();launchingChild=false }

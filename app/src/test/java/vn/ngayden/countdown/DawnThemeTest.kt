@@ -253,15 +253,6 @@ class DawnThemeTest {
         java.io.File(outDir,"dawn-stamp-event-wide-low.png").outputStream().use { lowCard.compress(Bitmap.CompressFormat.PNG,100,it) }
         lowCard.recycle()
         DeviceTier.override=null
-
-        // Dawn is available (not first, not default) in the EventEditorActivity palette strip
-        Robolectric.buildActivity(EventEditorActivity::class.java).setup().use { controller ->
-            val root=controller.get().window.decorView
-            val paletteNames=WidgetRenderer.palettes.map { tr(it.name) }.toSet()
-            val swatches=views(root).filterIsInstance<Button>().filter { it.text.toString() in paletteNames }
-            assertTrue("Expected palette swatches in editor",swatches.isNotEmpty())
-            assertTrue(swatches.any { it.text.toString()==tr("Bình minh") })
-        }
     }
 
     @Test fun unifiedDrawStampHasDarkDiscVibrantEclipseRimAndNightSky() {
@@ -460,7 +451,7 @@ class DawnThemeTest {
         }
         wideSky.recycle()
 
-        // 4. Detail editor preview renders 2×2 widget preview cleanly in VI and EN.
+        // 4. Detail editor renders header scene and scene strip cleanly in VI and EN.
         val store=EventStore(context)
         store.setAppTheme(AppTheme.DAWN)
         val liveEv=store.save(Event(0,"Du lịch Đà Lạt",today.plusDays(13),time=java.time.LocalTime.of(6,30),display=DisplayMode.LIVE,palette=0))
@@ -473,12 +464,9 @@ class DawnThemeTest {
                 decor.measure(View.MeasureSpec.makeMeasureSpec(1179,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(2556,View.MeasureSpec.EXACTLY))
                 decor.layout(0,0,1179,2556)
                 settle()
-                val previewCard=views(decor).firstOrNull { it.tag=="editor_preview_card" } as? ViewGroup
-                assertNotNull("$lang editor must render 2×2 preview card",previewCard)
-                val img=previewCard!!.getChildAt(0) as android.widget.ImageView
-                awaitArtwork()
-                assertNotNull("$lang preview bitmap must be non-null",img.drawable)
-                assertTrue("$lang preview description must contain event title",img.contentDescription.toString().contains("Du lịch Đà Lạt"))
+                assertNotNull("$lang editor must render scene view",decor.findViewWithTag<View>("editor_scene"))
+                assertNotNull("$lang editor must render scene strip",decor.findViewWithTag<View>("editor_scene_strip"))
+                assertEquals("Du lịch Đà Lạt",decor.findViewWithTag<android.widget.EditText>("editor_title_input").text.toString())
             }
         }
         store.setLanguage("vi");Lang.load(context)

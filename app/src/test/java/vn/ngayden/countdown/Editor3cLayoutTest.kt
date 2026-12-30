@@ -65,70 +65,6 @@ class Editor3cLayoutTest {
         Lang.load(context)
     }
 
-    @Test fun previewUpdatesImmediatelyOnTitleDateColorBackgroundPatternAndIconWithoutRebuilding() {
-        val store=EventStore(context)
-        val saved=store.save(Event(0,"Sinh nhật",LocalDate.now().plusDays(10),palette=0,pattern=0,icon=""))
-        val intent=Intent(context,EventEditorActivity::class.java).putExtra("event_id",saved.id)
-
-        Robolectric.buildActivity(EventEditorActivity::class.java,intent).setup().use { controller ->
-            val decor=controller.get().window.decorView
-            decor.measure(View.MeasureSpec.makeMeasureSpec(1272,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(2772,View.MeasureSpec.EXACTLY))
-            decor.layout(0,0,1272,2772)
-            settle()
-
-            val card=views(decor).first { it.tag=="editor_preview_card" } as ViewGroup
-            val lookGroup=views(decor).first { it.tag=="editor_look_group" }
-            val img=card.getChildAt(0) as ImageView
-            var prev=bitmapPixels(img)
-
-            // 1. Change title -> preview updates.
-            views(decor).first { it.tag=="editor_title_input" }.let { it as EditText }.setText("Du lịch Đà Lạt")
-            settle()
-            var next=bitmapPixels(img)
-            assertFalse("Preview must change when title changes",prev.contentEquals(next))
-            prev=next
-
-            // 2. Change date via bottom sheet -> preview updates.
-            views(decor).first { it.tag=="editor_row_date" }.performClick();settle()
-            val dateRoot=ShadowDialog.getLatestDialog().window!!.decorView
-            views(dateRoot).first { it.tag=="date_quick_4" }.performClick() // 100 days
-            views(dateRoot).first { it.tag=="sheet_done" }.performClick();settle()
-            next=bitmapPixels(img)
-            assertFalse("Preview must change when date changes",prev.contentEquals(next))
-            prev=next
-
-            // 3. Change colour swatch -> preview updates.
-            views(decor).first { it.tag=="color_swatch_4" }.performClick();settle()
-            next=bitmapPixels(img)
-            assertFalse("Preview must change when colour changes",prev.contentEquals(next))
-            prev=next
-
-            // 4. Change widget background via floating menu -> preview updates.
-            views(decor).first { it.tag=="editor_row_widget_bg" }.performClick();settle()
-            views(ReferenceUi.lastMenu!!.contentView).first { it.tag=="editor_wbg_DARK" }.performClick();settle()
-            next=bitmapPixels(img)
-            assertFalse("Preview must change when widget background changes",prev.contentEquals(next))
-            prev=next
-
-            // 5. Change pattern via floating menu -> preview updates.
-            views(decor).first { it.tag=="editor_row_pattern" }.performClick();settle()
-            views(ReferenceUi.lastMenu!!.contentView).first { it.tag=="editor_pat_1" }.performClick();settle()
-            next=bitmapPixels(img)
-            assertFalse("Preview must change when pattern changes",prev.contentEquals(next))
-            prev=next
-
-            // 6. Change icon via floating grid popup -> preview updates.
-            views(decor).first { it.tag=="editor_row_icon" }.performClick();settle()
-            views(org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView).first { it.tag=="editor_icon_🎂" }.performClick();settle()
-            next=bitmapPixels(img)
-            assertFalse("Preview must change when icon changes",prev.contentEquals(next))
-
-            // Screen was never rebuilt: exact same card & lookGroup instances remain mounted.
-            assertSame(card,views(decor).first { it.tag=="editor_preview_card" })
-            assertSame(lookGroup,views(decor).first { it.tag=="editor_look_group" })
-        }
-    }
-
     @Test fun editorNightAndDayAcrossViAndEnHaveNoClippedTextAndCaptureEvidence() {
         val store=EventStore(context)
         val saved=store.save(Event(
@@ -153,20 +89,17 @@ class Editor3cLayoutTest {
                     capture(decor,"editor-$modeName-$lang.png")
 
                     val all=views(decor)
-                    // Q-217: groups are named as on every other page.
-                    assertTrue(all.filter { it.tag==ReferenceUi.TAG_SECTION_TITLE }.let { titles -> titles.size>=3 && titles.all { (it as TextView).isAllCaps } })
+                    // c2-5: group headings are sentence case (14sp, not all-caps).
+                    val headings=all.filter { it.tag==ReferenceUi.TAG_SECTION_TITLE }.filterIsInstance<TextView>()
+                    assertTrue(headings.size>=5)
+                    assertTrue(headings.none { it.isAllCaps })
 
-                    // Unified "Trông thế nào" card contains colour strip, "+", background, pattern, icon.
-                    val look=all.first { it.tag=="editor_look_group" }
-                    val lookViews=views(look)
-                    assertNotNull(lookViews.firstOrNull { it.tag=="editor_color_strip" })
-                    assertNotNull(lookViews.firstOrNull { it.tag=="editor_color_custom" })
-                    assertNotNull(lookViews.firstOrNull { it.tag=="editor_row_widget_bg" })
-                    assertNotNull(lookViews.firstOrNull { it.tag=="editor_row_pattern" })
-                    assertNotNull(lookViews.firstOrNull { it.tag=="editor_row_icon" })
+                    // Scene strip and flat rows are present without cards.
+                    assertNotNull(all.firstOrNull { it.tag=="editor_scene_strip" })
+                    assertNotNull(all.firstOrNull { it.tag=="editor_row_icon" })
 
-                    // Selector rows show ColorOS-style ⌃⌄ chevron.
-                    listOf("editor_row_repeat","editor_row_widget_bg","editor_row_pattern").forEach { rowTag ->
+                    // Selector rows show ⌃⌄ chevron.
+                    listOf("editor_row_repeat","editor_row_after").forEach { rowTag ->
                         val r=all.first { it.tag==rowTag } as LineRow
                         assertTrue("$modeName/$lang $rowTag must show selector ⌃⌄",r.showSelector && r.selectorView.visibility==View.VISIBLE)
                     }
@@ -181,29 +114,7 @@ class Editor3cLayoutTest {
                             }
                         }
 
-                    // Scroll fade activates cleanly on scroll.
-                    val scroll=all.first { it.tag=="editor_scroll" } as ScrollView
-                    val headerBar=all.first { it.tag=="editor_header_bar" }
-                    assertTrue("$modeName/$lang rows dissolve under the header",scroll.isVerticalFadingEdgeEnabled)
-                    scroll.scrollTo(0,ReferenceUi.dp(context,48f))
-                    assertTrue("$modeName/$lang rows stay below the header",scroll.top>=headerBar.bottom)
-                    scroll.scrollTo(0,0)
-
-                    // Capture scrolled lower half (Trông thế nào, Nhắc nhở, Tuỳ chọn thêm, Action bar) and Date sheet evidence.
                     if(lang=="vi") {
-                        scroll.scrollTo(0,ReferenceUi.dp(context,520f))
-                        capture(decor,"editor-look-$modeName-$lang.png")
-                        views(decor).first { it.tag=="editor_more_toggle" }.performClick();settle()
-                        scroll.scrollTo(0,ReferenceUi.dp(context,900f))
-                        capture(decor,"editor-more-$modeName-$lang.png")
-                        views(decor).filterIsInstance<TextView>()
-                            .filter { it.isShown && it !is Button && it !is EditText && it.text.isNotBlank() }
-                            .forEach { tv ->
-                                val l=tv.layout
-                                if(l!=null && l.lineCount>0) {
-                                    assertEquals("$modeName/$lang clipped expanded text: '${tv.text}'",0,l.getEllipsisCount(l.lineCount-1))
-                                }
-                            }
                         views(decor).first { it.tag=="editor_row_date" }.performClick();settle()
                         val sheetRoot=ShadowDialog.getLatestDialog().window!!.decorView
                         assertNotNull(views(sheetRoot).firstOrNull { it.tag=="sheet_cancel" })
@@ -231,43 +142,44 @@ class Editor3cLayoutTest {
             val decor=controller.get().window.decorView
 
             // 1. Date sheet: change date -> Cancel keeps original.
-            val origDateValue=(views(decor).first { it.tag=="editor_row_date" } as LineRow).value
-            views(decor).first { it.tag=="editor_row_date" }.performClick();settle()
+            val origDateValue=decor.findViewWithTag<TextView>("editor_row_date").text.toString()
+            decor.findViewWithTag<View>("editor_row_date").performClick();settle()
             val dateRoot=ShadowDialog.getLatestDialog().window!!.decorView
             views(dateRoot).first { it.tag=="date_quick_5" }.performClick()
             views(dateRoot).first { it.tag=="sheet_cancel" }.performClick();settle()
-            assertEquals(origDateValue,(views(decor).first { it.tag=="editor_row_date" } as LineRow).value)
+            assertEquals(origDateValue,decor.findViewWithTag<TextView>("editor_row_date").text.toString())
 
             // 2. Reminders sheet: toggle another offset -> Cancel keeps original.
-            views(decor).first { it.tag=="editor_row_reminders" }.performClick();settle()
+            val origRemValue=(decor.findViewWithTag<LineRow>("editor_row_reminders")).value
+            decor.findViewWithTag<View>("editor_row_reminders").performClick();settle()
             val remRoot=ShadowDialog.getLatestDialog().window!!.decorView
             views(remRoot).filterIsInstance<TextView>().first { it.text.toString()=="1 ngày" }.performClick()
             views(remRoot).first { it.tag=="sheet_cancel" }.performClick();settle()
-            assertEquals("9:00 · 1 giờ",(views(decor).first { it.tag=="editor_row_reminders" } as LineRow).value)
+            assertEquals(origRemValue,(decor.findViewWithTag<LineRow>("editor_row_reminders")).value)
 
             // 3. Custom repeat sheet: change interval/unit -> Cancel keeps original.
-            val origRepeat=(views(decor).first { it.tag=="editor_row_repeat" } as LineRow).value
-            views(decor).first { it.tag=="editor_row_repeat" }.performClick();settle()
+            val origRepeat=(decor.findViewWithTag<LineRow>("editor_row_repeat")).value
+            decor.findViewWithTag<View>("editor_row_repeat").performClick();settle()
             views(ReferenceUi.lastMenu!!.contentView).first { it.tag=="repeat_opt_CUSTOM" }.performClick();settle()
             val repRoot=ShadowDialog.getLatestDialog().window!!.decorView
             views(repRoot).filterIsInstance<NumberPicker>()[0].value=5
             views(repRoot).first { it.tag=="sheet_cancel" }.performClick();settle()
-            assertEquals(origRepeat,(views(decor).first { it.tag=="editor_row_repeat" } as LineRow).value)
+            assertEquals(origRepeat,(decor.findViewWithTag<LineRow>("editor_row_repeat")).value)
 
             // 4. Location sheet: edit text -> Cancel keeps original; edit -> Done applies.
-            views(decor).first { it.tag=="editor_row_location" }.performClick();settle()
+            decor.findViewWithTag<View>("editor_row_location").performClick();settle()
             val locRoot=ShadowDialog.getLatestDialog().window!!.decorView
             (views(locRoot).first { it.tag=="location_input" } as EditText).setText("Đà Nẵng")
             views(locRoot).first { it.tag=="sheet_cancel" }.performClick();settle()
-            assertEquals("Hà Nội",(views(decor).first { it.tag=="editor_row_location" } as LineRow).value)
+            assertEquals("Hà Nội",(decor.findViewWithTag<LineRow>("editor_row_location")).value)
 
-            views(decor).first { it.tag=="editor_row_location" }.performClick();settle()
+            decor.findViewWithTag<View>("editor_row_location").performClick();settle()
             val locRoot2=ShadowDialog.getLatestDialog().window!!.decorView
             (views(locRoot2).first { it.tag=="location_input" } as EditText).setText("Đà Nẵng")
             views(locRoot2).first { it.tag=="sheet_done" }.performClick();settle()
-            assertEquals("Đà Nẵng",(views(decor).first { it.tag=="editor_row_location" } as LineRow).value)
+            assertEquals("Đà Nẵng",(decor.findViewWithTag<LineRow>("editor_row_location")).value)
 
-            views(decor).first { it.tag=="editor_save" }.performClick()
+            decor.findViewWithTag<View>("editor_save").performClick()
             val persisted=store.events().single { it.id==saved.id }
             assertEquals(startDate,persisted.date)
             assertEquals(listOf(3600L),persisted.reminders)

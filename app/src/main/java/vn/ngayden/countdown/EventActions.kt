@@ -1,7 +1,9 @@
 package vn.ngayden.countdown
 
 import android.app.Activity
+import android.appwidget.AppWidgetManager
 import android.content.Context
+import android.content.Intent
 import android.view.View
 
 /**
@@ -12,6 +14,13 @@ internal object EventActions {
     fun notifyChanged(context:Context,reason:String) {
         WidgetEngine.refreshSoon(context,reason)
         ReminderScheduler.reschedule(context)
+    }
+
+    fun duplicate(context:Context,store:EventStore,event:Event):Event {
+        val saved=store.save(event.copy(id=0,title=event.title+tr(" (bản sao)")))
+        CalendarSync.syncSingleEvent(context,saved.id)
+        notifyChanged(context,"Nhân bản sự kiện")
+        return saved
     }
 
     fun archive(context:Context,store:EventStore,event:Event,archived:Boolean,onDone:()->Unit) {
@@ -33,9 +42,10 @@ internal object EventActions {
             context,
             tr("Xóa “%s”?",event.title),
             tr("Không thể hoàn tác việc xóa. Bạn có thể lưu trữ sự kiện để giữ lại dữ liệu."),
-            tr("Xóa"),
+            tr("Giữ để xóa"),
             extraLabel=if(archived) null else tr("Lưu trữ thay thế"),
-            onExtra=if(archived) null else ({ archive(context,store,event,true,onGone) })
+            onExtra=if(archived) null else ({ archive(context,store,event,true,onGone) }),
+            holdToConfirm=true
         ) {
             delete(context,store,event,onGone)
         }
@@ -48,7 +58,9 @@ internal object EventActions {
         event:Event,
         onTasks:()->Unit,
         onUpdated:()->Unit,
-        onRemoved:()->Unit=onUpdated
+        onRemoved:()->Unit=onUpdated,
+        widgetId:Int=AppWidgetManager.INVALID_APPWIDGET_ID,
+        onDuplicated:((Event)->Unit)?=null
     ) {
         ReferenceUi.press(anchor)
         ReferenceUi.hideKeyboard(activity)
@@ -64,6 +76,18 @@ internal object EventActions {
             items.add(ReferenceUi.Action(tr("Mở bản đồ"),ReferenceUi.TEXT) { MapsLink.open(activity,event.location) })
         }
         items.add(ReferenceUi.Action(tr("Chia sẻ"),ReferenceUi.TEXT) { EventShare.show(activity,event) })
+        items.add(ReferenceUi.Action(tr("Nhân bản"),ReferenceUi.TEXT) {
+            runCatching { duplicate(activity,store,event) }
+                .onSuccess { saved -> onDuplicated?.invoke(saved) ?: onUpdated() }
+                .onFailure { ReferenceUi.showMessage(activity,tr("Chưa thực hiện được"),it.localizedMessage ?: tr("Vui lòng thử lại")) }
+        })
+        items.add(ReferenceUi.Action(tr("Gửi sang…"),ReferenceUi.TEXT) { NoteExport.share(activity,event) })
+        if(widgetId!=AppWidgetManager.INVALID_APPWIDGET_ID) {
+            items.add(ReferenceUi.Action(tr("Cài đặt widget này"),ReferenceUi.TEXT) {
+                activity.startActivity(Intent(activity,WidgetConfigureActivity::class.java)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,widgetId))
+            })
+        }
         if(event.archived) {
             items.add(ReferenceUi.Action(tr("Khôi phục"),ReferenceUi.TEXT) { archive(activity,store,event,false,onUpdated) })
         } else {

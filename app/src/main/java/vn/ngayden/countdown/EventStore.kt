@@ -250,12 +250,20 @@ class EventStore(context:Context) {
         prefs.getString("widget_${id}_config",null)?.let { JSONObject(it) }?.let { j -> EventCodec.widget(j).let { if(j.has("glass")) it else it.copy(glass=legacyGlassLevel()) } }
     }.getOrNull() ?: defaultWidgetConfig().copy(ids=prefs.getLong("widget_${id}_event",0).let { if(it==0L) emptyList() else listOf(it) })
     fun setConfig(id:Int,c:WidgetConfig) { prefs.edit().putString("widget_${id}_config",EventCodec.widget(c).toString()).apply() }
-    /** Q-162: weeks, months and years on widgets; none by default, so every widget counts days. */
-    fun loadUnits() { Countdown.longUnits=prefs.getStringSet("widget_units",emptySet()).orEmpty().mapNotNull { name -> CountUnit.entries.firstOrNull { it.name==name } }.toSet() }
-    fun setLongUnit(unit:CountUnit,on:Boolean) {
-        Countdown.longUnits=if(on) Countdown.longUnits+unit else Countdown.longUnits-unit
-        prefs.edit().putStringSet("widget_units",Countdown.longUnits.map { it.name }.toSet()).apply()
+    /** Q-162, Q-261: the unit widgets tell far days in. Nothing stored: the app picks it; days only: an empty set. */
+    fun loadUnits() {
+        Countdown.autoUnits=!prefs.contains("widget_units")
+        Countdown.longUnits=prefs.getStringSet("widget_units",emptySet()).orEmpty().mapNotNull { name -> CountUnit.entries.firstOrNull { it.name==name } }.toSet()
     }
+    /** null: the app picks. A larger unit brings the smaller ones along, for days that are too near for it. */
+    fun setLongUnit(unit:CountUnit?) {
+        val all=when(unit) { null,CountUnit.DAYS -> emptySet();CountUnit.WEEKS -> setOf(CountUnit.WEEKS);CountUnit.MONTHS -> setOf(CountUnit.WEEKS,CountUnit.MONTHS);else -> setOf(CountUnit.WEEKS,CountUnit.MONTHS,CountUnit.YEARS) }
+        prefs.edit().apply { if(unit==null) remove("widget_units") else putStringSet("widget_units",all.map { it.name }.toSet()) }.apply()
+        loadUnitsFrom(unit,all)
+    }
+    private fun loadUnitsFrom(unit:CountUnit?,all:Set<CountUnit>) { Countdown.autoUnits=unit==null;Countdown.longUnits=all }
+    /** What [setLongUnit] was last told; null for the app's own choice. */
+    fun longUnit():CountUnit? = if(Countdown.autoUnits) null else listOf(CountUnit.YEARS,CountUnit.MONTHS,CountUnit.WEEKS).firstOrNull { it in Countdown.longUnits } ?: CountUnit.DAYS
     /** Q-162: the Legacy card behind several events: 0 with the phone, 1 light, 2 dark. */
     fun legacyCard():Int=prefs.getInt("widget_legacy_card",2).coerceIn(0,2)
     fun setLegacyCard(mode:Int) { prefs.edit().putInt("widget_legacy_card",mode).apply() }
@@ -324,7 +332,7 @@ class EventStore(context:Context) {
     }
     /** For events that arrive without a colour, such as those from a calendar. */
     fun saveNew(event:Event):Event=save(event.copy(palette=newPalette()))
-    fun newEvent():Event=defaults().copy(id=0,palette=newPalette(),title="",date=LocalDate.now().plusDays(14),startDate=LocalDate.now(),extraDates=emptyList(),notes="",photo="",archived=false,lunar=false,milestones=false,location="",checklist=emptyList(),liveLastDay=false,lasts=0)
+    fun newEvent():Event=defaults().copy(id=0,palette=newPalette(),title="",date=LocalDate.now().plusDays(14),startDate=LocalDate.now(),extraDates=emptyList(),notes="",photo="",archived=false,lunar=false,milestones=false,location="",checklist=emptyList(),liveLastDay=true,lasts=0)
 
     // Calendar two-way sync settings and eventId -> calEventId map.
     data class CalMapEntry(val eventId:Long,val calEventId:Long,val storedDbFp:String,val storedCalFp:String)

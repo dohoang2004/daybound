@@ -72,10 +72,24 @@ class LookBackTest {
             Robolectric.buildActivity(MainActivity::class.java).setup().use { a ->
                 settle();MainActivity::class.java.getDeclaredMethod("showLookBack").apply { isAccessible=true }.invoke(a.get());repeat(6) { Thread.sleep(80);settle() }
                 val root=ShadowDialog.getLatestDialog().window!!.decorView;val cells=views(root).filter { it.tag=="lookback_day" }
+                assertNotNull("c2-7: LookBack uses the shared scene backdrop",root.findViewWithTag<View>("tab_scene"))
+                assertNotNull("c2-7: LookBack offers header share action",root.findViewWithTag<View>("lookback_share"))
                 assertEquals(6,cells.size);assertEquals(6,views(root).filter { "${it.tag}".startsWith("lookback_count_") }.sumOf { (it as TextView).text.toString().toInt() })
                 assertTrue(cells.first().contentDescription.toString().endsWith("đã chờ 100 ngày"))
                 val picture=Bitmap.createBitmap(root.width,root.height,Bitmap.Config.ARGB_8888);root.draw(Canvas(picture))
+                // Verify c2-7 header title & subtitle maintain >= 4.5:1 contrast over the scene backdrop.
+                val titleView=root.findViewWithTag<TextView>(ReferenceUi.TAG_PAGE_TITLE)
+                val countView=views(root).filterIsInstance<TextView>().first { "${it.tag}".startsWith("lookback_count_") }
+                for(tv in listOf(titleView,countView)) {
+                    val loc=IntArray(2).also { tv.getLocationInWindow(it) }
+                    val bg=picture.getPixel((loc[0]-4).coerceIn(2,picture.width-2),(loc[1]+tv.height/2).coerceIn(2,picture.height-2))
+                    val l1=android.graphics.Color.luminance(tv.currentTextColor);val l2=android.graphics.Color.luminance(bg)
+                    val ratio=(maxOf(l1,l2)+0.05f)/(minOf(l1,l2)+0.05f)
+                    assertTrue("$theme '${tv.text}' contrast $ratio < 4.5:1",ratio>=4.5f)
+                }
                 java.io.File("build/soi/lookback-${theme.name}.png").apply { parentFile!!.mkdirs() }.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG,100,it) }
+                val s5=java.io.File("../artifacts/0.3.0-thu/s5").apply { mkdirs() }
+                java.io.File(s5,if(theme==AppTheme.LIGHT) "nhin-lai-ngay.png" else "nhin-lai-dem.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG,100,it) }
                 cells.first().performClick();settle();assertNotSame(root,ShadowDialog.getLatestDialog().window!!.decorView);ShadowDialog.getLatestDialog().dismiss()
             }
             ReferenceUi.closeSheets()

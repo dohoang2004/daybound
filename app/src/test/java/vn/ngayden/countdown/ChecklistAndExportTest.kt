@@ -146,18 +146,18 @@ class ChecklistAndExportTest {
             val activity=controller.get();val decor=activity.window.decorView
             fun idle()=shadowOf(Looper.getMainLooper()).idle()
             views(decor).filterIsInstance<EditText>().first().setText("Việc hôm nay")
-            views(decor).first { it.tag=="editor_row_tasks" }.performClick();idle()
+            decor.findViewWithTag<View>("editor_more_toggle").performClick();idle()
+            val detail=activity.window.decorView
+            detail.findViewWithTag<View>("editor_row_tasks").performClick();idle()
             val sheet=ShadowDialog.getLatestDialog().window!!.decorView
             val input=views(sheet).first { it.tag=="sheet_add" } as EditText
             input.setText("Mua vé");views(sheet).first { it.tag=="sheet_add_button" }.performClick();idle()
             views(sheet).first { it.tag=="sheet_check_0" }.performClick();idle()
             // What is typed but not entered yet is not lost.
             input.setText("Đặt xe");views(sheet).first { it.tag=="reference_done" }.performClick();idle()
-            assertEquals("1/2 việc",(views(decor).first { it.tag=="editor_row_tasks" } as LineRow).value)
+            assertEquals("1/2 việc",(detail.findViewWithTag<LineRow>("editor_row_tasks")).value)
 
-            views(decor).first { it.tag=="editor_send_notes" }.performClick()
-            assertEquals(Intent.ACTION_CHOOSER,shadowOf(activity).nextStartedActivity.action)
-            views(decor).first { it.tag=="editor_save" }.performClick()
+            detail.findViewWithTag<View>("editor_save").performClick()
             val saved=EventStore(context).events().single { it.title=="Việc hôm nay" }
             assertEquals(listOf("Mua vé" to true,"Đặt xe" to false),saved.checklist.map { StudyPlan.stripPrefix(it.text) to it.done })
         }

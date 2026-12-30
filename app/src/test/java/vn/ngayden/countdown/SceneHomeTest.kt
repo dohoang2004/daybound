@@ -438,4 +438,27 @@ class SceneHomeTest {
             assertTrue("Expected 'Hôm nay · đã qua ...%' but got '$text'",text.startsWith("Hôm nay · đã qua ") && text.endsWith("%"))
         }
     }
+
+    /** BUG-109: short 1080×1920 screen (360×640 dp) at both 100% and 130% font scale must keep the hero title and subtitle cleanly above the bottom TabBar. */
+    @Test fun shortScreen1080x1920AndLargeFontKeepHeroSubtitleAboveTabBar() {
+        val store=EventStore(app)
+        store.save(Event(0,"Chuyến đi Đà Lạt cuối năm",LocalDate.now().plusDays(12),lasts=4))
+        store.save(Event(0,"Sinh nhật mẹ",LocalDate.now().plusDays(19)))
+        RuntimeEnvironment.setQualifiers("vi-rVN-w360dp-h640dp-xxhdpi")
+        for(scale in listOf(1.0f,1.3f)) {
+            RuntimeEnvironment.setFontScale(scale)
+            Robolectric.buildActivity(MainActivity::class.java).setup().use { c ->
+                val root=c.get().window.decorView
+                root.measure(View.MeasureSpec.makeMeasureSpec(1080,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(1920,View.MeasureSpec.EXACTLY))
+                root.layout(0,0,1080,1920)
+                settle()
+                val sub=root.findViewWithTag<TextView>("home_hero_subtitle")
+                val tabBar=root.findViewWithTag<View>("tab_bar")
+                val subLoc=IntArray(2).also { sub.getLocationInWindow(it) }
+                val barLoc=IntArray(2).also { tabBar.getLocationInWindow(it) }
+                assertTrue("fontScale=$scale: subtitle bottom (${subLoc[1]+sub.height}) must clear TabBar top (${barLoc[1]})",
+                    subLoc[1]+sub.height<=barLoc[1])
+            }
+        }
+    }
 }

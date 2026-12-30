@@ -46,12 +46,24 @@ import java.util.Locale
 class DayActivity:Screen() {
     companion object {
         const val EXTRA_EVENT_ID="event_id"
+        const val EXTRA_THUMB_RECT="thumb_rect"
+        const val EXTRA_THUMB_KEY="thumb_key"
         private const val HERO_TOP_DP=356f
         private const val REQUEST_NOTIFICATIONS=91
+        private const val ENTER_MS=280L
+        private const val EXIT_MS=200L
 
-        fun intent(context:Context,eventId:Long,widgetId:Int=AppWidgetManager.INVALID_APPWIDGET_ID):Intent =
+        fun intent(
+            context:Context,
+            eventId:Long,
+            widgetId:Int=AppWidgetManager.INVALID_APPWIDGET_ID,
+            thumbRect:IntArray?=null,
+            thumbKey:String?=null
+        ):Intent =
             Intent(context,DayActivity::class.java).putExtra(EXTRA_EVENT_ID,eventId).apply {
                 if(widgetId!=AppWidgetManager.INVALID_APPWIDGET_ID) putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,widgetId)
+                if(thumbRect!=null && thumbRect.size==4) putExtra(EXTRA_THUMB_RECT,thumbRect)
+                if(!thumbKey.isNullOrEmpty()) putExtra(EXTRA_THUMB_KEY,thumbKey)
             }
 
         /** Formats the date line for [event]: range (if multi-day), time, repeat/years, lunar date, and past suffix. */
@@ -134,7 +146,19 @@ class DayActivity:Screen() {
     private var widgetId:Int=AppWidgetManager.INVALID_APPWIDGET_ID
     private var currentEvent:Event?=null
     private var fallbackSky:V7PosterView?=null
+    private lateinit var rootView:FrameLayout
+    private lateinit var scrollContent:FrameLayout
+    private lateinit var scrollView:ScrollView
+    private lateinit var bodyView:LinearLayout
+    private lateinit var topBarView:LinearLayout
+    private lateinit var bottomDockView:FrameLayout
     private lateinit var sceneView:SceneView
+    private var morphOverlay:SceneMorphView?=null
+    private var morphAnim:android.animation.ValueAnimator?=null
+    private var originThumbRect:IntArray?=null
+    private var originThumbKey:String=""
+    private var exiting=false
+    private var freshCreated=false
     private lateinit var titleView:TextView
     private lateinit var dateView:TextView
     private lateinit var weatherView:TextView
@@ -149,6 +173,8 @@ class DayActivity:Screen() {
     private var resumed=false
     internal var tickScheduled=false; private set
     internal var midnightScheduled=false; private set
+    private val pendingTicks=LinkedHashMap<Int,Boolean>()
+    private val activeTickCircles=LinkedHashSet<TaskCircleView>()
     private val ticker=Runnable {
         tickScheduled=false
         if(!resumed || isFinishing || isDestroyed) return@Runnable
@@ -183,14 +209,33 @@ class DayActivity:Screen() {
         val event=loadEvent()
         if(event==null) { finish();return }
         currentEvent=event
+        // Q-258 #6: only morph when launched fresh from a 52 dp thumb; never on rotation (state != null) or widget/notification launch.
+        if(state==null && ReferenceUi.motion(ENTER_MS)>0L) {
+            originThumbRect=intent.getIntArrayExtra(EXTRA_THUMB_RECT)?.takeIf { it.size==4 }
+            originThumbKey=intent.getStringExtra(EXTRA_THUMB_KEY).orEmpty()
+        }
+        onBack { finishWithMorph() }
         buildUi(event)
         builtChanges=App.changes
         builtTheme=store.shownTheme()
+        freshCreated=true
+        if(originThumbRect!=null) startEnterMorph()
+        TaskSheet.readState(state)?.let { restored ->
+            window.decorView.post {
+                if(!isDestroyed && !isFinishing) currentEvent?.let { openTaskSheet(it,restore=restored) }
+            }
+        }
+    }
+
+    override fun onSaveInstanceState(out:Bundle) {
+        flushPendingTicks(rebind=false)
+        TaskSheet.saveState(this,out)
+        super.onSaveInstanceState(out)
     }
 
     override fun onStart() {
         super.onStart()
-        fallbackSky?.prepareArtwork()
+        fallbackSky?.takeIf { it.visibility==View.VISIBLE }?.prepareArtwork()
     }
 
     override fun onResume() {
@@ -200,6 +245,13 @@ class DayActivity:Screen() {
             if(builtTheme!=null && store.shownTheme()!=builtTheme) {
                 ReferenceUi.recreate(this)
                 return
+            }
+            if(freshCreated) {
+                freshCreated=false
+                val ev=currentEvent
+                if(ev!=null && builtChanges==App.changes && builtDay==LocalDate.now(Countdown.eventClock(ev,clock))) {
+                    scheduleTick(ev);scheduleMidnight(ev);return
+                }
             }
             val latest=loadEvent()
             if(latest==null) { finish();return }
@@ -218,6 +270,7 @@ class DayActivity:Screen() {
     }
 
     override fun onPause() {
+        flushPendingTicks(rebind=false)
         resumed=false
         stopTick()
         stopMidnight()
@@ -230,6 +283,7 @@ class DayActivity:Screen() {
     }
 
     override fun onDestroy() {
+        cancelMorph()
         stopTick()
         stopMidnight()
         fallbackSky?.releaseArtwork()
@@ -280,15 +334,18 @@ class DayActivity:Screen() {
         ReferenceUi.applySystemBars(window,light=day,barColor=Color.TRANSPARENT)
 
         val root=FrameLayout(this).apply { setBackgroundColor(ground) }
+        rootView=root
 
-        val scrollContent=FrameLayout(this).apply { setBackgroundColor(ground) }
-        val sky=V7PosterView(this,day).apply { tag="day_fallback_sky" }
-        fallbackSky=sky
-        scrollContent.addView(sky,FrameLayout.LayoutParams(-1,-2))
-        sceneView=SceneView(this,day,offsetDp=-120f,fadeStartDp=230f,fadeEndDp=470f).apply { tag="day_scene" }
+        val content=FrameLayout(this).apply { setBackgroundColor(ground) }
+        scrollContent=content
+        // Lazy V7PosterView: skip allocating/drawing fallback sky on open when the event has scene artwork.
+        sceneView=SceneView(this,day,offsetDp=-120f,fadeStartDp=230f,fadeEndDp=470f).apply {
+            tag="day_scene"
+            crossFadeOnLoad=originThumbRect!=null
+        }
         val sceneHeightPx=maxOf(resources.displayMetrics.heightPixels,dp(640))
-        scrollContent.addView(sceneView,FrameLayout.LayoutParams(-1,sceneHeightPx))
-        if(ReferenceUi.rain) scrollContent.addView(RainView(this),FrameLayout.LayoutParams(-1,-1))
+        content.addView(sceneView,FrameLayout.LayoutParams(-1,sceneHeightPx))
+        if(ReferenceUi.rain) content.addView(RainView(this),FrameLayout.LayoutParams(-1,-1))
 
         val body=LinearLayout(this).apply {
             tag="day_body"
@@ -296,6 +353,7 @@ class DayActivity:Screen() {
             clipChildren=false;clipToPadding=false
             setPadding(dp(20),0,dp(20),dp(32))
         }
+        bodyView=body
         val heroSpacer=View(this).apply { importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO }
         body.addView(heroSpacer,LinearLayout.LayoutParams(-1,(HERO_TOP_DP*resources.displayMetrics.density).toInt()))
 
@@ -365,6 +423,7 @@ class DayActivity:Screen() {
             setBackgroundColor(ground)
             addView(scrollContent,FrameLayout.LayoutParams(-1,-2))
         }
+        scrollView=scroll
         root.addView(scroll,FrameLayout.LayoutParams(-1,-1))
 
         // Top floating bar: Back (‹), Edit (headerButton), More (⋯).
@@ -374,13 +433,14 @@ class DayActivity:Screen() {
             gravity=Gravity.CENTER_VERTICAL
             setPadding(dp(16),dp(8),dp(16),dp(8))
         }
+        topBarView=topBar
         val circleBg=if(day) 0xA6FFFAF0.toInt() else 0x730A0F24
         val circleBorder=if(day) 0x1C1B1A22 else 0x30FFFFFF
         val backBtn=CircleAction(this,"‹",circleBg,ink,circleBorder).apply {
             tag="day_back"
             text=tr("Quay lại")
             contentDescription=tr("Quay lại")
-            setOnClickListener { ReferenceUi.press(this);finish() }
+            setOnClickListener { ReferenceUi.press(this);finishWithMorph() }
         }
         val editBtn=Button(this).apply {
             tag="day_edit"
@@ -441,6 +501,7 @@ class DayActivity:Screen() {
             addView(pillsRow,FrameLayout.LayoutParams(-2,-2))
         }
         bottomDock.addView(pillsScroll,FrameLayout.LayoutParams(-1,-2))
+        bottomDockView=bottomDock
         root.addView(bottomDock,FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM))
 
         val baseScrollBottom=dp(32)+dp(48)+dp(24)+dp(24)
@@ -490,9 +551,19 @@ class DayActivity:Screen() {
         }
     }
 
-    private fun bindEvent(event:Event) {
+    private fun bindEvent(given:Event) {
+        // A redraw replaces the circles still closing: keep their ticks first, or they are never written.
+        val event=if(pendingTicks.isEmpty() && activeTickCircles.isEmpty()) given else {
+            flushPendingTicks(rebind=false)
+            loadEvent() ?: given
+        }
         val day=isDay()
         val hasPic=SceneArt.hasPicture(this,event)
+        if(!hasPic && fallbackSky==null) {
+            val sky=V7PosterView(this,day).apply { tag="day_fallback_sky" }
+            fallbackSky=sky
+            scrollContent.addView(sky,0,FrameLayout.LayoutParams(-1,-2))
+        }
         fallbackSky?.visibility=if(hasPic) View.GONE else View.VISIBLE
         if(!hasPic) fallbackSky?.prepareArtwork()
         sceneView.bind(event,day)
@@ -693,13 +764,24 @@ class DayActivity:Screen() {
             gravity=Gravity.CENTER_VERTICAL
             minimumHeight=dp(56)
         }
+        var localDone=item.done
         val check=TaskCircleView(this,item.done,ground,muted).apply {
             tag="day_task_check_$displayIndex"
             contentDescription=if(item.done) tr("Bỏ đánh dấu: %s",name) else tr("Đánh dấu xong: %s",name)
             isClickable=true;isFocusable=true
             setOnClickListener {
-                ReferenceUi.press(this)
-                tickTask(event,originalIndex,!item.done)
+                if(exiting) return@setOnClickListener
+                localDone=!localDone
+                contentDescription=if(localDone) tr("Bỏ đánh dấu: %s",name) else tr("Đánh dấu xong: %s",name)
+                if(localDone) performHapticFeedback(if(Build.VERSION.SDK_INT>=30) android.view.HapticFeedbackConstants.CONFIRM else android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                if(localDone==item.done) pendingTicks.remove(originalIndex) else pendingTicks[originalIndex]=localDone
+                activeTickCircles.add(this)
+                animateTo(localDone) {
+                    activeTickCircles.remove(this)
+                    if(activeTickCircles.isEmpty() && pendingTicks.isNotEmpty() && !isDestroyed && !isFinishing) {
+                        flushPendingTicks()
+                    }
+                }
             }
         }
         row.addView(check,LinearLayout.LayoutParams(dp(48),dp(48)))
@@ -773,21 +855,37 @@ class DayActivity:Screen() {
         return row
     }
 
-    private fun tickTask(event:Event,index:Int,done:Boolean) {
+    private fun flushPendingTicks(rebind:Boolean=true) {
+        if(activeTickCircles.isNotEmpty()) {
+            val circles=activeTickCircles.toList()
+            activeTickCircles.clear()
+            circles.forEach { it.cancelMotion() }
+        }
+        if(pendingTicks.isEmpty()) return
+        val snapshot=LinkedHashMap(pendingTicks)
+        pendingTicks.clear()
         val fresh=loadEvent() ?: return
-        if(index !in fresh.checklist.indices) return
-        val ticked=StudyPlan.tick(fresh,index,done)
-        val saved=store.save(fresh.copy(checklist=ticked))
+        // Capture item references before mutating: StudyPlan.tick can reorder/append repeating items and shift indices.
+        val targets=snapshot.mapNotNull { (idx,done) -> fresh.checklist.getOrNull(idx)?.let { it to done } }
+        if(targets.isEmpty()) return
+        var updated=fresh
+        for((item,done) in targets) {
+            val curIdx=updated.checklist.indexOfFirst { it===item }
+            if(curIdx>=0) updated=updated.copy(checklist=StudyPlan.tick(updated,curIdx,done))
+        }
+        val saved=store.save(updated)
         CalendarSync.syncSingleEvent(this,saved.id)
         eventsChanged("Việc cần làm")
         currentEvent=saved
-        builtChanges=App.changes
-        bindEvent(saved)
+        // A page left as it was (the app went to the background) is redrawn when it comes back.
+        builtChanges=if(rebind) App.changes else -1
+        if(rebind && !isDestroyed && !isFinishing) bindEvent(saved)
     }
 
-    private fun openTaskSheet(event:Event) {
+    private fun openTaskSheet(event:Event,restore:TaskSheet.Draft?=null) {
+        flushPendingTicks()
         var current=loadEvent() ?: event
-        TaskSheet.show(this,current,onTimed=::askNotifications) { items ->
+        TaskSheet.show(this,current,typing=restore?.typing==true,onTimed=::askNotifications,restore=restore) { items ->
             val saved=store.save(current.copy(checklist=items))
             CalendarSync.syncSingleEvent(this,saved.id)
             eventsChanged("Việc cần làm")
@@ -795,6 +893,118 @@ class DayActivity:Screen() {
             currentEvent=saved
             builtChanges=App.changes
             bindEvent(saved)
+        }
+    }
+
+    private fun cancelMorph() {
+        morphAnim?.cancel();morphAnim=null
+        morphOverlay?.let { v -> (v.parent as? android.view.ViewGroup)?.removeView(v) }
+        morphOverlay=null
+        if(::rootView.isInitialized) {
+            for(v in listOf(scrollView,bodyView,topBarView,bottomDockView)) {
+                v.animate().cancel();v.alpha=1f;v.translationY=0f
+            }
+            rootView.background=ColorDrawable(SceneArt.ground(isDay()))
+            window.decorView.background=ColorDrawable(SceneArt.ground(isDay()))
+        }
+    }
+
+    /** Q-258 #6: expands the already-cached 52 dp thumbnail into the scene header; high-res scene fades in asynchronously. */
+    private fun startEnterMorph() {
+        val rect=originThumbRect ?: return
+        val ms=ReferenceUi.motion(ENTER_MS)
+        if(ms==0L) { originThumbRect=null;return }
+        val day=isDay()
+        val cached=originThumbKey.takeIf { it.isNotEmpty() }?.let(SceneArt::cachedThumb)
+        window.decorView.background=ColorDrawable(Color.TRANSPARENT)
+        rootView.background=ColorDrawable(Color.TRANSPARENT)
+        scrollView.alpha=0f
+        bodyView.alpha=0f;bodyView.translationY=dp(18).toFloat()
+        topBarView.alpha=0f
+        bottomDockView.alpha=0f
+        val overlay=SceneMorphView(this,cached,day,rect).apply { tag="day_scene_morph";fraction=0f }
+        morphOverlay=overlay
+        rootView.addView(overlay,FrameLayout.LayoutParams(-1,-1))
+        var cancelled=false
+        morphAnim=android.animation.ValueAnimator.ofFloat(0f,1f).apply {
+            duration=ms;interpolator=ReferenceUi.EASE_OUT
+            addUpdateListener {
+                val f=it.animatedValue as Float
+                overlay.fraction=f
+                scrollView.alpha=f
+                bodyView.alpha=f;bodyView.translationY=dp(18)*(1f-f)
+                topBarView.alpha=f;bottomDockView.alpha=f
+            }
+            addListener(object:android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationCancel(animation:android.animation.Animator) { cancelled=true }
+                override fun onAnimationEnd(animation:android.animation.Animator) {
+                    if(morphAnim===animation) morphAnim=null
+                    if(cancelled || isDestroyed || isFinishing) return
+                    val ground=SceneArt.ground(day)
+                    rootView.background=ColorDrawable(ground)
+                    window.decorView.background=ColorDrawable(ground)
+                    scrollView.alpha=1f;bodyView.alpha=1f;bodyView.translationY=0f
+                    topBarView.alpha=1f;bottomDockView.alpha=1f
+                    if(overlay.parent!=null) {
+                        val fadeOut=ReferenceUi.motion(110L)
+                        if(fadeOut==0L || sceneView.hasBaked) {
+                            rootView.removeView(overlay);if(morphOverlay===overlay) morphOverlay=null
+                        } else {
+                            overlay.animate().alpha(0f).setDuration(fadeOut).setInterpolator(ReferenceUi.EASE_OUT).withEndAction {
+                                (overlay.parent as? android.view.ViewGroup)?.removeView(overlay)
+                                if(morphOverlay===overlay) morphOverlay=null
+                            }.start()
+                        }
+                    }
+                }
+            })
+            start()
+        }
+    }
+
+    /** Q-258 #6: shrinks the scene smoothly back to the 52 dp thumbnail when navigating back. */
+    internal fun finishWithMorph() {
+        flushPendingTicks(rebind=false)
+        val rect=originThumbRect
+        val ms=ReferenceUi.motion(EXIT_MS)
+        if(exiting || rect==null || ms==0L || !::rootView.isInitialized) {
+            cancelMorph()
+            finish()
+            return
+        }
+        exiting=true
+        cancelMorph()
+        val day=isDay()
+        val cached=originThumbKey.takeIf { it.isNotEmpty() }?.let(SceneArt::cachedThumb)
+        window.decorView.background=ColorDrawable(Color.TRANSPARENT)
+        rootView.background=ColorDrawable(Color.TRANSPARENT)
+        val overlay=SceneMorphView(this,cached,day,rect).apply { tag="day_scene_morph";fraction=1f }
+        morphOverlay=overlay
+        rootView.addView(overlay,FrameLayout.LayoutParams(-1,-1))
+        var cancelled=false
+        morphAnim=android.animation.ValueAnimator.ofFloat(1f,0f).apply {
+            duration=ms;interpolator=ReferenceUi.EASE_IN
+            addUpdateListener {
+                val f=it.animatedValue as Float
+                overlay.fraction=f
+                scrollView.alpha=f
+                bodyView.alpha=(f*2f-1f).coerceIn(0f,1f)
+                topBarView.alpha=(f*2f-1f).coerceIn(0f,1f)
+                bottomDockView.alpha=(f*2f-1f).coerceIn(0f,1f)
+            }
+            addListener(object:android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationCancel(animation:android.animation.Animator) { cancelled=true }
+                override fun onAnimationEnd(animation:android.animation.Animator) {
+                    if(morphAnim===animation) morphAnim=null
+                    (overlay.parent as? android.view.ViewGroup)?.removeView(overlay)
+                    if(morphOverlay===overlay) morphOverlay=null
+                    if(!cancelled && !isFinishing && !isDestroyed) {
+                        super@DayActivity.finish()
+                        @Suppress("DEPRECATION") overridePendingTransition(0,0)
+                    }
+                }
+            })
+            start()
         }
     }
 
@@ -811,7 +1021,9 @@ class DayActivity:Screen() {
             this,store,anchor,event,
             onTasks={ openTaskSheet(event) },
             onUpdated={ loadEvent()?.let { currentEvent=it;builtChanges=App.changes;bindEvent(it) } },
-            onRemoved={ finish() }
+            onRemoved={ finish() },
+            widgetId=widgetId,
+            onDuplicated={ saved -> startActivity(Intent(this,EventEditorActivity::class.java).putExtra("event_id",saved.id)) }
         )
     }
 
@@ -875,11 +1087,45 @@ private class ThreadStarView(context:Context):View(context) {
     }
 }
 
-/** Task checkbox circle sitting on the thread with a ground-colored halo so the line stops cleanly. */
-private class TaskCircleView(context:Context,private val done:Boolean,private val ground:Int,private val muted:Int):View(context) {
+/** Task checkbox circle sitting on the thread with a ground-colored halo and Q-258 #5 eclipse-closing tick animation. */
+internal class TaskCircleView(context:Context,done:Boolean,private val ground:Int,private val muted:Int):View(context) {
     private val d=resources.displayMetrics.density
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
     private val tick=Path()
+    internal var at=if(done) 1f else 0f; private set
+    internal var gleam=0f; private set
+    private var anim:android.animation.ValueAnimator?=null
+    private var target=at
+
+    /** Stops where the tap was heading: a half closed circle says neither done nor to do. */
+    fun cancelMotion() { anim?.cancel();anim=null;at=target;gleam=0f;invalidate() }
+
+    fun animateTo(done:Boolean,onEnd:()->Unit={}) {
+        val to=if(done) 1f else 0f
+        target=to
+        anim?.cancel();anim=null
+        val ms=ReferenceUi.motion(if(done) ReferenceUi.TICK_CLOSE_MS else ReferenceUi.TICK_OPEN_MS)
+        if(ms==0L) { at=to;gleam=0f;invalidate();onEnd();return }
+        var cancelled=false
+        anim=android.animation.ValueAnimator.ofFloat(at,to).apply {
+            duration=ms;interpolator=if(done) ReferenceUi.EASE_OUT else ReferenceUi.EASE_IN
+            addUpdateListener {
+                at=it.animatedValue as Float
+                gleam=if(done) ((it.animatedFraction-0.55f)/0.45f).coerceIn(0f,1f) else 0f
+                invalidate()
+            }
+            addListener(object:android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationCancel(animation:android.animation.Animator) { cancelled=true }
+                override fun onAnimationEnd(animation:android.animation.Animator) {
+                    if(anim===animation) { anim=null;gleam=0f;invalidate() }
+                    if(!cancelled) onEnd()
+                }
+            })
+            start()
+        }
+    }
+
+    override fun onDetachedFromWindow() { anim?.cancel();anim=null;super.onDetachedFromWindow() }
 
     override fun onDraw(canvas:Canvas) {
         val cx=width/2f;val cy=height/2f
@@ -888,25 +1134,7 @@ private class TaskCircleView(context:Context,private val done:Boolean,private va
         paint.style=Paint.Style.FILL
         paint.color=ground
         canvas.drawCircle(cx,cy,r+5f*d,paint)
-        if(done) {
-            paint.color=ReferenceUi.ACCENT
-            canvas.drawCircle(cx,cy,r,paint)
-            paint.style=Paint.Style.STROKE
-            paint.strokeWidth=2.2f*d
-            paint.strokeCap=Paint.Cap.ROUND
-            paint.strokeJoin=Paint.Join.ROUND
-            paint.color=ReferenceUi.ON_ACCENT
-            tick.reset()
-            tick.moveTo(cx-4.5f*d,cy+0.5f*d)
-            tick.lineTo(cx-1.2f*d,cy+3.8f*d)
-            tick.lineTo(cx+4.8f*d,cy-3.5f*d)
-            canvas.drawPath(tick,paint)
-        } else {
-            paint.style=Paint.Style.STROKE
-            paint.strokeWidth=1.7f*d
-            paint.color=muted
-            canvas.drawCircle(cx,cy,r-0.85f*d,paint)
-        }
+        ReferenceUi.drawEclipseTick(canvas,cx,cy,r,at,gleam,muted,d,paint,tick)
     }
 }
 
@@ -943,6 +1171,73 @@ private class DayDiscView(context:Context,private val day:Boolean):View(context)
         canvas.drawCircle(cx,cy,24f*d,glowPaint)
         canvas.drawCircle(cx,cy,r,discPaint)
         canvas.drawCircle(cx,cy,r,ringPaint)
+    }
+}
+
+/** Zero-alloc overlay morphing the already-cached 52 dp thumbnail rect to the full top scene rect and back (Q-258 #6). */
+internal class SceneMorphView(
+    context:Context,
+    private val bitmap:android.graphics.Bitmap?,
+    private val day:Boolean,
+    private val screenOrigin:IntArray
+):View(context) {
+    private val d=resources.displayMetrics.density
+    private val startRadius=ReferenceUi.dp(context,ReferenceUi.R_TILE).toFloat()
+    private val targetBottomPx=470f*d
+    private val bitmapPaint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val groundPaint=Paint().apply { style=Paint.Style.FILL;color=SceneArt.ground(day) }
+    private val fadePaint=Paint(Paint.DITHER_FLAG).apply { style=Paint.Style.FILL }
+    private val rect=android.graphics.RectF()
+    private val clip=Path()
+    private val winLoc=IntArray(2)
+    private var localOriginResolved=false
+    private var srcL=0f;private var srcT=0f;private var srcR=0f;private var srcB=0f
+
+    internal var fraction=0f
+        set(value) { val v=value.coerceIn(0f,1f);if(field!=v) { field=v;invalidate() } }
+
+    init {
+        importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_NO
+        val ground=SceneArt.ground(day);val rgb=ground and 0x00FFFFFF
+        fadePaint.shader=LinearGradient(0f,230f*d,0f,targetBottomPx,intArrayOf(rgb,rgb or 0xB8000000.toInt(),ground),floatArrayOf(0f,0.5f,1f),Shader.TileMode.CLAMP)
+    }
+
+    private fun resolveOrigin() {
+        if(localOriginResolved) return
+        getLocationOnScreen(winLoc)
+        srcL=(screenOrigin[0]-winLoc[0]).toFloat()
+        srcT=(screenOrigin[1]-winLoc[1]).toFloat()
+        srcR=(screenOrigin[2]-winLoc[0]).toFloat()
+        srcB=(screenOrigin[3]-winLoc[1]).toFloat()
+        localOriginResolved=true
+    }
+
+    override fun onDraw(canvas:Canvas) {
+        if(width<=0 || height<=0) return
+        resolveOrigin()
+        val f=fraction
+        val l=srcL*(1f-f)
+        val t=srcT*(1f-f)
+        val r=srcR+(width-srcR)*f
+        val b=srcB+(minOf(targetBottomPx,height.toFloat())-srcB)*f
+        val rad=startRadius*(1f-f)
+        rect.set(l,t,r,b)
+        clip.reset()
+        clip.addRoundRect(rect,rad,rad,Path.Direction.CW)
+        canvas.save()
+        canvas.clipPath(clip)
+        val bmp=bitmap?.takeIf { !it.isRecycled }
+        if(bmp!=null) {
+            canvas.drawBitmap(bmp,null,rect,bitmapPaint)
+        } else {
+            canvas.drawRect(rect,groundPaint)
+        }
+        if(f>0.25f) {
+            fadePaint.alpha=((f-0.25f)/0.75f*255f).toInt().coerceIn(0,255)
+            canvas.drawRect(rect,fadePaint)
+            fadePaint.alpha=255
+        }
+        canvas.restore()
     }
 }
 

@@ -245,12 +245,23 @@ class DayPageTest {
             assertTrue("Ticker resumes when visible again",activity.tickScheduled)
         }
 
-        val last24h=store.save(Event(0,"Họp gấp",LocalDate.now(),time=LocalTime.now().plusHours(3).takeIf { it.isAfter(LocalTime.now()) } ?: LocalTime.of(23,59),liveLastDay=true))
-        if(Countdown.inAutoClockWindow(last24h)) {
-            Robolectric.buildActivity(DayActivity::class.java,DayActivity.intent(app,last24h.id)).setup().use { controller ->
-                assertTrue("24h clock event should schedule ticks",controller.get().tickScheduled)
+        // Verify 24h auto-clock window deterministically at both 23:59 (crossing midnight) and 00:00 using fixed clocks.
+        val zone=java.time.ZoneId.of("Asia/Ho_Chi_Minh")
+        for(fakeNow in listOf(
+            java.time.ZonedDateTime.of(LocalDate.of(2026,12,26),LocalTime.of(23,59),zone),
+            java.time.ZonedDateTime.of(LocalDate.of(2026,12,27),LocalTime.of(0,0),zone)
+        )) {
+            val fixed=java.time.Clock.fixed(fakeNow.toInstant(),zone)
+            val target=fakeNow.plusHours(3)
+            val last24h=store.save(Event(0,"Họp gấp",target.toLocalDate(),time=target.toLocalTime(),liveLastDay=true,zoneId=zone.id))
+            assertTrue("Event 3h ahead at $fakeNow must be in 24h auto-clock window",Countdown.inAutoClockWindow(last24h,fixed))
+            Robolectric.buildActivity(DayActivity::class.java,DayActivity.intent(app,last24h.id)).create().start().use { controller ->
+                val activity=controller.get()
+                activity.clock=fixed
+                controller.resume()
+                assertTrue("24h clock event at $fakeNow should schedule ticks",activity.tickScheduled)
                 controller.pause()
-                assertFalse("24h clock event must stop ticks on pause",controller.get().tickScheduled)
+                assertFalse("24h clock event at $fakeNow must stop ticks on pause",activity.tickScheduled)
             }
         }
     }

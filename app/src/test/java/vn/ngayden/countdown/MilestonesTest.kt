@@ -85,13 +85,19 @@ class MilestonesTest {
         val store=EventStore(context)
         val futureZero=store.save(Event(0,"Hạn chót",LocalDate.now().plusDays(10),after=AfterPolicy.ZERO))
         Robolectric.buildActivity(EventEditorActivity::class.java,Intent(context,EventEditorActivity::class.java).putExtra("event_id",futureZero.id)).setup().use { c ->
-            val toggle=views(c.get().window.decorView).first { it.tag=="editor_toggle_milestones" }
-            assertEquals(View.GONE,(toggle.parent as View).visibility)
+            c.get().window.decorView.findViewWithTag<View>("editor_row_reminders").performClick()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            val sheet=org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView
+            assertNull("Milestone toggle hidden for future ZERO event",sheet.findViewWithTag<View>("editor_toggle_milestones"))
         }
         val pastEvent=store.save(Event(0,"Ngày cũ",LocalDate.now().minusDays(20),after=AfterPolicy.ZERO))
         Robolectric.buildActivity(EventEditorActivity::class.java,Intent(context,EventEditorActivity::class.java).putExtra("event_id",pastEvent.id)).setup().use { c ->
-            val toggle=views(c.get().window.decorView).first { it.tag=="editor_toggle_milestones" }
-            assertEquals(View.VISIBLE,(toggle.parent as View).visibility)
+            c.get().window.decorView.findViewWithTag<View>("editor_row_reminders").performClick()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            val sheet=org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView
+            val toggle=sheet.findViewWithTag<View>("editor_toggle_milestones")
+            assertNotNull(toggle)
+            assertEquals(View.VISIBLE,toggle.visibility)
         }
     }
     /** Q-209: couples count the day they met as day 1. */

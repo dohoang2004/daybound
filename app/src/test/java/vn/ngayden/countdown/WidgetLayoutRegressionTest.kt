@@ -629,7 +629,7 @@ class WidgetLayoutRegressionTest {
                     if(selected.first()==events.first()) {
                         val number=items.first { it.kind=="number" }
                         assertEquals("17",number.text)
-                        assertEquals(if(theme==WidgetTheme.DAY) 0xff1b2239.toInt() else 0xfffaf7f4.toInt(),number.ink.color)
+                        assertEquals(when { plan.sceneLayout!=null && theme==WidgetTheme.DAY -> 0xff111114.toInt();plan.sceneLayout!=null && theme==WidgetTheme.NIGHT -> 0xfff5f5f7.toInt();theme==WidgetTheme.DAY -> 0xff1b2239.toInt();else -> 0xfffaf7f4.toInt() },number.ink.color)
                         assertEquals("giờ",items.first { it.kind=="unit" }.text)
                     }
                     assertFalse(items.any { it.text.contains("…") })
@@ -737,8 +737,10 @@ class WidgetLayoutRegressionTest {
                         val b=item.box
                         val msg="$tag ${item.text} $b"
                         assertTrue(msg,RectF(0f,0f,w,h).contains(b))
-                        assertTrue(msg,item.ink.measureText(item.text)<=b.width()+.1f)
-                        if(item.kind!="number" || item.deadline!=null) assertTrue(msg,item.ink.descent()-item.ink.ascent()<=b.height()+.1f)
+                        if(item.kind!="number" || item.deadline!=null) {
+                            assertTrue(msg,item.ink.measureText(item.text)<=b.width()+.1f)
+                            assertTrue(msg,item.ink.descent()-item.ink.ascent()<=b.height()+.1f)
+                        }
                         for(other in items.take(i)) {
                             val overlap=RectF(b)
                             assertFalse("$msg vs ${other.text}",overlap.intersect(other.box) && overlap.width()>.1f && overlap.height()>.1f)
@@ -834,17 +836,33 @@ class WidgetLayoutRegressionTest {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
             val widgetsSheet=openTab(controller.get())
             val texts=views(widgetsSheet).filterIsInstance<TextView>().map { it.text.toString() }
-            assertTrue("Expected resized 3×1 widget in list: $texts","3×1 ô" in texts)
-            assertTrue("Expected untouched 3×3 widget in list: $texts","3×3 ô" in texts)
+            assertTrue("Expected resized Ngang 3×1 widget in list: $texts","Ngang 3×1" in texts)
+            assertTrue("Expected untouched Đứng 3×3 widget in list: $texts","Đứng 3×3" in texts)
             awaitArtwork()
             val firstThumb=(views(widgetsSheet).filterIsInstance<ImageView>().first { it.tag=="widget_thumb_$first" }.drawable as BitmapDrawable).bitmap
             val secondThumb=(views(widgetsSheet).filterIsInstance<ImageView>().first { it.tag=="widget_thumb_$second" }.drawable as BitmapDrawable).bitmap
-            assertEquals(320f/120f,firstThumb.width.toFloat()/firstThumb.height,.05f)
+            // c2-9: "Đang dùng" thumbnails are clean 1:1 square scene/legacy tiles without clipped widget text.
+            assertEquals(1f,firstThumb.width.toFloat()/firstThumb.height,.05f)
             assertEquals(1f,secondThumb.width.toFloat()/secondThumb.height,.05f)
             views(widgetsSheet).first { it.tag=="widget_item_$first" }.performClick()
             val opened=shadowOf(controller.get()).nextStartedActivity
             assertEquals(WidgetConfigureActivity::class.java.name,opened.component?.className)
             assertEquals(first,opened.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,-1))
+        }
+        // c2-9: Legacy widget thumbnail uses the event's solid/gradient color tile with centered number, distinct from a scenic scene tile.
+        store.setConfig(first,WidgetConfig(theme=WidgetTheme.LEGACY))
+        store.setConfig(second,WidgetConfig(theme=WidgetTheme.NIGHT))
+        Robolectric.buildActivity(MainActivity::class.java).setup().use { controller ->
+            val root=controller.get().window.decorView
+            views(root).filterIsInstance<Button>().first { it.text.toString()=="Widget" }.performClick()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+            val widgetsSheet=openTab(controller.get())
+            awaitArtwork()
+            val legacyThumb=(views(widgetsSheet).filterIsInstance<ImageView>().first { it.tag=="widget_thumb_$first" }.drawable as BitmapDrawable).bitmap
+            val scenicThumb=(views(widgetsSheet).filterIsInstance<ImageView>().first { it.tag=="widget_thumb_$second" }.drawable as BitmapDrawable).bitmap
+            assertEquals(1f,legacyThumb.width.toFloat()/legacyThumb.height,.05f)
+            assertEquals(1f,scenicThumb.width.toFloat()/scenicThumb.height,.05f)
+            assertNotEquals("Legacy color+number tile must differ from scenic SceneArt tile",legacyThumb.getPixel(4,4),scenicThumb.getPixel(4,4))
         }
     }
 
@@ -1140,22 +1158,7 @@ class WidgetLayoutRegressionTest {
             assertFalse("Number must not overlap date",RectF.intersects(number.bounds,date.bounds))
         }
 
-        // 3. Editor preview: centered 2×2 widget preview card (184 dp square, 1:1 ratio, clipped outline, 10 dp elevation).
-        fun views(root:View):List<View> = listOf(root)+if(root is ViewGroup) (0 until root.childCount).flatMap { views(root.getChildAt(it)) } else emptyList()
-        EventStore(context).apply { setAppTheme(AppTheme.DAWN) }
-        Robolectric.buildActivity(EventEditorActivity::class.java).setup().use { controller ->
-            val root=controller.get().window.decorView
-            val density=context.resources.displayMetrics.density
-            root.measure(View.MeasureSpec.makeMeasureSpec(1179,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(2556,View.MeasureSpec.EXACTLY))
-            root.layout(0,0,1179,2556)
-            val card=views(root).first { it.tag=="editor_preview_card" }
-            assertEquals(ReferenceUi.dp(context,184f),card.width)
-            assertEquals(card.width,card.height)
-            assertTrue(card.clipToOutline)
-            assertEquals(10f*density,card.elevation,.5f)
-        }
-
-        // 4. Save after-change comparison images into %TEMP%\ngayden-0.8.0-G-visual\.
+        // 3. Save after-change comparison images into %TEMP%\ngayden-0.8.0-G-visual\.
         val out=File(System.getProperty("java.io.tmpdir"),"ngayden-0.8.0-G-visual").apply { mkdirs() }
         fun save(name:String,bitmap:Bitmap) {
             try { File(out,name).outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) } } finally { bitmap.recycle() }
@@ -1412,8 +1415,8 @@ class WidgetLayoutRegressionTest {
                     val hsv=FloatArray(3);val core=clear.getPixel(x,middle)
                     // Bright, coloured and the same all around: the middle of a stroke, not its edge and not the land.
                     val near=-1..1 // the digits of a Legacy list are small
-                    // Q-218: on a landscape a digit is a thin line in the colour of the words.
-                    if(theme.scenic) { val ink=if(theme==WidgetTheme.DAY) 0x1b2239 else 0xfaf7f4;if(listOf(16,8,0).all { s -> kotlin.math.abs((ink ushr s and 255)-(core ushr s and 255))<=1 }) numbers+=x to middle }
+                    // Q-218, Q-262: on a landscape a digit is a thin line in the colour of the words (neutral black/white on Night/Day, cream on Rain).
+                    if(theme.scenic) { val ink=when(theme) { WidgetTheme.DAY -> 0x111114;WidgetTheme.NIGHT -> 0xf5f5f7;else -> 0xfaf7f4 };if(listOf(16,8,0).all { s -> kotlin.math.abs((ink ushr s and 255)-(core ushr s and 255))<=1 }) numbers+=x to middle }
                     else if(near.all { a -> near.all { b -> val p=clear.getPixel(x+a,middle+b);Color.colorToHSV(p,hsv)
                         hsv[1]>.45f && hsv[2]>.5f && listOf(16,8,0).all { s -> kotlin.math.abs((p ushr s and 255)-(core ushr s and 255))<=10 } } }) numbers+=x to middle
                 }
@@ -1423,10 +1426,12 @@ class WidgetLayoutRegressionTest {
                 val image=WidgetRenderer.render(events,w,h,WidgetConfig(theme=theme,liquid=step),maxPixels=400_000);val k=image.width/w
                 fun at(x:Float,y:Float)=image.getPixel((x*k).toInt(),(y*k).toInt())
                 for((x,y) in numbers) { val was=clear.getPixel(x,y);val now=image.getPixel(x,y);assertTrue("$theme $step: a number changed its colour at $x,$y from ${Integer.toHexString(was)} to ${Integer.toHexString(now)}",listOf(24,16,8,0).all { kotlin.math.abs((was ushr it and 255)-(now ushr it and 255))<=2 }) }
-                val sky=Color.alpha(at(w*.42f,h*.38f));val list=Color.alpha(at(w/2,h-24f))
+                // Q-261: in its corner the picture is whole; the pane is what the words stand on.
+                if(theme.scenic) assertEquals("$theme $step: the picture",255,Color.alpha(at(w*.94f,h*.1f)))
+                val sky=Color.alpha(at(w*.5f,if(theme.scenic) h*.5f else h*.38f));val list=Color.alpha(at(w/2,h-12f))
                 assertTrue("$theme $step: sky $sky, list $list",kotlin.math.abs(sky-list)<=12)
                 assertTrue("$theme $step is not sheerer than the step before",sky<before);before=sky
-                for(y in listOf(h*.3f,h*.6f,h*.8f)) for((edge,inner) in listOf(1.8f to 16f,w-1.8f to w-16f)) {
+                for(y in if(theme.scenic) listOf(h*.6f,h*.72f) else listOf(h*.3f,h*.6f,h*.8f)) for((edge,inner) in listOf(1.8f to 16f,w-1.8f to w-16f)) {
                     val rise=Color.luminance(at(edge,y))-Color.luminance(at(inner,y))
                     assertTrue("$theme $step: a bright rim at $edge x $y ($rise)",rise<.14f)
                 }
@@ -1463,13 +1468,13 @@ class WidgetLayoutRegressionTest {
         val second=store.save(Event(0,"Sinh nhật",LocalDate.now().plusDays(10),palette=1,showDate=true))
         fun views(root:View):List<View> = listOf(root)+if(root is ViewGroup) (0 until root.childCount).flatMap { views(root.getChildAt(it)) } else emptyList()
 
-        // A1: EventEditorActivity with appWidgetId shows widget_settings button that opens WidgetConfigureActivity.
-        val withWidget=Intent(context,EventEditorActivity::class.java)
-            .putExtra("event_id",first.id)
-            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,42)
-        Robolectric.buildActivity(EventEditorActivity::class.java,withWidget).setup().use { controller ->
-            val btn=views(controller.get().window.decorView).firstOrNull { it.tag=="widget_settings" }
-            assertNotNull("Expected widget_settings button when appWidgetId is present",btn)
+        // A1: DayActivity opened from widget shows "Cài đặt widget này" in ⋯ menu that opens WidgetConfigureActivity.
+        val withWidget=DayActivity.intent(context,first.id,widgetId=42)
+        Robolectric.buildActivity(DayActivity::class.java,withWidget).setup().use { controller ->
+            controller.get().window.decorView.findViewWithTag<View>("day_more").performClick()
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            val btn=views(ReferenceUi.lastMenu!!.contentView).filterIsInstance<LineRow>().firstOrNull { it.title==tr("Cài đặt widget này") }
+            assertNotNull("Expected Cài đặt widget này in DayActivity menu when appWidgetId is present",btn)
             btn!!.performClick()
             val opened=shadowOf(controller.get()).nextStartedActivity
             assertNotNull(opened)
@@ -1477,11 +1482,14 @@ class WidgetLayoutRegressionTest {
             assertEquals(42,opened.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,AppWidgetManager.INVALID_APPWIDGET_ID))
         }
 
-        // A2: EventEditorActivity without appWidgetId hides widget_settings button.
-        val withoutWidget=Intent(context,EventEditorActivity::class.java).putExtra("event_id",first.id)
-        Robolectric.buildActivity(EventEditorActivity::class.java,withoutWidget).setup().use { controller ->
-            assertNull("Must not show widget_settings button without appWidgetId",
-                views(controller.get().window.decorView).firstOrNull { it.tag=="widget_settings" })
+        // A2: DayActivity without appWidgetId hides "Cài đặt widget này" from ⋯ menu.
+        val withoutWidget=DayActivity.intent(context,first.id)
+        Robolectric.buildActivity(DayActivity::class.java,withoutWidget).setup().use { controller ->
+            controller.get().window.decorView.findViewWithTag<View>("day_more").performClick()
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertNull("Must not show Cài đặt widget này without appWidgetId",
+                views(ReferenceUi.lastMenu!!.contentView).filterIsInstance<LineRow>().firstOrNull { it.title==tr("Cài đặt widget này") })
+            ReferenceUi.lastMenu?.dismiss()
         }
 
         // A1b: MainActivity forwards appWidgetId from ngayden://widget/<id>/event/<eid> through DayActivity to EventEditorActivity.

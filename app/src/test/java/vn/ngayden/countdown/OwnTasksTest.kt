@@ -21,6 +21,7 @@ import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -40,13 +41,22 @@ import org.robolectric.shadows.ShadowDialog
 class OwnTasksTest {
     private val context:Context get()=RuntimeEnvironment.getApplication()
     private val store get()=EventStore(context)
-    private val today=LocalDate.now()
+    private val zone:ZoneId get()=ZoneId.systemDefault()
+    private val today=LocalDate.of(2026,12,26)
+    private fun fixedClock(day:LocalDate,time:LocalTime)=Clock.fixed(day.atTime(time).atZone(zone).toInstant(),zone)
     private fun own(title:String,day:LocalDate,time:LocalTime?=null,done:Boolean=false)=StudyPlan.dated(title,day,done,time,year=true)
     @Before fun clear() {
+        val morning=fixedClock(today,LocalTime.of(10,0))
+        TaskSheet.clock=morning
+        ReminderScheduler.clock=morning
         context.getSharedPreferences("ngayden_v1",Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences("reminder_delivery",Context.MODE_PRIVATE).edit().clear().commit()
         Lang.load(context);Screen.leftByUser=false
         store.save(Event(0,"Đi biển",today.plusDays(12)))
+    }
+    @After fun restoreClocks() {
+        TaskSheet.clock=null
+        ReminderScheduler.clock=null
     }
     private fun views(root:View):List<View> = listOf(root)+if(root is ViewGroup) (0 until root.childCount).flatMap { views(root.getChildAt(it)) } else emptyList()
     private fun settle()=shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(900))
@@ -157,7 +167,7 @@ class OwnTasksTest {
     }
 
     @Test fun aTimedTaskRingsAtItsTimeAndCanBeDoneFromTheReminder() {
-        val zone=ZoneId.systemDefault();val soon=today.plusDays(1)
+        val soon=today.plusDays(1)
         store.save(store.inbox().copy(checklist=listOf(own("Gọi khách",soon,LocalTime.of(7,0)),own("Đã làm",soon,LocalTime.of(6,0),done=true),own("Dọn bàn",soon))))
         val event=store.events()[0].copy(checklist=listOf(StudyPlan.dated("Đặt phòng",soon,time=LocalTime.of(9,30))))
         val from=today.atTime(12,0).atZone(zone).toInstant()
@@ -171,17 +181,18 @@ class OwnTasksTest {
             fun alarm()=shadowOf(context.getSystemService(AlarmManager::class.java)).peekNextScheduledAlarm()!!
             ReminderScheduler.rescheduleNow(context)
             val at=soon.atTime(7,0).atZone(zone).toInstant().toEpochMilli()
-            if(at-System.currentTimeMillis()>ReminderScheduler.CLOCK_LEAD) { assertEquals(at-ReminderScheduler.CLOCK_LEAD,alarm().triggerAtMs);assertNull(alarm().alarmClockInfo) }
-            val near=java.time.LocalDateTime.now().plusMinutes(40).withSecond(0).withNano(0)
+            val fixedNowMs=ReminderScheduler.currentClock().millis()
+            if(at-fixedNowMs>ReminderScheduler.CLOCK_LEAD) { assertEquals(at-ReminderScheduler.CLOCK_LEAD,alarm().triggerAtMs);assertNull(alarm().alarmClockInfo) }
+            store.setMorningSummary(false)
+            val near=today.atTime(10,40)
             store.save(store.inbox().copy(checklist=listOf(own("Gọi khách",near.toLocalDate(),near.toLocalTime()))))
             ReminderScheduler.rescheduleNow(context)
             assertEquals(near.atZone(zone).toInstant().toEpochMilli(),alarm().alarmClockInfo!!.triggerTime)
         } finally { org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(false) }
         // Its time has come.
-        store.setMorningSummary(false) // its own notification at 7:00 would be counted too when the tests run then
-        val now=java.time.LocalDateTime.now().minusMinutes(1).withSecond(0).withNano(0)
+        val now=today.atTime(9,59)
         store.save(store.inbox().copy(checklist=listOf(own("Gọi khách",now.toLocalDate(),now.toLocalTime()))))
-        context.getSharedPreferences("reminder_delivery",Context.MODE_PRIVATE).edit().putLong("checked",System.currentTimeMillis()-600_000).commit()
+        context.getSharedPreferences("reminder_delivery",Context.MODE_PRIVATE).edit().putLong("checked",ReminderScheduler.currentClock().millis()-600_000).commit()
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         ReminderScheduler.dispatch(context);ReminderScheduler.dispatch(context)
         val shown=shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications.single()
@@ -193,10 +204,86 @@ class OwnTasksTest {
         // BUG-83: also when it is ticked or deleted in the app.
         val again=now.minusMinutes(1);val task=own("Trả sách",again.toLocalDate(),again.toLocalTime())
         store.save(store.inbox().copy(checklist=listOf(task)))
-        context.getSharedPreferences("reminder_delivery",Context.MODE_PRIVATE).edit().putLong("checked",System.currentTimeMillis()-600_000).commit()
+        context.getSharedPreferences("reminder_delivery",Context.MODE_PRIVATE).edit().putLong("checked",ReminderScheduler.currentClock().millis()-600_000).commit()
         ReminderScheduler.dispatch(context);assertEquals(1,left())
         ReminderScheduler.rescheduleNow(context);assertEquals("Still open",1,left())
         store.save(store.inbox().copy(checklist=emptyList()));ReminderScheduler.rescheduleNow(context);assertEquals(0,left())
+    }
+
+    /** Proves OwnTasks & ReminderScheduler stay deterministic at fake 23:59 and 00:00 across midnight. */
+    @Test fun midnight2359And0000ClocksHandleTasksAndRemindersCleanly() {
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val nm=shadowOf(context.getSystemService(NotificationManager::class.java))
+        // 1. Fake 23:59 on 2026-12-26: "23:59" has arrived so QuickAdd rolls to tomorrow, undated stays today, and 23:58 rings cleanly.
+        val clock2359=fixedClock(today,LocalTime.of(23,59))
+        TaskSheet.clock=clock2359;ReminderScheduler.clock=clock2359
+        Robolectric.buildActivity(MainActivity::class.java,Intent(MainActivity.ACTION_ADD_TASK)).setup().use {
+            settle()
+            val field=sheet().findViewWithTag<EditText>("sheet_add")
+            fun pill(name:String)=sheet().findViewWithTag<TextView>(name).text.toString()
+            field.requestFocus()
+            assertEquals("Hôm nay" to "Đặt giờ",pill("sheet_add_day") to pill("sheet_add_time"))
+            field.setText("gọi khách 23:59")
+            assertEquals("Ngày mai" to "23:59",pill("sheet_add_day") to pill("sheet_add_time"))
+            field.setText("dọn bàn")
+            assertEquals("Hôm nay" to "Đặt giờ",pill("sheet_add_day") to pill("sheet_add_time"))
+        }
+        store.save(store.inbox().copy(checklist=listOf(own("Việc lúc 23:58",today,LocalTime.of(23,58)))))
+        context.getSharedPreferences("reminder_delivery",Context.MODE_PRIVATE).edit().clear().putLong("checked",clock2359.millis()-600_000).commit()
+        ReminderScheduler.dispatch(context)
+        assertEquals(listOf("Việc lúc 23:58"),nm.allNotifications.map { it.extras.getString(Notification.EXTRA_TITLE) })
+        context.getSystemService(NotificationManager::class.java).cancelAll()
+
+        // 2. Fake 00:00 on 2026-12-27: "23:59" belongs to today, "mai 8h30" is tomorrow, and yesterday 23:59 rings cleanly across midnight.
+        val nextDay=today.plusDays(1)
+        val clock0000=fixedClock(nextDay,LocalTime.of(0,0))
+        TaskSheet.clock=clock0000;ReminderScheduler.clock=clock0000
+        Robolectric.buildActivity(MainActivity::class.java,Intent(MainActivity.ACTION_ADD_TASK)).setup().use {
+            settle()
+            val field=sheet().findViewWithTag<EditText>("sheet_add")
+            fun pill(name:String)=sheet().findViewWithTag<TextView>(name).text.toString()
+            field.requestFocus()
+            field.setText("gọi khách 23:59")
+            assertEquals("Hôm nay" to "23:59",pill("sheet_add_day") to pill("sheet_add_time"))
+            field.setText("gửi báo cáo mai 8h30")
+            assertEquals("Ngày mai" to "08:30",pill("sheet_add_day") to pill("sheet_add_time"))
+        }
+        store.save(store.inbox().copy(checklist=listOf(own("Việc qua nửa đêm",today,LocalTime.of(23,59)))))
+        context.getSharedPreferences("reminder_delivery",Context.MODE_PRIVATE).edit().clear().putLong("checked",clock0000.millis()-600_000).commit()
+        ReminderScheduler.dispatch(context)
+        assertEquals(listOf("Việc qua nửa đêm"),nm.allNotifications.map { it.extras.getString(Notification.EXTRA_TITLE) })
+    }
+
+    /** Changing the device timezone while the app process stays alive must update "today" in TaskSheet and ReminderScheduler. */
+    @Test fun timeZoneChangeUpdatesTodayInTaskSheetAndReminderScheduler() {
+        val prevTz=java.util.TimeZone.getDefault()
+        try {
+            val tzEast=java.util.TimeZone.getTimeZone("Pacific/Kiritimati") // UTC+14
+            val tzWest=java.util.TimeZone.getTimeZone("Pacific/Pago_Pago")  // UTC-11 (25h apart -> always different calendar date)
+            java.util.TimeZone.setDefault(tzEast)
+            restoreClocks()
+            val eastDay=LocalDate.now(ZoneId.of("Pacific/Kiritimati"))
+            val westDay=LocalDate.now(ZoneId.of("Pacific/Pago_Pago"))
+            assertNotEquals("Test precondition: UTC+14 and UTC-11 must be on different dates",eastDay,westDay)
+
+            // Now simulate user/device changing timezone while app process stays loaded.
+            java.util.TimeZone.setDefault(tzWest)
+            Robolectric.buildActivity(MainActivity::class.java,Intent(MainActivity.ACTION_ADD_TASK)).setup().use {
+                settle()
+                val field=sheet().findViewWithTag<EditText>("sheet_add")
+                field.requestFocus()
+                field.setText("dọn bàn")
+                field.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_DONE)
+                settle()
+            }
+            val saved=store.inbox().checklist.single()
+            assertEquals("TaskSheet must use the new default timezone's today",westDay,StudyPlan.due(saved,westDay))
+            // Also verify ReminderScheduler's active clock reflects the new timezone rather than a cached ZoneId.
+            assertEquals(ZoneId.of("Pacific/Pago_Pago"),ReminderScheduler.currentClock().zone)
+        } finally {
+            java.util.TimeZone.setDefault(prevTz)
+            restoreClocks()
+        }
     }
 
     @Test fun theyTravelInABackupButNotInASharedEvent() {

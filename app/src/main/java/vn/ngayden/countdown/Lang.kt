@@ -102,7 +102,7 @@ object Lang {
         "Độ lỏng" to "How liquid",
         "Theo nền app" to "Match app","Thêm ghi chú" to "Add a note",
         "Ngày mai, %s" to "Tomorrow, %s","Cỡ" to "Size","Ảnh tĩnh · PNG" to "Still · PNG","Ảnh động · GIF" to "Animated · GIF","Đang tạo ảnh động…" to "Making the animation…",
-        "Lưu vào máy" to "Save to phone","Chia sẻ…" to "Share…","Đã lưu ảnh" to "Image saved",
+        "Lưu vào máy" to "Save to phone","Chia sẻ…" to "Share…","Đã lưu ảnh" to "Image saved","Giữ để xóa" to "Hold to delete",
         "Còn %s ngày" to "%s day left|%s days left","Còn %s ngày nữa" to "%s day to go|%s days to go",
         "h" to "h","d" to "d","w" to "w",
         // App icons, backup, calendar
@@ -119,7 +119,7 @@ object Lang {
         // Colour picker
         "Đỏ" to "Red",
         // Counter
-        "Hôm nay" to "Today","ngày nữa" to "day to go|days to go","ngày đã qua" to "day ago|days ago","Ngày bạn mong đợi" to "The day you've been waiting for",
+        "Hôm nay" to "Today","Đã tới" to "Arrived","%s ngày trước" to "%s day ago|%s days ago","ngày nữa" to "day to go|days to go","ngày đã qua" to "day ago|days ago","Ngày bạn mong đợi" to "The day you've been waiting for",
         "ngày làm việc" to "workday|workdays","ngày làm việc nữa" to "workday to go|workdays to go","ngày làm việc đã qua" to "workday ago|workdays ago",
         "Chỉ tính ngày làm việc" to "Workdays only",
         "Đã đến hạn" to "Due","đã qua" to "ago","đã qua %s%%" to "%s%% elapsed","còn lại" to "left","còn %s" to "%s left","%s · đã qua" to "%s · past","%d ngày %02d:%02d" to "%dd %02d:%02d",
@@ -316,6 +316,19 @@ object Lang {
         "Sọc chéo" to "Stripes","Chấm bi" to "Dots","Vòng tròn" to "Circles","Sóng" to "Waves","Răng cưa" to "Zigzag","Mép tem" to "Stamp edge","Dấu cộng" to "Plus signs",
         "Lấp lánh" to "Sparkles","Tổ ong" to "Honeycomb","Tết" to "Lunar New Year","Giáng sinh" to "Christmas","Sinh nhật" to "Birthday",
         "Trung thu" to "Mid-Autumn","Năm mới" to "New Year","Tuyết" to "Snow","Sao" to "Stars","Hoa" to "Flowers",
+        // Slice 4-3: Add & edit day
+        "Cảnh" to "Scene","Tự chọn theo tên" to "Automatic from name","Ảnh riêng" to "Your photo","Bỏ ảnh" to "Remove photo",
+        // Slice 4-5: 16 widget sizes & widget tab
+        "Dải" to "Strip","Đứng" to "Tall","Thêm vào màn hình chính" to "Add to home screen","Đang dùng" to "In use",
+        "Widget mới" to "New widget","Theo cảnh của ngày" to "Match day scene","Tự lấy ngày gần nhất" to "Nearest day automatically",
+        "Giữ nguyên như cũ" to "Unchanged","trong năm %s" to "in %s",
+        "Hướng dẫn ghim và kéo cỡ widget" to "How to pin and resize widgets",
+        "Vẽ lại mọi widget ngoài màn hình chính" to "Redraw all widgets on the home screen",
+        "Nhắc và đếm" to "Reminders and counting","Khi ngày đó qua" to "When the day passes","Nội dung" to "Details",
+        "Ít dùng" to "Less used","Mốc ngày bổ sung" to "Extra dates","Nhắc" to "Remind","Ngày lễ" to "Holidays",
+        "Núi đồi" to "Hills","Biển" to "Sea","Đám cưới" to "Wedding","Tình yêu" to "Love","Tốt nghiệp" to "Graduation",
+        "Ngôi nhà" to "Home","Đỉnh núi" to "Summit","Em bé" to "Baby","Hoa sen" to "Lotus","Lễ hội" to "Festival",
+        "Đóng" to "Close",
     )
 }
 

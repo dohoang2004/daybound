@@ -38,6 +38,7 @@ class RemindersTest {
     @Before fun clean() {
         for(name in listOf("ngayden_v1","reminder_delivery")) context.getSharedPreferences(name,Context.MODE_PRIVATE).edit().clear().commit()
         EventStore(context).setLanguage("vi");Lang.load(context);shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        EventStore(context).setMorningSummary(false) // around seven in the morning it would ring among the cards counted here
     }
 
     @Test fun anAllDayEventRingsAtItsOwnHour() {
@@ -75,12 +76,21 @@ class RemindersTest {
         val store=EventStore(context);val quiet=store.save(Event(0,"Hẹn",day,notify=false));val forgotten=store.save(Event(0,"Hẹn cũ",day,notify=false,reminders=listOf(week)))
         fun open(id:Long,work:(View)->Unit)=Robolectric.buildActivity(EventEditorActivity::class.java,Intent(context,EventEditorActivity::class.java).putExtra("event_id",id)).setup().use { settle();work(it.get().window.decorView) }
         open(quiet.id) { root ->
-            val row=root.findViewWithTag<LineRow>("editor_row_reminders");assertEquals(View.GONE,row.visibility)
-            root.findViewWithTag<View>("editor_toggle_notify").performClick();settle();assertEquals(View.VISIBLE,row.visibility);assertEquals("9:00",row.value)
+            val row=root.findViewWithTag<LineRow>("editor_row_reminders");assertEquals("Tắt",row.value)
+            row.performClick();settle()
+            val sheet=ShadowDialog.getLatestDialog().window!!.decorView
+            assertEquals(View.GONE,(sheet.findViewWithTag<View>("reminder_picks").parent as View).parent.let { (it as View).visibility })
+            sheet.findViewWithTag<View>("editor_toggle_notify").performClick();settle()
+            assertEquals(View.VISIBLE,(sheet.findViewWithTag<View>("reminder_picks").parent as View).parent.let { (it as View).visibility })
+            sheet.findViewWithTag<View>("sheet_done").performClick();settle()
+            assertEquals("09:00",row.value)
         }
         open(forgotten.id) { root ->
-            val row=root.findViewWithTag<LineRow>("editor_row_reminders");assertEquals(View.VISIBLE,row.visibility);assertEquals("Đang tắt",row.value)
-            row.performClick();settle();ShadowDialog.getLatestDialog().window!!.decorView.findViewWithTag<View>("sheet_done").performClick();settle()
+            val row=root.findViewWithTag<LineRow>("editor_row_reminders");assertEquals("Tắt",row.value)
+            row.performClick();settle()
+            val sheet=ShadowDialog.getLatestDialog().window!!.decorView
+            sheet.findViewWithTag<View>("editor_toggle_notify").performClick();settle()
+            sheet.findViewWithTag<View>("sheet_done").performClick();settle()
             root.findViewWithTag<View>("editor_save").performClick()
         }
         store.events().single { it.id==forgotten.id }.let { assertTrue(it.notify);assertEquals(listOf(week),it.reminders) }

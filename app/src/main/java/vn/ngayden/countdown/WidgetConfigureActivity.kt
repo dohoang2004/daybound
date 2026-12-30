@@ -240,8 +240,17 @@ class WidgetConfigureActivity:Screen() {
         if(events.isEmpty()) ReferenceUi.lineRow(eventsGroup,tr("Thêm sự kiện"),icon=R.drawable.ic_line_plus) { startActivity(Intent(this,EventEditorActivity::class.java)) }
         body.addView(orderGroup)
         if(forTasks) { layout.visibility=View.GONE;look.getChildAt(look.indexOfChild(theme)-1).visibility=View.GONE } // one layout only, and the line under it
-        else ReferenceUi.lineToggle(group(),tr("Chạm để mở cài đặt"),config.tapToConfigure,R.drawable.ic_line_widgets) { enabled ->
-            config=config.copy(tapToConfigure=enabled)
+        else {
+            val extra=group()
+            ReferenceUi.lineToggle(extra,tr("Chạm để mở cài đặt"),config.tapToConfigure,R.drawable.ic_line_widgets) { enabled ->
+                config=config.copy(tapToConfigure=enabled)
+            }
+            ReferenceUi.lineRow(extra,tr("Cách thêm widget"),"",R.drawable.ic_line_help) {
+                ReferenceUi.sheet(this,tr("Cách thêm widget")) { sheetBody,_ -> WidgetGuide.fill(this,sheetBody) {} }
+            }.tag="widgets_guide"
+            ReferenceUi.lineRow(extra,tr("Làm mới tất cả"),"",R.drawable.ic_line_repeat,chevron=false) {
+                WidgetEngine.refreshSoon(this,"Làm mới thủ công",0);Toast.makeText(this,tr("Đã làm mới widget"),Toast.LENGTH_SHORT).show()
+            }.tag="widgets_refresh"
         }
         update();built=true
     }

@@ -15,7 +15,7 @@ object BackupArchive {
             if(leave.enabled || leave.entries.isNotEmpty()) root.put("leave",LeaveTracker.encode(leave))
         }
         val photos=JSONObject();var total=0
-        events.flatMap { listOf(it.photo,it.iconImage) }.filter { it.isNotBlank() }.distinct().forEach { name ->
+        events.flatMap { listOf(it.photoFile,it.iconImage) }.filter { it.isNotBlank() }.distinct().forEach { name ->
             PhotoStorage.file(context,name)?.takeIf { it.exists() }?.let { file ->
                 require(file.length()<=3*1024*1024) { tr("Ảnh quá lớn để sao lưu") };total+=file.length().toInt();require(total<=12*1024*1024) { tr("Quá nhiều ảnh để sao lưu một lần") }
                 photos.put(name,Base64.encodeToString(file.readBytes(),Base64.NO_WRAP))
@@ -45,7 +45,9 @@ object BackupArchive {
             val name="${UUID.randomUUID()}.jpg";val file=PhotoStorage.file(context,name)!!;file.parentFile!!.mkdirs();file.writeBytes(bytes);names[old]=name
         }
         for(i in 0 until events.length()) {
-            val event=events.getJSONObject(i);event.put("photo",names[event.optString("photo")] ?: "")
+            val event=events.getJSONObject(i)
+            val oldPhoto=event.optString("photo")
+            event.put("photo",if(oldPhoto.startsWith(Event.SCENE_PREFIX)) oldPhoto else names[oldPhoto] ?: "")
             val icon=event.optString("icon")
             if(icon.startsWith(Event.ICON_IMAGE)) event.put("icon",names[icon.removePrefix(Event.ICON_IMAGE)]?.let { Event.ICON_IMAGE+it } ?: "")
         }

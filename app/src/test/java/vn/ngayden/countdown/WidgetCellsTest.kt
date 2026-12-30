@@ -158,6 +158,11 @@ class WidgetCellsTest {
         assertEquals(1f,WidgetEngine.launcherScale(true,480,480),.001f)
         assertEquals(1f,WidgetEngine.launcherScale(false,480,640),.001f)
         // A 200 dp slot is 267 of its dp, laid out at the density of the phone: the last pixel of the widget is 200 times this.
+        // BUG-113: one row is reported in real dp, from two rows on in the dp of the factory density. The same answer for the reported and the real height.
+        for(h in listOf(73.25f,54.9f)) assertEquals(1f,WidgetEngine.slotScale(h,.75f),0f)
+        for(h in listOf(147.75f,178.75f,295f)) { assertEquals(.75f,WidgetEngine.slotScale(h,.75f),0f);assertEquals(.75f,WidgetEngine.slotScale(h*.75f,.75f),0f) }
+        assertEquals(1f,WidgetEngine.slotScale(73.25f,1f),0f);assertEquals(1.2f,WidgetEngine.slotScale(73.25f,1.2f),0f)
+        for((cols,w) in listOf(2 to 120f,3 to 188f,4 to 256f,5 to 324f)) assertEquals("$w × 73",cols to 1,WidgetEngine.cells(w,73.25f,colorOs=true))
         assertEquals(200f/.75f*4f,200f*WidgetEngine.hostDensity(4f,.75f),.01f);assertEquals(4f,WidgetEngine.hostDensity(4f,1f),0f)
         assertEquals(3 to 2,WidgetEngine.cells(264f*.75f,178.7f*.75f,colorOs=true))
     }

@@ -129,37 +129,6 @@ class ColorsAndGradientTest {
         assertEquals("Every gradient style must render distinctly",GradientStyle.entries.size,renders.toSet().size)
     }
 
-    @Test fun editorLetsUserPickNewPaletteGradientStyleHarmonyAndSavesEvidence() {
-        Robolectric.buildActivity(EventEditorActivity::class.java).setup().use { controller ->
-            val root=controller.get().window.decorView
-            settle()
-            root.measure(View.MeasureSpec.makeMeasureSpec(1179,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(2556,View.MeasureSpec.EXACTLY))
-            root.layout(0,0,1179,2556)
-            val bitmap=Bitmap.createBitmap(1179,2556,Bitmap.Config.ARGB_8888)
-            root.draw(Canvas(bitmap))
-            val dir=File(System.getenv("TEMP") ?: System.getProperty("java.io.tmpdir"),"ngayden-0.8.0-H-colors").apply { mkdirs() }
-            File(dir,"editor-colors-after.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) }
-
-            views(root).filterIsInstance<EditText>().first().setText("Sự kiện phối màu")
-            button(root,"Rừng").performClick();settle()
-            views(root).first { it.tag=="editor_color_custom" }.performClick();settle()
-            button(ShadowDialog.getLatestDialog().window!!.decorView,"Kiểu chuyển màu").performClick();settle()
-            button(ShadowDialog.getLatestDialog().window!!.decorView,"Toả tròn").performClick();settle()
-
-            views(root).first { it.tag=="editor_color_custom" }.performClick();settle()
-            button(ShadowDialog.getLatestDialog().window!!.decorView,"Phối màu").performClick();settle()
-            button(ShadowDialog.getLatestDialog().window!!.decorView,"Tương đồng").performClick();settle()
-            views(root).first { it.tag=="editor_save" }.performClick()
-
-            val saved=EventStore(context).events().first { it.title=="Sự kiện phối màu" }
-            assertEquals(10,saved.palette)
-            assertEquals(GradientStyle.RADIAL,saved.gradientStyle)
-            val forestStart=WidgetRenderer.palettes[10].start
-            assertEquals(forestStart,saved.colorStart)
-            assertEquals(ColorHarmony.end(forestStart,ColorHarmony.Kind.ANALOGOUS),saved.colorEnd)
-        }
-    }
-
     @Test fun defaultInkTurnsDarkOnlyOnVeryLightFills() {
         val today=LocalDate.now()
         fun ink(e:Event)=WidgetRenderer.colors(e).let { (s,t) -> WidgetRenderer.eventInk(e,s,t) }
@@ -202,42 +171,6 @@ class ColorsAndGradientTest {
         for((kept,hidden) in listOf(6 to 9,5 to 11,1 to 7)) {
             val d=paletteDistance(WidgetRenderer.palettes[kept],WidgetRenderer.palettes[hidden])
             assertTrue("Hidden pair ($kept, $hidden) expected < 65, got $d",d<65.0)
-        }
-    }
-
-    @Test fun editorShowsHorizontalSwatchStripHidingDuplicatesAndRevealingSelected() {
-        fun swatchScroll(root:View)=views(root).filterIsInstance<HorizontalScrollView>().first { sv ->
-            views(sv).filterIsInstance<Button>().any { it.contentDescription=="Đại dương" }
-        }
-        Robolectric.buildActivity(EventEditorActivity::class.java).setup().use { controller ->
-            val root=controller.get().window.decorView
-            val scroll=swatchScroll(root)
-            assertFalse(scroll.isHorizontalScrollBarEnabled)
-            val swatches=views(scroll).filterIsInstance<Button>()
-            assertEquals(EventEditorActivity.FEATURED_PALETTES.size,swatches.size)
-            val names=swatches.map { it.contentDescription.toString() }
-            assertFalse("Bạc hà" in names);assertFalse("Hồng phấn" in names);assertFalse("Than chì" in names)
-            assertTrue("Đại dương" in names);assertTrue("Rừng" in names);assertTrue("Bình minh" in names)
-        }
-
-        val store=EventStore(context)
-        val hiddenEvent=store.save(Event(0,"Màu ẩn",LocalDate.now().plusDays(5),palette=7))
-        Robolectric.buildActivity(EventEditorActivity::class.java,Intent().putExtra("event_id",hiddenEvent.id)).setup().use { controller ->
-            val scroll=swatchScroll(controller.get().window.decorView)
-            val swatches=views(scroll).filterIsInstance<Button>()
-            assertEquals(EventEditorActivity.FEATURED_PALETTES.size+1,swatches.size)
-            val mint=swatches.first { it.contentDescription=="Bạc hà" }
-            assertTrue(mint.isSelected)
-        }
-
-        val farEvent=store.save(Event(0,"Màu cuối",LocalDate.now().plusDays(5),palette=22))
-        Robolectric.buildActivity(EventEditorActivity::class.java,Intent().putExtra("event_id",farEvent.id)).setup().use { controller ->
-            val root=controller.get().window.decorView
-            root.measure(View.MeasureSpec.makeMeasureSpec(1179,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(2556,View.MeasureSpec.EXACTLY))
-            root.layout(0,0,1179,2556)
-            settle()
-            val scroll=swatchScroll(root)
-            assertTrue("Expected horizontal strip to auto-scroll to far selected swatch, scrollX=${scroll.scrollX}",scroll.scrollX>0)
         }
     }
 }
